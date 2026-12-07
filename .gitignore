@@ -12,3 +12,4 @@ build-install/
 build-install/
 build-tsan/
 build-validate/
+build-xcode/
