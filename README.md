@@ -232,7 +232,8 @@ cmake --build build --config Release
 ```
 
 On macOS the VST3 is also copied to `~/Library/Audio/Plug-Ins/VST3` and the AudioUnit to
-`~/Library/Audio/Plug-Ins/Components` after each build. Use `-DTLOS_INSTALL_VST3=OFF` /
+`~/Library/Audio/Plug-Ins/Components` after each build. Debug builds are not copied, since they are too slow to
+play audio through (`-DTLOS_INSTALL_DEBUG=ON` copies them too, for debugging in a host). Use `-DTLOS_INSTALL_VST3=OFF` /
 `-DTLOS_INSTALL_AU=OFF` to disable this, or `-DTLOS_VST3_INSTALL_DIR=<folder>` /
 `-DTLOS_AU_INSTALL_DIR=<folder>` to change the location.
 
@@ -434,7 +435,7 @@ JUCE (since 9.0.6) bundles the Avid AAX SDK 2.10, and the build uses it automati
 cmake -B build -G Xcode -DTLOS_ENABLE_AAX=ON
 cmake --build build --config Release --target TriPan_AAX
 ```
-Every AAX build is copied to Pro Tools' system folder (`/Library/Application Support/Avid/Audio/Plug-Ins` on
+Every AAX build except Debug is copied to Pro Tools' system folder (`/Library/Application Support/Avid/Audio/Plug-Ins` on
 macOS, `%CommonProgramFiles%\Avid\Audio\Plug-Ins` on Windows). The folder must be writable by your user
 (on macOS it is writable by the `admin` group by default). Turn this off with `-DTLOS_INSTALL_AAX=OFF`
 or change the folder with `-DTLOS_AAX_INSTALL_DIR=...`.

@@ -12,7 +12,10 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
 option(TLOS_ENABLE_AAX "Build the AAX format (uses the AAX SDK bundled with JUCE)" OFF)
 
-# Copy the VST3 into the user's plug-in folder after every build (macOS only by default;
+# Debug builds are not copied: they are too slow to play audio through.
+option(TLOS_INSTALL_DEBUG "Also copy Debug builds into the plug-in folders" OFF)
+
+# Copy the VST3 into the user's plug-in folder after a build (macOS only by default;
 # the Windows system VST3 folder needs administrator rights). CI turns this off.
 option(TLOS_INSTALL_VST3 "Copy the built VST3 to TLOS_VST3_INSTALL_DIR after building" ${APPLE})
 set(TLOS_VST3_INSTALL_DIR "$ENV{HOME}/Library/Audio/Plug-Ins/VST3" CACHE PATH "Where TLOS_INSTALL_VST3 copies the VST3")

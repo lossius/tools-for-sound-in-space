@@ -29,24 +29,15 @@ set(TLOS_JUCE_MODULES
     juce_data_structures juce_events juce_graphics juce_gui_basics juce_gui_extra juce_osc)
 
 # Adds a post-build step to the format target <target>_<format> that replaces <product><extension> in
-# <directory> with the built bundle.
-#
-# On macOS the copy is signed ad hoc: this step can run before Xcode has signed the bundle, and an unsigned
-# bundle cannot be loaded on Apple silicon (auval and hosts then fail to open an AudioUnit). Release builds are
-# signed with a Developer ID by scripts/sign-and-notarize.sh, which does not use the copy.
+# <directory> with the built bundle; see InstallPlugin.cmake. Release builds for distribution are signed with a
+# Developer ID by scripts/sign-and-notarize.sh, which does not use the copy.
 function(tlos_install_after_build target format extension directory)
     set(bundle "$<GENEX_EVAL:$<TARGET_PROPERTY:${target}_${format},JUCE_PLUGIN_ARTEFACT_FILE>>")
     set(destination "${directory}/$<TARGET_PROPERTY:${target},JUCE_PRODUCT_NAME>${extension}")
-    set(sign_command ${CMAKE_COMMAND} -E true)
-    if(APPLE)
-        set(sign_command codesign --force --sign - "${destination}")
-    endif()
     add_custom_command(TARGET ${target}_${format} POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${directory}"
-        COMMAND ${CMAKE_COMMAND} -E rm -rf "${destination}"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory "${bundle}" "${destination}"
-        COMMAND ${sign_command}
-        COMMENT "Copying ${target}${extension} to ${directory}"
+        COMMAND ${CMAKE_COMMAND} "-DCONFIG=$<CONFIG>" "-DINSTALL_DEBUG=${TLOS_INSTALL_DEBUG}" "-DBUNDLE=${bundle}"
+                "-DDESTINATION=${destination}" "-DSIGN=${APPLE}" -P "${CMAKE_SOURCE_DIR}/cmake/InstallPlugin.cmake"
+        COMMENT "Installing ${target}${extension} in ${directory}"
         VERBATIM)
 endfunction()
 

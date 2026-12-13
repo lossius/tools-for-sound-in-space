@@ -46,8 +46,9 @@ cmake -B build -G Xcode          # or: cmake -B build -G Ninja -DCMAKE_BUILD_TYP
 cmake --build build --config Debug
 ctest --test-dir build -C Debug --output-on-failure
 ```
-On macOS every build of an AU target (`TriPan_AU`, `DistPan_AU`, `VecPan_AU`, `ViMiC_AU`) likewise copies the bundle to `~/Library/Audio/Plug-Ins/Components`
-(`-DTLOS_INSTALL_AU=OFF`, `-DTLOS_AU_INSTALL_DIR=...`). On macOS every build of a VST3 target also copies the bundle to `~/Library/Audio/Plug-Ins/VST3`
+On macOS every build but Debug is installed (`cmake/InstallPlugin.cmake`; a Debug build glitches in a host;
+`-DTLOS_INSTALL_DEBUG=ON` installs it anyway, for debugging there): every build of an AU target (`TriPan_AU`, `DistPan_AU`, `VecPan_AU`, `ViMiC_AU`) likewise copies the bundle to `~/Library/Audio/Plug-Ins/Components`
+(`-DTLOS_INSTALL_AU=OFF`, `-DTLOS_AU_INSTALL_DIR=...`). Every build of a VST3 target also copies the bundle to `~/Library/Audio/Plug-Ins/VST3`
 (`-DTLOS_INSTALL_VST3=OFF` disables it; `-DTLOS_VST3_INSTALL_DIR=...` changes the folder; CI and
 the signing script turn it off).
 
