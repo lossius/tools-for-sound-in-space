@@ -242,6 +242,8 @@ void SettingsContent::showActiveTab()
 
     for (int i = 0; i < (int) tabButtons.size(); ++i)
         tabButtons[(size_t) i]->setToggleState (i == activeTab, juce::dontSendNotification);
+
+    repaint();   // the cards of the tab that was showing must not stay behind
 }
 
 void SettingsContent::setActiveTab (int index)
@@ -335,6 +337,7 @@ void SettingsContent::resized()
 {
     if (! tabs.empty())
     {
+        repaint();   // the cards depend on the tab and on the layout
         auto page = getLocalBounds().reduced (12, 12);
 
         auto bar = page.removeFromTop (kTabBarHeight);
