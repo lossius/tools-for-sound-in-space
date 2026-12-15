@@ -19,6 +19,7 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     addSettingsSection ("Sound");
 
     // Distance law.
+    addSettingsGroup ("Distance");
     lawBox.addItem ("Inverse", 1);
     lawBox.addItem ("Exponential", 2);
     lawBox.setTooltip ("How the level falls with the distance between a source and a microphone. Inverse: 1 / d^q (q = 1 is the free field). "
@@ -30,16 +31,19 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     addSliderRow ("Decrease per metre", ids::kDistanceDbId, " dB", 1, "The exponential law: how many dB the level falls for every metre of distance.");
     addSliderRow ("Minimum distance", ids::kMinDistanceId, " m", 2, "Distances shorter than this count as this long, so that a source close to a microphone is never amplified.");
 
+    addSettingsGroup ("Patterns");
     addSliderRow ("Microphone exponent", ids::kMicPowerId, "", 2, "The exponent w of the microphone pattern: more than 1 makes every pattern artificially sharper.");
     addSliderRow ("Source exponent", ids::kSourcePowerId, "", 2, "The exponent of the sources' radiation pattern: more than 1 makes every source pattern sharper. Only matters for sources whose pattern is below 1 (not omni).");
     polarityButton.setButtonText ("Restrict polarity (global)");
     polarityButton.setTooltip ("Off: microphones with a rear lobe (figure-8, hypercardioid) give anti-phase signals for sound from behind. On: those are removed.");
     polarityAttachment = std::make_unique<juce::ButtonParameterAttachment> (*apvts.getParameter (ids::kMicPolarityId), polarityButton, nullptr);
     addSettingsRow ("Polarity", polarityButton);
+    addSettingsGroup ("Levels");
     addSliderRow ("Direct sound gain", ids::kDirectGainId, " dB", 1, "The gain of the direct sound.");
     addSliderRow ("Output gain", ids::kOutputGainId, " dB", 1, "The gain of all the microphone signals.");
 
     // Delay (the same tab as the sound).
+    addSettingsGroup ("Delay");
     delayBox.addItem ("Relative, smooth", 1);
     delayBox.addItem ("Relative, cross-fade", 2);
     delayBox.addItem ("Absolute, Doppler", 3);
@@ -90,6 +94,7 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     addRoomDial ("Depth", ids::kRoomDepthId, "The size of the room along y (front to back).");
     addRoomDial ("Height", ids::kRoomHeightId, "The height of the room, from the floor to the ceiling. Sources and microphones are at their own heights between them.");
     addPanningControl (reflectionBox);
+    addSettingsGroup ("Reflections");
     addSliderRow ("1st order gain", ids::kRefl1GainId, " dB", 1, "The gain of the reflections that have hit one wall.");
     addSliderRow ("2nd order gain", ids::kRefl2GainId, " dB", 1, "The gain of the reflections that have hit two walls.");
     addSliderRow ("Render threshold", ids::kThresholdId, " dB", 0, "Reflections weaker than this are left out, which saves processing time. The lowest value keeps them all.");
@@ -100,6 +105,7 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     }
     addSliderRow ("Air absorption", ids::kAirCutoffId, " Hz", 0, "The cut-off of the 2nd-order low-pass that gives every reflection the damping of the air.");
 
+    addSettingsGroup ("Walls");
     addSliderRow ("Low / mid crossover", ids::kLowMidId, " Hz", 0, "Where the low and the middle absorption band meet.");
     addSliderRow ("Mid / high crossover", ids::kMidHighId, " Hz", 0, "Where the middle and the high absorption band meet.");
     addSettingsRow ({}, absorptionPanel, AbsorptionPanel::kHeight);

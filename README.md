@@ -107,7 +107,7 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   - **Absolute, cross-fade**: the true delays, held and faded to in steps: good for sources that move a little or jump. A source that moves all the time gives a series of fades, and on average its pitch still follows the Doppler shift.
 
   The two fade settings are only enabled in the cross-fade modes. Switching the mode may click. The plugin reports a latency of 2 samples (the shortest delay of the interpolation).
-- **Direct sound gain** and **Output gain** (dB) set the levels. All of this is in the settings window, which has three tabs (Sound, Room, and Layout and OSC), and is host parameters, so it can be automated.
+- **Direct sound gain** and **Output gain** (dB) set the levels. All of this is in the settings window, which has three tabs (Sound, Room, and Layout and OSC), each divided into titled groups, and is host parameters, so it can be automated.
 - **Source directivity**: every source has a **Yaw** and a **Pattern** too (1 = omni, the default; 0.5 = cardioid, 0 = figure-8), set in the source table, in the source files (`yaw`, `pattern`) or as host parameters. A source that radiates more in one direction is louder in the microphones it faces: its gain is
   `(a + (1 - a) cos φ)^w`, where φ is the angle between the source's yaw and the direction to the microphone and `w` the **Source exponent**; a source never radiates in anti-phase (negative values are 0). The default layout turns every source to face the centre.
   On the pad such a source shows its radiation lobe and an arrow along its yaw. (The manual's "center" and "follow" orientation modes and a free-hand directivity curve are not done.)

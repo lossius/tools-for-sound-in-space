@@ -82,10 +82,16 @@ void SettingsContent::addSection (const juce::String& title)
     updateLayoutData();
 }
 
+void SettingsContent::addGroup (const juce::String& title)
+{
+    pluginRows.push_back ({ nullptr, nullptr, 0, title });
+    updateLayoutData();
+}
+
 bool SettingsContent::hasTabs() const noexcept
 {
     for (const auto& row : pluginRows)
-        if (row.control == nullptr)
+        if (row.control == nullptr && row.caption != nullptr)
             return true;
 
     return false;
@@ -99,7 +105,7 @@ void SettingsContent::buildTabs()
     for (auto* header : { &layoutHeader, &oscHeader })
         header->setVisible (! tabbed);
     for (auto& row : pluginRows)
-        if (row.control == nullptr)
+        if (row.control == nullptr && row.caption != nullptr)
             row.caption->setVisible (false);
 
     if (! tabbed)
@@ -125,7 +131,7 @@ void SettingsContent::buildTabs()
     Tab before;
     for (const auto& row : pluginRows)
     {
-        if (row.control == nullptr)
+        if (row.control == nullptr && row.caption != nullptr)
         {
             Tab tab;
             tab.title = row.caption->getText();
@@ -133,7 +139,9 @@ void SettingsContent::buildTabs()
         }
         else
         {
-            (sections.empty() ? before : sections.back()).items.push_back ({ row.caption, row.control, row.height, 0 });
+            Item item { row.caption, row.control, row.height, 0 };
+            item.groupTitle = row.groupTitle;
+            (sections.empty() ? before : sections.back()).items.push_back (std::move (item));
         }
     }
     for (auto& section : sections)
@@ -143,16 +151,18 @@ void SettingsContent::buildTabs()
     Tab osc;
     osc.title = "Layout and OSC";
     osc.items = std::move (before.items);
+    Item layoutGroup;
+    layoutGroup.groupTitle = "Layout";
+    osc.items.push_back (std::move (layoutGroup));
     osc.items.push_back ({ nullptr, &resetButton, kRowHeight, 160 });
+    Item oscGroup;
+    oscGroup.groupTitle = "OSC";
+    osc.items.push_back (std::move (oscGroup));
     osc.items.push_back ({ nullptr, &oscPanel, OscSettingsPanel::kHeight, OscSettingsPanel::kWidth });
     tabs.push_back (std::move (osc));
 
     for (auto& tab : tabs)
-    {
-        tab.height = 0;
-        for (const auto& item : tab.items)
-            tab.height += item.height;
-    }
+        layoutTab (tab);
 
     activeTab = std::clamp (activeTab, 0, (int) tabs.size() - 1);
 
@@ -178,6 +188,47 @@ void SettingsContent::buildTabs()
     showActiveTab();
 }
 
+void SettingsContent::layoutTab (Tab& tab)
+{
+    const int width = kWidth - 24;
+    int y = 0, cardTop = 0;
+    bool inCard = false;
+    tab.cards.clear();
+    tab.cardTitles.clear();
+
+    const auto closeCard = [&]
+    {
+        if (! inCard)
+            return;
+        y += kCardBottom;
+        tab.cards.push_back ({ 0, cardTop, width, y - cardTop });
+        y += kCardGap;
+        inCard = false;
+    };
+
+    for (auto& item : tab.items)
+    {
+        if (item.control == nullptr && item.caption == nullptr)     // the start of a group: a new card with its title
+        {
+            closeCard();
+            cardTop = y;
+            tab.cardTitles.add (item.groupTitle);
+            y += kCardHeader;
+            item.bounds = {};
+            inCard = true;
+        }
+        else
+        {
+            const int pad = inCard ? kCardPad : 0;
+            item.bounds = { pad, y, width - 2 * pad, item.height };
+            y += item.height;
+        }
+    }
+
+    closeCard();
+    tab.height = std::max (y - (tab.cards.empty() ? 0 : kCardGap), 0);
+}
+
 void SettingsContent::showActiveTab()
 {
     for (int i = 0; i < (int) tabs.size(); ++i)
@@ -185,7 +236,8 @@ void SettingsContent::showActiveTab()
         {
             if (item.caption != nullptr)
                 item.caption->setVisible (i == activeTab);
-            item.control->setVisible (i == activeTab);
+            if (item.control != nullptr)
+                item.control->setVisible (i == activeTab);
         }
 
     for (int i = 0; i < (int) tabButtons.size(); ++i)
@@ -206,7 +258,7 @@ int SettingsContent::tabOf (const juce::Component* component) const noexcept
 {
     for (int i = 0; i < (int) tabs.size(); ++i)
         for (const auto& item : tabs[(size_t) i].items)
-            if (item.control == component || item.caption == component)
+            if (component != nullptr && (item.control == component || item.caption == component))
                 return i;
 
     return -1;
@@ -261,6 +313,22 @@ void SettingsContent::refresh()
 void SettingsContent::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
+
+    // The cards behind the groups of the tab that shows (as in the main window's column).
+    if (! tabs.empty())
+    {
+        const auto origin = getLocalBounds().reduced (12, 12).withTrimmedTop (kTabBarHeight + 10).getPosition();
+        const auto& tab = tabs[(size_t) activeTab];
+        for (int i = 0; i < (int) tab.cards.size(); ++i)
+        {
+            const auto card = tab.cards[(size_t) i].translated (origin.x, origin.y);
+            g.setColour (colours::panel);
+            g.fillRoundedRectangle (card.toFloat(), 12.0f);
+            g.setColour (colours::muted);
+            g.setFont (uiFont (12.0f).withExtraKerningFactor (0.12f));
+            g.drawText (tab.cardTitles[i].toUpperCase(), card.reduced (kCardPad, 0).withHeight (kCardHeader + 4), juce::Justification::centredLeft);
+        }
+    }
 }
 
 void SettingsContent::resized()
@@ -277,7 +345,10 @@ void SettingsContent::resized()
         page.removeFromTop (10);
         for (const auto& item : tabs[(size_t) activeTab].items)
         {
-            auto r = page.removeFromTop (item.height);
+            if (item.control == nullptr)
+                continue;                                                        // the start of a group: drawn in paint()
+
+            auto r = item.bounds.translated (page.getX(), page.getY());
             if (item.caption == nullptr)
             {
                 item.control->setBounds (item.controlWidth > 0 ? r.withWidth (item.controlWidth).reduced (0, 1) : r);   // a control that takes the whole row
@@ -308,7 +379,10 @@ void SettingsContent::resized()
     {
         auto r = area.removeFromTop (pluginRow.height);
         if (pluginRow.control == nullptr)
-            pluginRow.caption->setBounds (r);                                    // a heading
+        {
+            if (pluginRow.caption != nullptr)
+                pluginRow.caption->setBounds (r);                                // a heading (a group is not shown in the single column)
+        }
         else if (pluginRow.caption == nullptr)
             pluginRow.control->setBounds (r);                                    // a control that takes the whole row
         else

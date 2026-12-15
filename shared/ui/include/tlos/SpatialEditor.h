@@ -168,6 +168,9 @@ protected:
         @param height   The height of the row in pixels (0: the usual height). */
     void addSettingsRow (const juce::String& caption, juce::Component& control, int height = 0) { settingsContent.addRow (caption, control, height); }
 
+    /** Starts a group (a card with a title) in the settings tab, for the rows that follow. @param title  What the group is for. */
+    void addSettingsGroup (const juce::String& title) { settingsContent.addGroup (title); }
+
     /** Adds a heading to the settings window, above the rows that follow. @param title  The heading. */
     void addSettingsSection (const juce::String& title) { settingsContent.addSection (title); }
 

@@ -35,7 +35,7 @@ class SettingsContent final : public juce::Component,
                               private juce::Timer
 {
 public:
-    static constexpr int kWidth = OscSettingsPanel::kWidth + 24;  ///< Width of the content in pixels.
+    static constexpr int kWidth = OscSettingsPanel::kWidth + 48;  ///< Width of the content in pixels (a card has 12 px on each side of its rows).
     static constexpr int kRowHeight = 30;                         ///< Height of a row of controls in pixels.
     static constexpr int kLabelWidth = 150;                       ///< Width of the captions in pixels.
 
@@ -55,6 +55,10 @@ public:
     /** Starts a section of the plugin's own: the rows added after it belong to it. The first section turns the window into tabs (see the class description), and each section
         is a tab named `title`. @param title  The name of the section (short: it is on a tab). */
     void addSection (const juce::String& title);
+
+    /** Starts a group of rows inside a section: the rows added after it are drawn together on a card with `title` over them, as in the main window's right-hand column. Rows added
+        before the first group of a section stand on their own. Only the tabbed window shows groups. @param title  What the group is for (short, shown in capitals). */
+    void addGroup (const juce::String& title);
 
     /** @return The number of tabs (0 in the single column). */
     int getTabCount() const noexcept { return (int) tabs.size(); }
@@ -93,9 +97,10 @@ private:
     /** A row: a caption and a control. */
     struct Row
     {
-        juce::Label* caption;       ///< The caption (or the heading text), or nullptr for a control that takes the whole row.
-        juce::Component* control;   ///< The control, or nullptr for a heading.
+        juce::Label* caption;       ///< The caption (or the heading text), or nullptr for a control that takes the whole row (and for a group).
+        juce::Component* control;   ///< The control, or nullptr for a heading or a group.
         int height;                 ///< The height of the row in pixels.
+        juce::String groupTitle;    ///< For a group (no caption, no control): its title.
     };
 
     /** What a tab shows in one row. */
@@ -105,6 +110,8 @@ private:
         juce::Component* control = nullptr;    ///< The control.
         int height = 0;                        ///< The height of the row in pixels.
         int controlWidth = 0;                  ///< The width of the control (0: the rest of the row).
+        juce::String groupTitle;               ///< For the start of a group (no caption, no control): its title.
+        juce::Rectangle<int> bounds;           ///< Where the row is, relative to the page under the tab bar (set by layoutTab()).
     };
 
     /** A tab: a title and its rows. */
@@ -112,7 +119,9 @@ private:
     {
         juce::String title;                    ///< The name on the tab.
         std::vector<Item> items;               ///< The rows.
-        int height = 0;                        ///< The height of the rows in pixels.
+        int height = 0;                        ///< The height of the rows and cards in pixels (set by layoutTab()).
+        std::vector<juce::Rectangle<int>> cards;   ///< The cards behind the groups, relative to the page (set by layoutTab()).
+        juce::StringArray cardTitles;          ///< The title of each card.
     };
 
     /** Timer callback. */
@@ -130,6 +139,9 @@ private:
     /** Shows the components of the active tab and hides those of the others. */
     void showActiveTab();
 
+    /** Works out where the rows and the cards of a tab are (relative to the page) and how tall the tab is. @param tab  The tab. */
+    static void layoutTab (Tab& tab);
+
     SpatialProcessor& processor;           ///< The processor whose settings are shown.
 
     juce::Label layoutHeader { {}, "Layout" };             ///< Header of the Layout section.
@@ -143,6 +155,10 @@ private:
     std::vector<std::unique_ptr<juce::TextButton>> tabButtons;   ///< The buttons of the tab bar.
     int activeTab = 0;                                     ///< The tab that is showing.
     static constexpr int kTabBarHeight = 30;               ///< Height of the tab bar in pixels.
+    static constexpr int kCardPad = 12;                    ///< Space between the edge of a card and its rows at the sides in pixels.
+    static constexpr int kCardHeader = 26;                 ///< Height of the title row of a card in pixels.
+    static constexpr int kCardBottom = 8;                  ///< Space under the last row of a card in pixels.
+    static constexpr int kCardGap = 8;                     ///< Space between two cards in pixels.
     int preferredHeight = 0;                               ///< See getPreferredHeight().
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsContent)
