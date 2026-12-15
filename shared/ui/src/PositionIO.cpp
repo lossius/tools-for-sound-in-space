@@ -163,7 +163,7 @@ std::unique_ptr<juce::XmlElement> toXml (const SpatialProcessor& p, Kind kind)
         }
     }
 
-    const auto groups = kind == Kind::Sources ? p.getSourceGroups() : tlos::SourceGroups();
+    const auto groups = kind == Kind::Sources ? p.getSourceGroups() : p.getSpeakerGroups();
     const auto excluded = p.getExcludedSpeakers();
 
     // Trim, mute, solo and exclude are written for every entry as soon as one of them is not at its default.
@@ -290,7 +290,7 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
                 ++report.clamped;
         }
 
-        if (kind == Kind::Sources && e->hasAttribute ("group"))
+        if (e->hasAttribute ("group"))
         {
             double group = 0.0;
             if (readNumber (*e, "group", group) && group >= 0.0 && group <= SourceGroups::kMaxGroupId && group == std::floor (group))
@@ -387,15 +387,17 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
         ++report.applied;
     }
 
-    if (kind == Kind::Sources
-        && std::any_of (entries.begin(), entries.end(), [] (const auto& entry) { return entry.second.group >= 0; }))
+    if (std::any_of (entries.begin(), entries.end(), [] (const auto& entry) { return entry.second.group >= 0; }))
     {
         SourceGroups::Ids ids {};
         for (const auto& [index, pos] : entries)
             ids[(size_t) index - 1] = std::max (pos.group, 0);
 
         const SourceGroups imported (ids);
-        p.setSourceGroups (imported);
+        if (kind == Kind::Sources)
+            p.setSourceGroups (imported);
+        else
+            p.setSpeakerGroups (imported);
         for (int id = 1; id <= SourceGroups::kMaxGroupId; ++id)
             if (imported.sizeOf (id) > 0)
                 ++report.groupCount;

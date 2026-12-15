@@ -68,7 +68,7 @@ struct ImportReport
     int clamped = 0;          ///< Entries whose coordinates were limited to the allowed range.
     int skipped = 0;          ///< Malformed entries that were ignored.
     int spreadApplied = 0;    ///< Source imports: entries that also set the spread.
-    int groupCount = 0;       ///< Source imports: number of groups the file defined (0 if it had no group information).
+    int groupCount = 0;       ///< Number of groups the file defined (0 if it had no group information).
     int calibrationApplied = 0; ///< Entries that gave a trim, mute, solo or exclude setting.
 
     std::optional<VirtualMode> virtualMode; ///< Speaker imports: set if the file specified the virtual speakers.

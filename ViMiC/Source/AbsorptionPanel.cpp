@@ -5,6 +5,7 @@
     @brief The wall absorption panel of the settings window. */
 
 #include "AbsorptionPanel.h"
+#include "tlos/LookAndFeel.h"
 
 #include <cmath>
 
@@ -36,7 +37,7 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
     for (auto* title : { &lowTitle, &midTitle, &highTitle })
     {
         title->setFont (juce::FontOptions (12.0f));
-        title->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
+        title->setColour (juce::Label::textColourId, tlos::colours::muted);
         title->setJustificationType (juce::Justification::centred);
         addAndMakeVisible (title);
     }
@@ -44,7 +45,7 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
     midTitle.setText ("Mid %", juce::dontSendNotification);
     highTitle.setText ("High %", juce::dontSendNotification);
 
-    allLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+    allLabel.setColour (juce::Label::textColourId, tlos::colours::text);
     addAndMakeVisible (allLabel);
     fillPresetBox (allBox, "Apply to all...");
     allBox.setTooltip ("Gives every wall the same surface.");
@@ -68,7 +69,7 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
     for (int wall = 0; wall < vimic::WallCount; ++wall)
     {
         wallLabels[(size_t) wall] = std::make_unique<juce::Label> ("", vimic::params::wallName (wall));
-        wallLabels[(size_t) wall]->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+        wallLabels[(size_t) wall]->setColour (juce::Label::textColourId, tlos::colours::text);
         addAndMakeVisible (*wallLabels[(size_t) wall]);
 
         auto box = std::make_unique<juce::ComboBox>();
@@ -95,7 +96,6 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
             jassert (parameter != nullptr);
             attachments[(size_t) (3 * wall + band)] = std::make_unique<juce::SliderParameterAttachment> (*parameter, *slider, nullptr);
             slider->textFromValueFunction = [] (double v) { return juce::String (v, 1); };
-            slider->setColour (juce::Slider::trackColourId, juce::Colour (0xff3a5f80));
             addAndMakeVisible (*slider);
             slider->updateText();
             sliders[(size_t) (3 * wall + band)] = std::move (slider);

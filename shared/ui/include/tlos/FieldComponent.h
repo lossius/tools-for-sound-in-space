@@ -7,6 +7,7 @@
 #pragma once
 
 #include "tlos/SpatialProcessor.h"
+#include "tlos/Hints.h"
 #include "tlos/Parameters.h"
 #include "tlos/Hull.h"
 #include "tlos/SourceGains.h"
@@ -29,7 +30,6 @@ namespace tlos
     (which speakers a source feeds, and how much). Everything else (dragging, groups, selection,
     spread, scale, rotate, zoom, grid) is the same for all plugins. */
 class FieldComponent : public juce::Component,
-                       public juce::SettableTooltipClient,
                        private juce::Timer
 {
 public:
@@ -59,21 +59,39 @@ public:
     /** @return Whether the source-to-speaker lines are drawn. */
     bool getShowLinks() const noexcept { return showLinks; }
 
-    /** Shows or hides the level meters: a ring around each speaker (its output level) and each source (its input level). Off by default. */
-    void setShowLevels (bool shouldShow);
+    /** Shows or hides the level meters of the speakers: a ring around each one (its output level). Off by default. */
+    void setShowSpeakerLevels (bool shouldShow);
 
-    /** @return Whether the level meters are drawn. */
-    bool getShowLevels() const noexcept { return showLevels; }
+    /** @return Whether the speakers' level meters are drawn. */
+    bool getShowSpeakerLevels() const noexcept { return showSpeakerLevels; }
 
-    /** @return The displayed level of source `index` (zero-based), 0 (-60 dB or less) to 1 (0 dBFS), after attack and decay. */
+    /** Shows or hides the level meters of the sources: a ring around each one (its input level). Off by default. */
+    void setShowSourceLevels (bool shouldShow);
+
+    /** @return Whether the sources' level meters are drawn. */
+    bool getShowSourceLevels() const noexcept { return showSourceLevels; }
+
+    /** @return The displayed level of source `index` (zero-based), 0 (`kSourceMeterRangeDb` below full scale or less) to 1 (0 dBFS), after attack and decay. */
     float getSourceLevel (int index) const noexcept { return sourceLevels[(size_t) index]; }
 
-    /** @return The displayed level of speaker `index` (zero-based), 0 (-60 dB or less) to 1 (0 dBFS), after attack and decay. */
+    /** @return The displayed level of speaker `index` (zero-based), 0 (`kSpeakerMeterRangeDb` below full scale or less) to 1 (0 dBFS), after attack and decay. */
     float getSpeakerLevel (int index) const noexcept { return speakerLevels[(size_t) index]; }
 
     /** Radius in pixels of a source's inner circle. This is also its mouse target: the (semi-transparent)
         spread circle around it is only a display and never takes part in mouse interaction. */
-    static constexpr float kSourceRadius = 9.0f;
+    static constexpr float kSourceRadius = 12.0f;
+    /** Range of a source's level meter in dB below full scale (-60..0 dB). */
+    static constexpr float kSourceMeterRangeDb = 60.0f;
+
+    /** Range of a speaker's level meter in dB below full scale (-36..0 dB): shorter, so that small differences between speakers show. */
+    static constexpr float kSpeakerMeterRangeDb = 36.0f;
+
+    /** Side of a speaker's square, in pixels: speakers are squares and sources are discs, so the shape tells them apart. */
+    static constexpr float kSpeakerSide = 19.0f;
+    /** How strongly speakers set to View are drawn (1 = as speakers set to Edit): well in the background. */
+    static constexpr float kLockedSpeakerAlpha = 0.4f;
+    /** How strongly sources set to View are drawn (1 = as sources set to Edit). */
+    static constexpr float kLockedSourceAlpha = 0.5f;
 
     /** What a drag that starts on a source does. The modifiers are read when the button goes down and apply to the
         whole drag. "Group" means the sources that move with the one you grab: its group, or the selection if
@@ -120,28 +138,36 @@ public:
     static juce::Colour sourceColour (int source, const tlos::SourceGroups& groups);
 
     /// @name Selection and groups
-    /// Clicking a source selects it and the rest of its group; Shift-click adds or removes a source (with
+    /// Clicking a source or a speaker selects it and the rest of its group; Shift-click adds or removes one (with
     /// its group); dragging a rectangle on empty space selects what is inside it (Shift adds to the
-    /// selection). Dragging a selected source moves the whole selection. The selection is not saved;
-    /// the groups are (see SpatialProcessor::getSourceGroups()).
+    /// selection). Dragging a selected handle moves the whole selection. A selection holds sources or speakers,
+    /// never both (the rectangle takes the sources if there are any inside it, otherwise the speakers). The selection is not saved;
+    /// the groups are (see SpatialProcessor::getSourceGroups() and getSpeakerGroups(), numbered separately).
     /// @{
-    /** @return The selected sources (zero-based, ascending). */
+    /** @return The selected sources, or the selected speakers if selectionHoldsSpeakers() (zero-based, ascending). */
     const std::vector<int>& getSelection() const noexcept { return selection; }
-    /** Replaces the selection. Numbers outside the sources in use are dropped. */
+    /** @return Whether the selection holds speakers (microphones) and not sources. An empty selection holds sources. */
+    bool selectionHoldsSpeakers() const noexcept { return selectionIsSpeakers; }
+    /** Replaces the selection with sources. Numbers outside the sources in use are dropped. */
     void setSelection (std::vector<int> sources);
+    /** Replaces the selection with speakers. Numbers outside the speakers in use are dropped. */
+    void setSpeakerSelection (std::vector<int> speakers);
     /** Selects nothing. */
     void clearSelection() { setSelection ({}); }
     /** @return The sources that move when `source` is dragged: the selection if it is part of it, otherwise
         its group (just the source if it has none). Only sources in use are included. */
     std::vector<int> movingSet (int source) const;
-    /** @return Whether Group would do something: sources are set to Edit and the selection holds at least
-        two sources that are not all in one group already. */
+    /** @return The speakers that move when `speaker` is dragged: the selection if it is part of it, otherwise
+        its group (just the speaker if it has none). Only speakers in use are included. */
+    std::vector<int> movingSpeakerSet (int speaker) const;
+    /** @return Whether Group would do something: the kind the selection holds is set to Edit and the selection holds at least
+        two of them that are not all in one group already. */
     bool canGroupSelection() const;
-    /** @return Whether Ungroup would do something: sources are set to Edit and a selected source is in a group. */
+    /** @return Whether Ungroup would do something: the kind the selection holds is set to Edit and a selected one is in a group. */
     bool canUngroupSelection() const;
     /** Groups the selection (merging the groups it touches). @return false if nothing was done. */
     bool groupSelection();
-    /** Dissolves the groups of the selected sources. @return false if nothing was done. */
+    /** Dissolves the groups of the selected sources or speakers. @return false if nothing was done. */
     bool ungroupSelection();
     /** @return The rectangle of an ongoing selection drag in component coordinates, if there is one. */
     std::optional<juce::Rectangle<float>> getMarquee() const { return marquee; }
@@ -196,7 +222,7 @@ public:
 
     /** @return The position of a handle as text in the processor's coordinate mode: "x 1.20 m, y 3.40 m", or
         "azimuth 20.0 deg, distance 3.60 m" in polar mode (with the degree sign; a handle at the origin shows
-        azimuth 0). Used by the tooltip and the drag readout. */
+        azimuth 0). Used by the Hints pane and the drag readout. */
     juce::String positionText (const Handle& handle) const;
 
     /** Plane coordinates (metres) -> component coordinates. */
@@ -244,9 +270,14 @@ public:
     void mouseMove (const juce::MouseEvent&) override;
     /** Cmd+G groups the selection, Cmd+Shift+G ungroups it, Escape clears the selection. */
     bool keyPressed (const juce::KeyPress&) override;
-    /** Starts the tooltip with the name and position of the hovered source or speaker (in the processor's coordinate mode),
-        and adds the group of a hovered source. */
-    juce::String getTooltip() override;
+    /** Forgets the handle under the mouse. */
+    void mouseExit (const juce::MouseEvent&) override;
+    /** @return What the Hints pane should show: the source or speaker under the mouse (or being dragged), with its name,
+        group and position, and what can be done with it; otherwise what can be done on the pad. */
+    Hint getHint() const;
+
+    /** Called when the handle under the mouse changed or one is being dragged (message thread). */
+    std::function<void()> onHintChanged;
 
     /** The square, in component coordinates, in which the visible part of the plane is drawn (the pad's border). */
     juce::Rectangle<float> planeBounds() const;
@@ -276,9 +307,21 @@ protected:
     /** As above for a circle around the listener. @param g  The graphics context. @param radius  Its radius in metres (nothing is drawn if it is 0 or less). */
     void paintFalloffCircle (juce::Graphics& g, double radius) const;
 
+    /** @return A number that changes whenever what paintBackdrop() or paintOverlay() draw changes for a reason the base class cannot see (a
+        parameter of the panning method), so that the pad is repainted. The default is 0. */
+    virtual double overlayStateKey() const { return 0.0; }
+
     /** Hook: the speakers a source at `position` with the given spread feeds and their gains (indexed by output
-        channel), drawn as links when "Show links" is on. The default returns no speakers (no links). */
+        channel), drawn as links when "Links" is on in the Show menu. The default returns no speakers (no links). */
     virtual SourceGains getLinkGains (int source, Vec2 position, double spread) const;
+
+    /** True if the disc of a fed speaker is drawn lighter. False where every source feeds every speaker, so that
+        lighting them says nothing. */
+    virtual bool highlightsFedSpeakers() const { return true; }
+
+    /** True if the links are drawn faintly for every source while nothing is in focus. False where every source feeds
+        every speaker (the links would be a tangle that says nothing): there only what is in focus has links. */
+    virtual bool showsLinksAtRest() const { return true; }
 
     SpatialProcessor& processor; ///< The processor whose parameters are shown and edited.
 
@@ -319,9 +362,10 @@ private:
     std::array<std::atomic<float>*, tlos::kMaxChannels> spkSoloRaw {};  ///< Raw values of the speaker solo switches.
     size_t lastStateHash = 0;                                  ///< Hash of what was last drawn, to skip repaints.
     bool showOverlay = true;                                   ///< Whether the plugin's overlay is drawn.
-    bool showLevels = false;                                   ///< Whether the level rings are drawn.
-    std::array<float, kMaxChannels> sourceLevels {};           ///< Displayed input level per source (0..1 on a -60..0 dB scale).
-    std::array<float, kMaxChannels> speakerLevels {};          ///< Displayed output level per speaker (0..1 on a -60..0 dB scale).
+    bool showSpeakerLevels = false;                            ///< Whether the speakers' level rings are drawn.
+    bool showSourceLevels = false;                             ///< Whether the sources' level rings are drawn.
+    std::array<float, kMaxChannels> sourceLevels {};           ///< Displayed input level per source (0..1 on a -`kSourceMeterRangeDb`..0 dB scale).
+    std::array<float, kMaxChannels> speakerLevels {};          ///< Displayed output level per speaker (0..1 on a -`kSpeakerMeterRangeDb`..0 dB scale).
     std::array<float, kMaxChannels> speakerHold {};            ///< Peak-hold mark per speaker (0..1).
     std::array<int, kMaxChannels> speakerHoldTicks {};         ///< Timer ticks left before the hold mark starts to fall.
     bool showLinks = true;                                     ///< Whether the source-to-speaker lines are drawn.
@@ -338,15 +382,28 @@ private:
     double dragAngle = 0.0;             ///< Rotation in radians of the drag in progress (counter-clockwise positive).
     std::optional<Handle> hovered;      ///< The handle under the mouse, if any.
 
-    std::vector<int> selection;                 ///< Selected sources, ascending.
+    std::vector<int> selection;                 ///< Selected sources or speakers (see selectionIsSpeakers), ascending.
+    bool selectionIsSpeakers = false;           ///< Whether `selection` holds speakers.
     tlos::SourceGroups groups;                ///< Source groups as last read from the processor.
-    std::vector<int> dragSources;               ///< Sources being moved or having their spread changed.
+    tlos::SourceGroups speakerGroups;         ///< Speaker groups as last read from the processor.
+    /** @return The groups of the sources (`ofSources`) or of the speakers, as last read from the processor. */
+    const tlos::SourceGroups& groupsOf (bool ofSources) const noexcept { return ofSources ? groups : speakerGroups; }
+    std::vector<int> dragSources;               ///< Sources or speakers (those of `dragging`) being moved or having their spread changed.
     std::vector<tlos::Vec2> dragStart;        ///< Their positions (or, for spread, spreads in x) at the press.
+    /** An orientation parameter (see SpeakerColumn::isAngle) of a member of a group that is being rotated: it turns with the group. */
+    struct AngleDrag
+    {
+        juce::RangedAudioParameter* parameter = nullptr;   ///< The parameter, in a change gesture while the drag lasts.
+        double start = 0.0;                                ///< Its value in degrees at the press.
+        double minimum = -180.0;                           ///< Smallest value in degrees.
+        double maximum = 180.0;                            ///< Largest value in degrees.
+    };
+    std::vector<AngleDrag> dragAngles;        ///< The orientations that turn with the rotation in progress.
     tlos::Vec2 dragGrabStart;                 ///< Position of the grabbed source at the press.
     std::optional<juce::Rectangle<float>> marquee; ///< Selection rectangle while dragging on empty space.
     juce::Point<float> marqueeOrigin;           ///< Where the selection rectangle started.
     std::vector<int> marqueeBase;               ///< Selection to extend (Shift) or empty.
-    juce::String baseTooltip;                   ///< Tooltip text without the group note.
+    bool marqueeBaseIsSpeakers = false;         ///< Whether `marqueeBase` holds speakers.
 
     /** Toggles a mute or solo switch parameter inside a change gesture. */
     void toggleSwitch (const juce::String& parameterId);
@@ -359,6 +416,16 @@ private:
     void updateMarqueeSelection();
     /** Tells the owner that the selection or groups changed. */
     void notifySelectionChanged();
+    /** Replaces the selection with sources (`ofSources`) or speakers. Numbers outside the ones in use are dropped. */
+    void setSelectionOf (bool ofSources, std::vector<int> indices);
+    /** @return Whether the sources (`ofSources`) or the speakers are set to Edit. */
+    bool canEdit (bool ofSources) const;
+    /** @return The number of sources or speakers in use. */
+    int activeCount (bool ofSources) const;
+    /** @return Whether source or speaker `index` is in the selection. */
+    bool isSelected (bool ofSources, int index) const;
+    /** @return What moves with a source or speaker: the selection if it is part of it, otherwise its group. */
+    std::vector<int> movingSetFor (bool ofSources, int index) const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FieldComponent)
 };

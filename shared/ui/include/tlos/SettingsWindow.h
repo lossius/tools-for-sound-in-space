@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /** @file SettingsWindow.h
-    @brief The settings window: room size, level outside the speakers, virtual speakers, the plugin's own settings and OSC. */
+    @brief The settings window: reset of the layout, the plugin's own settings and OSC. */
 
 #pragma once
 
+#include "tlos/LookAndFeel.h"
 #include "tlos/OscSettingsPanel.h"
 #include "tlos/SpatialProcessor.h"
 
@@ -20,19 +21,16 @@ namespace tlos
     @param around  The plug-in window or a component in it. */
 void placeBeside (juce::TopLevelWindow& window, juce::Component* around);
 
-/** What the settings window shows: labelled controls in sections, from the top
+/** What the settings window shows: what is set once and then left alone, in sections from the top
 
-    - **Room**: the room size slider (see SpatialProcessor::getRoomHalfExtent()) and the coordinates menu
-      (Cartesian or Polar, see SpatialProcessor::getCoordinateMode()).
-    - **Panning**: the outside rolloff slider, the virtual speaker menu (only for a plugin that has virtual
-      speakers) and the rows the plugin adds with addRow() (DistPan: rolloff and blur).
+    - **Layout**: "Reset layout".
+    - The rows the plugin adds with addRow(), if any.
     - **OSC**: the OscSettingsPanel.
 
     A plugin with many settings (ViMiC) divides its own rows into themes with addSection(): the window then shows **tabs** instead of one long column, one for the
-    first section (the pad size and the coordinates, with the outside rolloff and the virtual speakers if the plugin has them), one for each section of the plugin and
-    one for OSC; its height is that of the tallest tab. A plugin that does not add sections gets the single column.
+    layout, one for each section of the plugin and one for OSC; its height is that of the tallest tab. A plugin that does not add sections gets the single column.
 
-    It follows the parameters and settings while it is showing (10 Hz). Message thread only. */
+    It follows the edit settings while it is showing (10 Hz). Message thread only. */
 class SettingsContent final : public juce::Component,
                               private juce::Timer
 {
@@ -47,7 +45,7 @@ public:
     /** Stops the timer. */
     ~SettingsContent() override;
 
-    /** Adds a row of the plugin's own to the Panning section. The control belongs to the caller, which must keep it
+    /** Adds a row of the plugin's own, below the layout section. The control belongs to the caller, which must keep it
         alive as long as the content exists; the content only shows it.
         @param caption  The text to the left of the control; if it is empty the control takes the whole width of the row.
         @param control  The control, for example a slider.
@@ -77,16 +75,12 @@ public:
 
     /// @name Access to the controls (used by the tests)
     /// @{
-    juce::Slider& getRoomSlider() noexcept { return roomSlider; }              ///< Room size (the size of the pad).
-    juce::Label& getRoomLabel() noexcept { return roomLabel; }                 ///< Caption of the room size slider (SpatialProcessor::getPadSizeCaption()).
-    juce::Label& getRoomHeader() noexcept { return roomHeader; }               ///< Heading of the first section (SpatialProcessor::getDisplaySectionTitle()).
-    juce::ComboBox& getCoordinateBox() noexcept { return coordinateBox; }      ///< Cartesian / Polar.
-    juce::Slider& getOutsideSlider() noexcept { return outsideSlider; }        ///< Outside rolloff.
-    juce::ComboBox& getVirtualModeBox() noexcept { return virtualModeBox; }    ///< Auto / Manual / Off (plugins with virtual speakers).
+    juce::TextButton& getResetButton() noexcept { return resetButton; }        ///< "Reset layout".
+    juce::Label& getLayoutHeader() noexcept { return layoutHeader; }           ///< Heading of the first section.
     OscSettingsPanel& getOscPanel() noexcept { return oscPanel; }              ///< The OSC section.
     /// @}
 
-    /** Brings the controls up to date with the parameters and settings (the timer does this at 10 Hz). */
+    /** Brings the controls up to date with the edit settings (the timer does this at 10 Hz). */
     void refresh();
 
     /** Lays out the sections. */
@@ -138,17 +132,8 @@ private:
 
     SpatialProcessor& processor;           ///< The processor whose settings are shown.
 
-    juce::Label roomHeader { {}, "Room" };                 ///< Header of the Room section.
-    juce::Label roomLabel { {}, "Room size" };             ///< Caption of the room size slider.
-    juce::Slider roomSlider;                               ///< Half the width of the room in metres.
-    juce::Label coordinateLabel { {}, "Coordinates" };     ///< Caption of the coordinates menu.
-    juce::ComboBox coordinateBox;                          ///< Cartesian / Polar.
-    juce::Label panningHeader { {}, "Panning" };           ///< Header of the Panning section.
-    juce::Label outsideLabel { {}, "Outside rolloff" };    ///< Caption of the outside rolloff slider.
-    juce::Slider outsideSlider;                            ///< Level drop in dB per doubling of the distance outside the speakers.
-    std::unique_ptr<juce::SliderParameterAttachment> outsideAttachment;  ///< Ties the slider to its parameter.
-    juce::Label virtualLabel { {}, "Virtual speakers" };   ///< Caption of the virtual speaker menu.
-    juce::ComboBox virtualModeBox;                         ///< Auto / Manual / Off.
+    juce::Label layoutHeader { {}, "Layout" };             ///< Header of the Layout section.
+    juce::TextButton resetButton { "Reset layout" };       ///< Puts the editable kinds back on rings.
     juce::Label oscHeader { {}, "OSC" };                   ///< Header of the OSC section.
     OscSettingsPanel oscPanel;                             ///< The OSC settings and traffic.
 
@@ -159,7 +144,6 @@ private:
     int activeTab = 0;                                     ///< The tab that is showing.
     static constexpr int kTabBarHeight = 30;               ///< Height of the tab bar in pixels.
     int preferredHeight = 0;                               ///< See getPreferredHeight().
-    bool syncing = false;                                  ///< True while the controls are updated from the settings.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsContent)
 };
@@ -186,6 +170,7 @@ public:
     bool isScrolling() const noexcept { return scrolling; }
 
 private:
+    ScopedLook look { *this };   ///< The shared look.
     SettingsContent& settings;   ///< The content (not owned).
     juce::Viewport viewport;     ///< Shows the content, and scrolls it when it is taller than the screen allows.
     bool scrolling = false;      ///< Whether the window is shorter than the content.

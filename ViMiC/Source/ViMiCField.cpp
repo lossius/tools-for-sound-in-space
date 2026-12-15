@@ -5,6 +5,7 @@
     @brief The lobes and links of ViMiC's pad. */
 
 #include "ViMiCField.h"
+#include "tlos/LookAndFeel.h"
 #include "vimic/Directivity.h"
 
 #include <algorithm>
@@ -63,16 +64,15 @@ void ViMiCField::paintBackdrop (juce::Graphics& g)
     const auto settings = vimicProcessor.getPathSettings();
     const auto mics = vimicProcessor.getMicrophones (includedSpeakers);
 
-    // The colour of the speaker lines of the other plugins: a faint tint with an outline.
-    const auto blue = juce::Colour (0xff7aa2c8);
+    // Neutral, as all speakers are: a faint tint with an outline.
     for (const auto& mic : mics)
     {
         const auto centre = toView (mic.position.x, mic.position.y);
         auto lobe = lobePath (mic.pattern, settings.micPower, settings.restrictPolarity, 34.0f * planScale (mic.pitch));
         lobe.applyTransform (juce::AffineTransform::rotation ((float) -mic.yaw).translated (centre.x, centre.y));
-        g.setColour (blue.withAlpha (0.14f));
+        g.setColour (tlos::colours::muted.withAlpha (0.08f));
         g.fillPath (lobe);
-        g.setColour (blue.withAlpha (0.65f));
+        g.setColour (tlos::colours::muted.withAlpha (0.55f));
         g.strokePath (lobe, juce::PathStrokeType (1.0f));
     }
 

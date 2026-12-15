@@ -39,6 +39,12 @@ protected:
     /** The microphones a source feeds and how much (the direct sound), the strong ones only. */
     tlos::SourceGains getLinkGains (int source, tlos::Vec2 position, double spread) const override;
 
+    /** False: every source reaches every one of the microphones. */
+    bool highlightsFedSpeakers() const override { return false; }
+
+    /** False: the links of every source to every one of the microphones would be a tangle; only a source in focus shows them. */
+    bool showsLinksAtRest() const override { return false; }
+
 private:
     ViMiCAudioProcessor& vimicProcessor;       ///< The processor, for the settings and the microphones' orientation.
     tlos::IncludedSpeakers includedSpeakers;   ///< Microphones that take part as of the last timer tick.

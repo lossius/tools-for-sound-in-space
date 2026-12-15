@@ -5,7 +5,6 @@
     @brief The settings window and its content. */
 
 #include "tlos/SettingsWindow.h"
-#include "tlos/Parameters.h"
 #include "tlos/PositionTableWindow.h"
 
 namespace tlos
@@ -35,86 +34,19 @@ void placeBeside (juce::TopLevelWindow& window, juce::Component* around)
 //==============================================================================
 SettingsContent::SettingsContent (SpatialProcessor& p) : processor (p), oscPanel (p)
 {
-    for (auto* header : { &roomHeader, &panningHeader, &oscHeader })
+    for (auto* header : { &layoutHeader, &oscHeader })
     {
-        header->setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        header->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.9f));
+        header->setFont (uiFont (14.0f, true));
         addAndMakeVisible (header);
     }
-    for (auto* label : { &roomLabel, &coordinateLabel, &outsideLabel, &virtualLabel })
-    {
-        label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
-        addAndMakeVisible (label);
-    }
 
-    // The room: how far the pad reaches and where dragged sources and speakers stop (same for every plugin).
-    roomSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    roomSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
-    roomSlider.setRange (params::kMinRoomHalf, params::kMaxRoomHalf, 0.5);
-    roomSlider.setSkewFactorFromMidPoint (20.0);
-    roomSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " m"; };
-    roomSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
-    roomHeader.setText (processor.getDisplaySectionTitle(), juce::dontSendNotification);
-    roomLabel.setText (processor.getPadSizeCaption(), juce::dontSendNotification);
-    roomSlider.setTooltip (processor.getPadSizeTooltip());
-    roomSlider.setValue (processor.getRoomHalfExtent(), juce::dontSendNotification);
-    roomSlider.onValueChange = [this]
-    {
-        if (! syncing)
-            processor.setRoomHalfExtent (roomSlider.getValue());
-    };
-    addAndMakeVisible (roomSlider);
-
-    // How the tables show positions; the host parameters stay x and y either way.
-    coordinateBox.addItem ("Cartesian (x, y)", 1);
-    coordinateBox.addItem ("Polar (azimuth, distance)", 2);
-    coordinateBox.setTooltip ("How the tables show and edit positions. Azimuth is in degrees, counter-clockwise from the front. "
-                              "The host parameters, files and the pad always use x and y in metres.");
-    coordinateBox.setSelectedId (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
-    coordinateBox.onChange = [this]
-    {
-        if (! syncing)
-            processor.setCoordinateMode (coordinateBox.getSelectedId() == 2 ? SpatialProcessor::CoordinateMode::Polar
-                                                                            : SpatialProcessor::CoordinateMode::Cartesian);
-    };
-    addAndMakeVisible (coordinateBox);
-
-    // How the level falls for a source outside the speaker layout (same for every plugin).
-    outsideSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    outsideSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
-    outsideSlider.setTooltip ("Level drop in dB for each doubling of (1 + the distance in metres outside the edge of the speaker layout). "
-                              "6 dB is the free-field value. 0 = the level stays constant outside the layout.");
-    addAndMakeVisible (outsideSlider);
-    outsideLabel.setVisible (processor.usesOutsideRolloff());
-    outsideSlider.setVisible (processor.usesOutsideRolloff());
-    if (auto* parameter = processor.getValueTreeState().getParameter (params::kOutsideRolloffId))
-    {
-        outsideAttachment = std::make_unique<juce::SliderParameterAttachment> (*parameter, outsideSlider, nullptr);
-        outsideSlider.textFromValueFunction = [] (double v) { return juce::String (v, 2) + " dB"; };
-        outsideSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
-        outsideSlider.updateText();
-    }
-
-    // Virtual (imaginary) speakers: Auto finds them from the speaker layout, Manual lets the user place them
-    // (double-click the pad to add or delete, drag to move; speakers must be set to Edit), Off uses the real speakers only.
-    virtualModeBox.addItem ("Auto", (int) VirtualMode::Auto);
-    virtualModeBox.addItem ("Manual", (int) VirtualMode::Manual);
-    virtualModeBox.addItem ("Off", (int) VirtualMode::Off);
-    virtualModeBox.setSelectedId ((int) processor.getVirtualMode(), juce::dontSendNotification);
-    virtualModeBox.setTooltip ("Auto: imaginary speakers are added where the layout needs them (open gaps, ring centre). "
-                               "Manual: you place them (double-click the pad to add or delete, drag to move; speakers must be set to Edit). "
-                               "Off: real speakers only.");
-    virtualModeBox.onChange = [this]
-    {
-        if (! syncing)
-            processor.setVirtualMode ((VirtualMode) virtualModeBox.getSelectedId());
-    };
-    addAndMakeVisible (virtualModeBox);
-    virtualLabel.setVisible (processor.supportsVirtualSpeakers());
-    virtualModeBox.setVisible (processor.supportsVirtualSpeakers());
+    resetButton.setTooltip ("Place the unlocked sources and speakers in use on rings");
+    resetButton.onClick = [this] { processor.resetLayoutToRings (processor.canEditSources(), processor.canEditSpeakers()); };
+    addAndMakeVisible (resetButton);
 
     addAndMakeVisible (oscPanel);
 
+    refresh();
     updateLayoutData();
     startTimerHz (10);
 }
@@ -130,7 +62,6 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
     if (caption.isNotEmpty())
     {
         auto label = std::make_unique<juce::Label> ("", caption);
-        label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
         addAndMakeVisible (*label);
         labelPointer = label.get();
         pluginCaptions.push_back (std::move (label));
@@ -144,8 +75,7 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
 void SettingsContent::addSection (const juce::String& title)
 {
     auto label = std::make_unique<juce::Label> ("", title);
-    label->setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.75f));
+    label->setFont (uiFont (13.0f, true));
     addAndMakeVisible (*label);
     pluginRows.push_back ({ label.get(), nullptr, kRowHeight });
     pluginCaptions.push_back (std::move (label));
@@ -166,7 +96,7 @@ void SettingsContent::buildTabs()
     const bool tabbed = hasTabs();
 
     // The section headings of the single column are not used with tabs, and the plugin's own headings only name the tabs.
-    for (auto* header : { &roomHeader, &panningHeader, &oscHeader })
+    for (auto* header : { &layoutHeader, &oscHeader })
         header->setVisible (! tabbed);
     for (auto& row : pluginRows)
         if (row.control == nullptr)
@@ -190,16 +120,11 @@ void SettingsContent::buildTabs()
 
     tabs.clear();
 
-    // The first tab: the pad size and the coordinates, the outside rolloff and the virtual speakers (if there are any).
-    Tab display;
-    display.title = processor.getDisplaySectionTitle();
-    display.items.push_back ({ &roomLabel, &roomSlider, kRowHeight, 0 });
-    display.items.push_back ({ &coordinateLabel, &coordinateBox, kRowHeight, 200 });
-    if (processor.usesOutsideRolloff())
-        display.items.push_back ({ &outsideLabel, &outsideSlider, kRowHeight, 0 });
-    if (processor.supportsVirtualSpeakers())
-        display.items.push_back ({ &virtualLabel, &virtualModeBox, kRowHeight, 120 });
-    tabs.push_back (std::move (display));
+    // The first tab: the layout.
+    Tab layout;
+    layout.title = "Layout";
+    layout.items.push_back ({ nullptr, &resetButton, kRowHeight, 160 });
+    tabs.push_back (std::move (layout));
 
     // Rows before the first section go to the first tab; every section of the plugin is a tab.
     for (const auto& row : pluginRows)
@@ -242,7 +167,7 @@ void SettingsContent::buildTabs()
             auto button = std::make_unique<juce::TextButton> (tabs[(size_t) i].title);
             button->setClickingTogglesState (true);
             button->setRadioGroupId (4711);
-            button->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a5f80));
+            button->getProperties().set ("segment", true);
             button->onClick = [this, i] { setActiveTab (i); };
             addAndMakeVisible (*button);
             tabButtons.push_back (std::move (button));
@@ -309,13 +234,13 @@ void SettingsContent::updateLayoutData()
         return;
     }
 
-    int panningRows = (processor.usesOutsideRolloff() ? kRowHeight : 0) + (processor.supportsVirtualSpeakers() ? kRowHeight : 0);
+    int pluginHeight = 0;
     for (const auto& pluginRow : pluginRows)
-        panningRows += pluginRow.height;
+        pluginHeight += pluginRow.height;
 
-    const int height = 12 + (kRowHeight + 4 + 2 * kRowHeight)                      // Room: header and two rows
-                     + 10 + (kRowHeight + 4 + panningRows)                         // Panning: header and rows
-                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12;    // OSC: header and the panel
+    const int height = 12 + (kRowHeight + 4 + kRowHeight)                          // Layout: header and the button
+                     + (pluginHeight > 0 ? 10 + pluginHeight : 0)                  // the plugin's rows
+                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12;     // OSC: header and the panel
 
     if (height != preferredHeight)
     {
@@ -329,22 +254,12 @@ void SettingsContent::updateLayoutData()
 
 void SettingsContent::refresh()
 {
-    const juce::ScopedValueSetter<bool> guard (syncing, true);
-
-    if (! juce::approximatelyEqual (roomSlider.getValue(), processor.getRoomHalfExtent()) && ! roomSlider.isMouseButtonDown())
-        roomSlider.setValue (processor.getRoomHalfExtent(), juce::dontSendNotification);
-
-    const int wantedCoordinates = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1;
-    if (coordinateBox.getSelectedId() != wantedCoordinates)
-        coordinateBox.setSelectedId (wantedCoordinates, juce::dontSendNotification);
-
-    if (virtualModeBox.getSelectedId() != (int) processor.getVirtualMode())
-        virtualModeBox.setSelectedId ((int) processor.getVirtualMode(), juce::dontSendNotification);
+    resetButton.setEnabled (processor.canEditSources() || processor.canEditSpeakers());
 }
 
 void SettingsContent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff23272e));
+    g.fillAll (colours::background);
 }
 
 void SettingsContent::resized()
@@ -364,7 +279,7 @@ void SettingsContent::resized()
             auto r = page.removeFromTop (item.height);
             if (item.caption == nullptr)
             {
-                item.control->setBounds (item.controlWidth > 0 ? r.withWidth (item.controlWidth) : r);   // a control that takes the whole row
+                item.control->setBounds (item.controlWidth > 0 ? r.withWidth (item.controlWidth).reduced (0, 1) : r);   // a control that takes the whole row
             }
             else
             {
@@ -382,31 +297,12 @@ void SettingsContent::resized()
         header.setBounds (area.removeFromTop (kRowHeight));
         area.removeFromTop (4);
     };
-    const auto row = [&] (juce::Label& label, juce::Component& control)
-    {
-        auto r = area.removeFromTop (kRowHeight);
-        label.setBounds (r.removeFromLeft (kLabelWidth));
-        control.setBounds (r.reduced (0, 2));
-    };
 
-    section (roomHeader);
-    row (roomLabel, roomSlider);
-    {
-        auto r = area.removeFromTop (kRowHeight);
-        coordinateLabel.setBounds (r.removeFromLeft (kLabelWidth));
-        coordinateBox.setBounds (r.removeFromLeft (200).reduced (0, 2));
-    }
-    area.removeFromTop (10);
+    section (layoutHeader);
+    resetButton.setBounds (area.removeFromTop (kRowHeight).withWidth (160).reduced (0, 1));
+    if (! pluginRows.empty())
+        area.removeFromTop (10);
 
-    section (panningHeader);
-    if (processor.usesOutsideRolloff())
-        row (outsideLabel, outsideSlider);
-    if (processor.supportsVirtualSpeakers())
-    {
-        auto r = area.removeFromTop (kRowHeight);
-        virtualLabel.setBounds (r.removeFromLeft (kLabelWidth));
-        virtualModeBox.setBounds (r.removeFromLeft (120).reduced (0, 2));
-    }
     for (auto& pluginRow : pluginRows)
     {
         auto r = area.removeFromTop (pluginRow.height);
@@ -428,7 +324,7 @@ void SettingsContent::resized()
 
 //==============================================================================
 SettingsWindow::SettingsWindow (const juce::String& title, SettingsContent& content)
-    : juce::DocumentWindow (title, juce::Colour (0xff23272e), juce::DocumentWindow::closeButton), settings (content)
+    : juce::DocumentWindow (title, colours::background, juce::DocumentWindow::closeButton), settings (content)
 {
     setUsingNativeTitleBar (true);
 
@@ -442,6 +338,7 @@ SettingsWindow::SettingsWindow (const juce::String& title, SettingsContent& cont
     setResizable (false, false);
 
     content.onSizeChanged = [this] { fitToContent(); };
+    sendLookAndFeelChange(); // the content made its parts before it was in this window
 }
 
 void SettingsWindow::fitToContent()

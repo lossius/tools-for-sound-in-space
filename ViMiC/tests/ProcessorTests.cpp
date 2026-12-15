@@ -161,7 +161,7 @@ static void testParameterOrder()
 {
     ViMiCAudioProcessor p;
     const auto& parameters = p.getParameters();
-    const int total = 3 + (int) vimic::params::GlobalCount + 64 * 11 + 64 * 10;
+    const int total = 3 + (int) vimic::params::GlobalCount + 64 * 11 + 64 * 11;
 
     CHECK (parameters.size() == total);
 
@@ -179,10 +179,11 @@ static void testParameterOrder()
     CHECK (parameters[globalsEnd + 8]->getName (64) == "Source 1 Yaw" && std::abs (getParam (p, vimic::params::srcPatternId (3)) - 1.0f) < 1e-4f);
     const int speakers = globalsEnd + 64 * 11;
     CHECK (idOf (speakers) == tlos::params::speakerId (0, 'x'));
-    CHECK (idOf (speakers + 6) == vimic::params::micHeightId (0) && idOf (speakers + 7) == vimic::params::micYawId (0) && idOf (speakers + 8) == vimic::params::micPitchId (0)
-           && idOf (speakers + 9) == vimic::params::micPatternId (0));
-    CHECK (parameters[speakers + 7]->getName (64) == "Microphone 1 Yaw" && parameters[speakers]->getName (64) == "Microphone 1 X");
-    CHECK (idOf (speakers + 10) == tlos::params::speakerId (1, 'x'));
+    CHECK (idOf (speakers + 6) == tlos::params::speakerGroupId (0) && parameters[speakers + 6]->getName (64) == "Microphone 1 Group");
+    CHECK (idOf (speakers + 7) == vimic::params::micHeightId (0) && idOf (speakers + 8) == vimic::params::micYawId (0) && idOf (speakers + 9) == vimic::params::micPitchId (0)
+           && idOf (speakers + 10) == vimic::params::micPatternId (0));
+    CHECK (parameters[speakers + 8]->getName (64) == "Microphone 1 Yaw" && parameters[speakers]->getName (64) == "Microphone 1 X");
+    CHECK (idOf (speakers + 11) == tlos::params::speakerId (1, 'x'));
     CHECK (idOf (total - 1) == vimic::params::micPatternId (63));
 
     const auto& tree = p.getParameterTree();

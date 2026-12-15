@@ -34,6 +34,12 @@ protected:
     /** The speakers a source feeds according to DBAP with the current rolloff and blur (the strong ones only). */
     tlos::SourceGains getLinkGains (int source, tlos::Vec2 position, double spread) const override;
 
+    /** False: every source reaches every one of the speakers. */
+    bool highlightsFedSpeakers() const override { return false; }
+
+    /** False: the links of every source to every one of the speakers would be a tangle; only a source in focus shows them. */
+    bool showsLinksAtRest() const override { return false; }
+
 private:
     DistPanAudioProcessor& dbapProcessor;      ///< The processor, for the rolloff and the blur.
     tlos::IncludedSpeakers includedSpeakers;   ///< Speakers that take part in the panning as of the last timer tick.

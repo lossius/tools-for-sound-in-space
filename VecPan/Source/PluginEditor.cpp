@@ -8,21 +8,18 @@
 #include "VecPanParameters.h"
 
 VecPanAudioProcessorEditor::VecPanAudioProcessorEditor (VecPanAudioProcessor& p)
-    : SpatialEditor (p, std::make_unique<VecPanField> (p), "Show pairs",
-                     "Draw a line between every two neighbouring speakers (seen from the listener) that VBAP pans between.")
+    : SpatialEditor (p, std::make_unique<VecPanField> (p), "Speaker pairs")
 {
-    centreSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    centreSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
-    centreSlider.setTooltip ("Within this distance of the listener, a source is blended towards an even share over all speakers, "
+    centreSlider.setTooltip ("Centre radius: within this distance of the listener, a source is blended towards an even share over all speakers, "
                              "so that a source moving through the centre does not jump from one speaker pair to another. "
                              "0 = off: only a source exactly at the listener is shared equally.");
-    addSettingsRow ("Centre radius", centreSlider);
+    addPanningDial ("Centre radius", centreSlider);
 
     const auto action = p.getSpeakerAction();
     circleButton.setButtonText (action->title);
     circleButton.setTooltip (action->tooltip);
     circleButton.onClick = action->run;
-    addSettingsRow ("Speakers", circleButton);
+    addPanningButton (circleButton);
 
     auto* parameter = p.getValueTreeState().getParameter (vecpan::params::kCentreRadiusId);
     jassert (parameter != nullptr);

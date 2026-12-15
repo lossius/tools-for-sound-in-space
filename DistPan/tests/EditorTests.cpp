@@ -38,11 +38,11 @@ static void setParam (DistPanAudioProcessor& p, const juce::String& id, float v)
     prm->setValueNotifyingHost (prm->convertTo0to1 (v));
 }
 
-/** True if DistPan's two sliders are children of the settings content. */
-static bool rolloffInSettings (DistPanAudioProcessorEditor& editor)
+/** True if DistPan's two dials are in the plugin window (not in the settings window) and showing as controls. */
+static bool rolloffInPanningCard (DistPanAudioProcessorEditor& editor)
 {
-    return editor.getRolloffSlider().getParentComponent() == &editor.getSettingsContent()
-        && editor.getBlurSlider().getParentComponent() == &editor.getSettingsContent();
+    return ! editor.getSettingsContent().isParentOf (&editor.getRolloffSlider()) && editor.getRolloffSlider().isVisible()
+        && ! editor.getSettingsContent().isParentOf (&editor.getBlurSlider()) && editor.getBlurSlider().isVisible();
 }
 
 /** Runs the editor tests; with argv[1] writes a PNG snapshot of the editor there. @return 0 if every check passed. */
@@ -64,21 +64,20 @@ int main (int argc, char** argv)
     editor->syncControls();
 
     // What this plugin does not have is hidden: there is no overlay to toggle and no virtual speakers.
-    CHECK (! editor->getOverlayButton().isVisible());                    // the hull is always shown: no toggle
+    CHECK (editor->createShowMenu().getNumItems() == 3);                 // links and two kinds of levels: the hull is always shown
     CHECK (editor->getField().getShowOverlay());
-    CHECK (editor->getShowLinksButton().isVisible() && editor->getResetButton().isVisible());
+    CHECK (editor->getResetButton().isVisible());
 
     // The shared controls work: counts, edit modes.
-    CHECK ((int) std::lround (editor->getSourceCountSlider().getValue()) == 4);
-    CHECK ((int) std::lround (editor->getSpeakerCountSlider().getValue()) == 6);
-    editor->getSpeakersModeBox().setSelectedId (1, juce::sendNotificationSync);
+    CHECK (editor->getSourceCountBox().getSelectedId() == 4);
+    CHECK (editor->getSpeakerCountBox().getSelectedId() == 6);
+    editor->getSpeakersModeSwitch().setSelectedId (1, juce::sendNotificationSync);
     CHECK (p.canEditSpeakers());
-    editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync);
+    editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync);
 
     // The main window has the Settings button and none of what moved into the settings window.
     CHECK (editor->getSettingsButton().isVisible() && editor->getSettingsButton().getRight() <= tlos::SpatialEditor::kBaseWidth);
-    CHECK (! editor->getRoomSlider().isShowing() && ! editor->getOutsideSlider().isShowing());     // not in the plugin window
-    CHECK (editor->getRoomSlider().getParentComponent() == &editor->getSettingsContent());
+    CHECK (editor->getRoomSlider().isVisible() && editor->getOutsideSlider().isVisible());
     CHECK (editor->getSettingsWindow() == nullptr);
 
     // The settings window: DistPan has no virtual speakers, but its own two sliders (under Panning), and writes a picture.
@@ -86,7 +85,7 @@ int main (int argc, char** argv)
         auto& window = editor->showSettingsWindow();
         CHECK (window.isVisible() && window.getName() == "DistPan - Settings");
         CHECK (! editor->getVirtualModeBox().isVisible());
-        CHECK (rolloffInSettings (*editor) && editor->getRolloffSlider().isVisible() && editor->getBlurSlider().isVisible());
+        CHECK (rolloffInPanningCard (*editor));
         if (argc > 1)
         {
             auto& settings = editor->getSettingsContent();
@@ -124,8 +123,8 @@ int main (int argc, char** argv)
     setParam (p, distpan::params::kRolloffId, 4.0f); // a host change moves the slider
     CHECK (std::abs (rolloff.getValue() - 4.0) < 1e-3);
 
-    CHECK (rolloff.getParentComponent() == &editor->getSettingsContent() && blur.getParentComponent() == &editor->getSettingsContent());
-    CHECK (rolloff.getBottom() <= blur.getY());                                   // one row below the other
+    CHECK (rolloffInPanningCard (*editor));
+    CHECK (rolloff.getParentComponent()->getRight() <= blur.getParentComponent()->getX());   // side by side in the Panning card
 
     // The pad drags a source through the parameters, as in TriPan.
     auto& field = editor->getField();
@@ -160,7 +159,7 @@ int main (int argc, char** argv)
     CHECK (! p.isSpeakerExcluded (4));
     {
         auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 8);        // #, X, Y, Trim, Mute, Solo, Excl., Weight
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 9);        // #, X, Y, Trim, Mute, Solo, Excl., Weight, Group
         CHECK (speakers.getMainTable().getValue (1, tlos::PositionTable::extraColumn) == 1.0);
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "0.4") == "0.40");
         CHECK (std::abs (value (p, distpan::params::speakerWeightId (1)) - 0.4f) < 1e-4f);
@@ -172,9 +171,9 @@ int main (int argc, char** argv)
     }
 
     // Links can be switched off, and the pad paints with them on (no crash with many sources and speakers).
-    editor->getShowLinksButton().setToggleState (false, juce::sendNotificationSync);
+    editor->chooseShowItem (tlos::SpatialEditor::showLinks);
     CHECK (! field.getShowLinks());
-    editor->getShowLinksButton().setToggleState (true, juce::sendNotificationSync);
+    editor->chooseShowItem (tlos::SpatialEditor::showLinks);
     CHECK (field.getShowLinks());
     juce::Image image (juce::Image::ARGB, editor->getWidth(), editor->getHeight(), true);
     {

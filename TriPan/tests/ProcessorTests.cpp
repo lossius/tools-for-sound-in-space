@@ -1008,6 +1008,7 @@ static void testParameterOrder()
         expected.push_back (tlos::params::speakerMuteId (i));
         expected.push_back (tlos::params::speakerSoloId (i));
         expected.push_back (tlos::params::speakerExcludeId (i));
+        expected.push_back (tlos::params::speakerGroupId (i));
     }
     for (int i = 0; i < tlos::params::kMaxVirtualSpeakers; ++i)
     {
@@ -1016,7 +1017,7 @@ static void testParameterOrder()
     }
 
     CHECK ((size_t) parameters.size() == expected.size());
-    CHECK (expected.size() == 5 + 64 * 7 + 64 * 6 + 128);
+    CHECK (expected.size() == 5 + 64 * 7 + 64 * 7 + 128);
 
     bool inOrder = parameters.size() == (int) expected.size();
     for (int i = 0; inOrder && i < parameters.size(); ++i)
@@ -1039,7 +1040,8 @@ static void testParameterOrder()
     const int speakers = 5 + 64 * 7;
     CHECK (parameters[speakers]->getName (64) == "Speaker 1 X" && parameters[speakers + 1]->getName (64) == "Speaker 1 Y");
     CHECK (parameters[speakers + 2]->getName (64) == "Speaker 1 Trim" && parameters[speakers + 4]->getName (64) == "Speaker 1 Solo" && parameters[speakers + 5]->getName (64) == "Speaker 1 Exclude");
-    CHECK (parameters[speakers + 64 * 6]->getName (64) == "Virtual Speaker 1 X");
+    CHECK (parameters[speakers + 6]->getName (64) == "Speaker 1 Group" && parameters[speakers + 7]->getName (64) == "Speaker 2 X");
+    CHECK (parameters[speakers + 64 * 7]->getName (64) == "Virtual Speaker 1 X");
     CHECK (parameters[parameters.size() - 1]->getName (64) == "Virtual Speaker 64 Y");
 
     // Hosts that show a tree (VST3 units, AU) get the same order as groups: Global first.

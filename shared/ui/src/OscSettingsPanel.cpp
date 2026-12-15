@@ -5,6 +5,7 @@
     @brief The OSC settings panel. */
 
 #include "tlos/OscSettingsPanel.h"
+#include "tlos/LookAndFeel.h"
 
 namespace tlos
 {
@@ -40,10 +41,10 @@ OscSettingsPanel::OscSettingsPanel (SpatialProcessor& p) : processor (p)
     formatBox.setTooltip ("Which addresses changes are sent with. Incoming messages of both kinds are always understood.");
     formatBox.onChange = [this] { apply(); };
     addAndMakeVisible (formatBox);
-    formatLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+    formatLabel.setColour (juce::Label::textColourId, colours::text);
     addAndMakeVisible (formatLabel);
 
-    status.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
+    status.setColour (juce::Label::textColourId, colours::muted);
     status.setFont (juce::FontOptions (12.0f));
     status.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (status);
@@ -56,12 +57,12 @@ OscSettingsPanel::OscSettingsPanel (SpatialProcessor& p) : processor (p)
         addAndMakeVisible (lamp);
     for (auto* label : { &inLabel, &outLabel, &ignoredLabel })
     {
-        label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+        label->setColour (juce::Label::textColourId, colours::text);
         addAndMakeVisible (label);
     }
     for (auto* text : { &inText, &outText, &ignoredText })
     {
-        text->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
+        text->setColour (juce::Label::textColourId, colours::muted);
         text->setFont (juce::FontOptions (12.0f));
         text->setMinimumHorizontalScale (0.7f);
         addAndMakeVisible (text);
@@ -135,7 +136,7 @@ void OscSettingsPanel::apply()
 
 void OscSettingsPanel::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff23272e));
+    g.fillAll (colours::background);
 }
 
 void OscSettingsPanel::resized()

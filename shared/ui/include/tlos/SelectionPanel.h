@@ -1,0 +1,121 @@
+// SPDX-FileCopyrightText: 2026 Trond Lossius
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/** @file SelectionPanel.h
+    @brief The Selection card: the values of the selected sources or speakers, changed by dragging them up and down or by typing. */
+
+#pragma once
+
+#include "tlos/Controls.h"
+#include "tlos/FieldComponent.h"
+#include "tlos/SpatialProcessor.h"
+
+#include <memory>
+#include <vector>
+
+namespace tlos
+{
+/** The Selection card of the editor. It shows the selected sources or speakers (what the pad has selected): X and Y, the spread of a source,
+    the trim and the plugin's own columns (ViMiC: height, yaw, pitch and pattern). For one source or speaker these are its values; for several
+    (a group or a selection) X and Y are the centre of gravity and the others are the common value, or a dash where the members differ.
+
+    A value is changed by dragging it up or down (Shift: ten times finer) or by typing it after a double-click. X and Y move all the members
+    together (the shape is kept, and the group stops at the edge of the room); the others change every member by the same amount when dragged
+    and set every member to the typed value. Every change goes through the parameters inside change gestures, so one drag is one undo step.
+    Cartesian coordinates only. The card holds no hints: they are in the hint strip. Message thread only. */
+class SelectionPanel final : public juce::Component
+{
+public:
+    /** Creates the card. @param owner  The processor. @param pad  The pad whose selection is shown; it must outlive the card. */
+    SelectionPanel (SpatialProcessor& owner, FieldComponent& pad);
+
+    /** Reads the selection and the parameters again and updates the fields. Called by the editor's timer and when the selection changes. */
+    void refresh();
+
+    /** @return The fields, in the order they are shown (empty while nothing is selected). */
+    const std::vector<std::unique_ptr<ScrubField>>& getFields() const noexcept { return fields; }
+
+    /** @return The field with the given title ("X", "Y", "Spread", "Trim", "Height", ...), or nullptr. @param title  The title of the field. */
+    ScrubField* findField (const juce::String& title) const;
+
+    /** @return The line at the top right of the card: "Source 1", "Group G1, 3 sources", "Nothing selected". */
+    const juce::String& getSubject() const noexcept { return subject; }
+
+    /** @return The Mute button (lit when every selected one is muted; a click mutes them all, or unmutes them if they all were). */
+    juce::TextButton& getMuteButton() noexcept { return muteButton; }
+    /** @return The Solo button (as the Mute button). */
+    juce::TextButton& getSoloButton() noexcept { return soloButton; }
+
+    /** Called when the mouse enters (true) or leaves (false) one of the fields, so that the editor can show how to use them in the hint strip. */
+    std::function<void (bool)> onFieldHover;
+
+    /** Draws the card. */
+    void paint (juce::Graphics& g) override;
+
+    /** Places the fields in two columns. */
+    void resized() override;
+
+private:
+    /** What a field is. */
+    struct Def
+    {
+        /** Which value a field shows. */
+        enum class Kind { X, Y, Spread, Trim, Column };
+        Kind kind = Kind::X;                 ///< Which value.
+        juce::String title;                  ///< "X", "Spread", "Height", ...
+        juce::String unit;                   ///< " m", " dB", "" ...
+        int decimals = 2;                    ///< Decimals shown.
+        int column = 0;                      ///< Index into the plugin's columns for Kind::Column.
+        double minimum = 0.0;                ///< Smallest value (X and Y: the room edge, set when used).
+        double maximum = 1.0;                ///< Largest value.
+        double perPixel = 0.01;              ///< Change of the value for one pixel of dragging.
+        bool isAngle = false;                ///< Whether the value is an orientation in degrees.
+    };
+
+    SpatialProcessor& processor;                  ///< The processor.
+    FieldComponent& field;                        ///< The pad.
+    std::vector<Def> defs;                        ///< What the fields are.
+    std::vector<std::unique_ptr<ScrubField>> fields;   ///< One per def.
+    bool builtForSpeakers = false;                ///< Which kind the fields were made for.
+    bool built = false;                           ///< Whether the fields exist.
+    juce::String subject;                         ///< The line at the top right.
+    juce::Colour subjectColour;                   ///< The colour of a single source; transparent otherwise.
+
+    /// What a drag in progress changes.
+    struct Edit
+    {
+        std::vector<juce::RangedAudioParameter*> parameters;   ///< One per member, in the order of `members`.
+        std::vector<double> start;                             ///< Their values at the press.
+        std::vector<Vec2> startPoints;                         ///< X and Y values at the press, as points (for the group's translation).
+    };
+    Edit edit;                                    ///< The drag in progress.
+    juce::TextButton muteButton { "Mute" };       ///< Mutes the selection.
+    juce::TextButton soloButton { "Solo" };       ///< Solos the selection.
+
+    /** Sets a switch of every selected one: all on, or all off if they all were on. @param solo  Solo (else mute). */
+    void toggleSwitch (bool solo);
+    /** @return Whether every selected one has its mute (or solo) switch on. @param solo  Solo (else mute). */
+    bool allSwitched (bool solo) const;
+
+    /** @return The selected sources or speakers. */
+    const std::vector<int>& members() const { return field.getSelection(); }
+    /** (Re)creates the fields for sources or speakers and lays them out. */
+    void build (bool forSpeakers);
+    /** @return The parameter of member `index` for field `d`, or nullptr. */
+    juce::RangedAudioParameter* parameterFor (const Def& d, bool forSpeakers, int member) const;
+    /** @return The text of field `d` for the members as they are now. */
+    juce::String textFor (const Def& d) const;
+    /** Starts an edit of field `d`: collects the parameters and begins their gestures. */
+    void beginEdit (const Def& d);
+    /** Applies a drag of `pixelsUp` pixels to field `d`. */
+    void scrub (const Def& d, double pixelsUp);
+    /** Ends the edit (ends the gestures). */
+    void endEdit();
+    /** Sets field `d` to a typed value (X and Y: moves the centre there). */
+    void type (const Def& d, const juce::String& text);
+    /** Writes `values` to the edit's parameters. */
+    void write (const std::vector<double>& values);
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SelectionPanel)
+};
+}

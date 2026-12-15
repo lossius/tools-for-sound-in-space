@@ -6,6 +6,7 @@
 
 #include "TriPanField.h"
 #include "tripan/Gains.h"
+#include "tlos/LookAndFeel.h"
 
 #include <algorithm>
 
@@ -49,7 +50,6 @@ void TriPanField::paintOverlay (juce::Graphics& g)
     if (triangulation == nullptr)
         return;
 
-    g.setColour (juce::Colour (0xff7aa2c8).withAlpha (0.55f));
     const auto& full = triangulation->full(); // the triangulation with all virtual speakers
     const auto pts = full.speakers();
     for (const auto& t : full.triangles())
@@ -62,6 +62,7 @@ void TriPanField::paintOverlay (juce::Graphics& g)
         path.lineTo (b);
         path.lineTo (c);
         path.closeSubPath();
+        g.setColour (tlos::colours::geometry);
         g.strokePath (path, juce::PathStrokeType (1.0f));
     }
 }

@@ -57,25 +57,25 @@ int main (int argc, char** argv)
     editor->syncControls();
 
     // The overlay toggle (the speaker pairs) is there; there are no virtual speakers.
-    CHECK (editor->getOverlayButton().isVisible() && editor->getOverlayButton().getButtonText() == "Show pairs");
-    CHECK (editor->getShowLinksButton().isVisible() && editor->getResetButton().isVisible());
+    CHECK (editor->createShowMenu().getNumItems() == 4);                  // speaker pairs, links and two kinds of levels
+    CHECK (editor->getResetButton().isVisible());
     CHECK (editor->getSettingsButton().isVisible() && editor->getSettingsButton().getRight() <= tlos::SpatialEditor::kBaseWidth);
 
     // The shared controls work: counts, edit modes.
-    CHECK ((int) std::lround (editor->getSourceCountSlider().getValue()) == 4);
-    CHECK ((int) std::lround (editor->getSpeakerCountSlider().getValue()) == 6);
-    editor->getSpeakersModeBox().setSelectedId (1, juce::sendNotificationSync);
+    CHECK (editor->getSourceCountBox().getSelectedId() == 4);
+    CHECK (editor->getSpeakerCountBox().getSelectedId() == 6);
+    editor->getSpeakersModeSwitch().setSelectedId (1, juce::sendNotificationSync);
     CHECK (p.canEditSpeakers());
-    editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync);
+    editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync);
 
     // The settings window has VecPan's centre radius row (under Panning), and starts in polar coordinates.
     {
         auto& window = editor->showSettingsWindow();
         CHECK (window.isVisible() && window.getName() == "VecPan - Settings");
         CHECK (! editor->getVirtualModeBox().isVisible());
-        CHECK (editor->getSettingsContent().getCoordinateBox().getSelectedId() == 2);
+        CHECK (editor->getCoordinateSwitch().getSelectedId() == 2);
         auto& centre = editor->getCentreRadiusSlider();
-        CHECK (centre.isVisible() && centre.getParentComponent() == &editor->getSettingsContent());
+        CHECK (centre.isVisible() && ! editor->getSettingsContent().isParentOf (&centre));
         CHECK (std::abs (centre.getValue() - (double) vecpan::params::kDefaultCentreRadius) < 1e-3);
         centre.setValue (1.5, juce::sendNotificationSync);
         CHECK (std::abs (value (p, vecpan::params::kCentreRadiusId) - 1.5f) < 1e-3f);
@@ -84,7 +84,7 @@ int main (int argc, char** argv)
 
         // The "Place speakers on circle" button moves the speakers to the farthest one's distance (one step, whatever the Edit/View menu says).
         auto& circle = editor->getCircleButton();
-        CHECK (circle.isVisible() && circle.getParentComponent() == &editor->getSettingsContent());
+        CHECK (circle.isVisible() && ! editor->getSettingsContent().isParentOf (&circle));
         setParam (p, tlos::params::speakerId (1, 'x'), 3.0f);                      // speaker 2 closer in, speaker 1 stays at 5 m
         setParam (p, tlos::params::speakerId (1, 'y'), 0.0f);
         const auto radius = [&] (int i) { return std::hypot (value (p, tlos::params::speakerId (i, 'x')), value (p, tlos::params::speakerId (i, 'y'))); };
@@ -125,7 +125,6 @@ int main (int argc, char** argv)
     CHECK (p.isSpeakerExcluded (4) && p.getIncludedSpeakers().positions.size() == 5);
     field.refresh();
     field.toggleExclude (4);
-    editor->getOverlayButton().setToggleState (true, juce::sendNotificationSync);
     CHECK (field.getShowOverlay());
     for (auto mode : { tlos::SpatialProcessor::CoordinateMode::Polar, tlos::SpatialProcessor::CoordinateMode::Cartesian })
     {

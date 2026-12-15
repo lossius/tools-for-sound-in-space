@@ -23,7 +23,7 @@ const juce::Identifier kEditSpeakers { "editSpeakers" };
 /// Old single mode property from early versions (1 sources, 2 speakers, 3 both, 4 view only); still read.
 const juce::Identifier kLegacyEditMode { "editMode" };
 /// State property: width of the editor window in pixels.
-const juce::Identifier kEditorWidth { "editorWidth" };
+const juce::Identifier kEditorWidth { "windowWidth" };   // "editorWidth" was the portrait window of earlier versions: ignored
 /// State property: the VirtualMode as an integer.
 const juce::Identifier kVirtualMode { "virtualMode" };
 /// State property: manual virtual speakers as text, "x1 y1 x2 y2 ...".
@@ -34,6 +34,8 @@ const juce::Identifier kExcludedSpeakers { "excludedSpeakers" };
 const juce::Identifier kRoomHalf { "roomHalfExtent" };
 /// State property: the CoordinateMode as an integer (0 Cartesian, 1 Polar).
 const juce::Identifier kCoordinateMode { "coordinateMode" };
+/// State property: whether the hints overlay is shown (a bool; off if missing).
+const juce::Identifier kShowHints { "showHints" };
 /// State property: whether OSC listens.
 const juce::Identifier kOscReceive { "oscReceive" };
 /// State property: the port OSC listens on.
@@ -97,6 +99,7 @@ SpatialProcessor::SpatialProcessor (const BusesProperties& buses, const juce::St
         spkMute[(size_t) i] = apvts.getRawParameterValue (params::speakerMuteId (i));
         spkSolo[(size_t) i] = apvts.getRawParameterValue (params::speakerSoloId (i));
         srcGroup[(size_t) i] = apvts.getRawParameterValue (params::sourceGroupId (i));
+        spkGroup[(size_t) i] = apvts.getRawParameterValue (params::speakerGroupId (i));
         spkExclude[(size_t) i] = apvts.getRawParameterValue (params::speakerExcludeId (i));
     }
 
@@ -424,6 +427,16 @@ void SpatialProcessor::setCoordinateMode (CoordinateMode mode)
     apvts.state.setProperty (kCoordinateMode, mode == CoordinateMode::Polar ? 1 : 0, nullptr);
 }
 
+bool SpatialProcessor::getShowHints() const
+{
+    return (bool) apvts.state.getProperty (kShowHints, false);
+}
+
+void SpatialProcessor::setShowHints (bool shouldShow)
+{
+    apvts.state.setProperty (kShowHints, shouldShow, nullptr);
+}
+
 int SpatialProcessor::getEditorWidth() const
 {
     return (int) apvts.state.getProperty (kEditorWidth, 0);
@@ -581,6 +594,24 @@ void SpatialProcessor::setSourceGroups (const SourceGroups& groups)
     writeParameters (changes);
 }
 
+SourceGroups SpatialProcessor::getSpeakerGroups() const
+{
+    SourceGroups::Ids ids {};
+    for (int i = 0; i < kMaxChannels; ++i)
+        ids[(size_t) i] = (int) std::lround (spkGroup[(size_t) i]->load());
+
+    return SourceGroups (ids);
+}
+
+void SpatialProcessor::setSpeakerGroups (const SourceGroups& groups)
+{
+    std::vector<std::pair<juce::String, float>> changes;
+    for (int i = 0; i < kMaxChannels; ++i)
+        changes.emplace_back (params::speakerGroupId (i), (float) groups.groupOf (i));
+
+    writeParameters (changes);
+}
+
 void SpatialProcessor::migrateLegacyState()
 {
     auto& state = apvts.state;
@@ -660,9 +691,12 @@ static void raisePeak (std::atomic<float>& slot, float value) noexcept
 
 void SpatialProcessor::recordInputLevels (const juce::AudioBuffer<float>& buffer, int numChannels) noexcept
 {
+    // The level of a source is what goes into the panning: after its trim, mute and solo.
+    ChannelGains gains;
+    getChannelGains (gains);
     const int count = std::min ({ numChannels, buffer.getNumChannels(), kMaxChannels });
     for (int ch = 0; ch < count; ++ch)
-        raisePeak (inputPeaks[(size_t) ch], buffer.getMagnitude (ch, 0, buffer.getNumSamples()));
+        raisePeak (inputPeaks[(size_t) ch], gains.sources[(size_t) ch] * buffer.getMagnitude (ch, 0, buffer.getNumSamples()));
 }
 
 void SpatialProcessor::recordOutputLevels (const juce::AudioBuffer<float>& buffer, int numChannels) noexcept

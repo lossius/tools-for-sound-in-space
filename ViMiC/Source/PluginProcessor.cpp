@@ -92,7 +92,7 @@ std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSpeakerColumns() const
     const auto yawTitle = "Yaw (" + juce::String::charToString (0xb0) + ")";
     const auto pitchTitle = "Pitch (" + juce::String::charToString (0xb0) + ")";
     return { tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::micHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
-             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::micYawId (i); }, -180.0, 180.0, 0.0, 1 },
+             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::micYawId (i); }, -180.0, 180.0, 0.0, 1, true },
              tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::micPitchId (i); }, -90.0, 90.0, 0.0, 1 },
              tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::micPatternId (i); }, 0.0, 1.0, 0.5, 2 } };
 }
@@ -102,7 +102,7 @@ std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSourceColumns() const
     const auto yawTitle = "Yaw (" + juce::String::charToString (0xb0) + ")";
     const auto pitchTitle = "Pitch (" + juce::String::charToString (0xb0) + ")";
     return { tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::srcHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
-             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::srcYawId (i); }, -180.0, 180.0, 0.0, 1 },
+             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::srcYawId (i); }, -180.0, 180.0, 0.0, 1, true },
              tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::srcPitchId (i); }, -90.0, 90.0, 0.0, 1 },
              tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::srcPatternId (i); }, 0.0, 1.0, 1.0, 2 } };
 }

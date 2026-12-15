@@ -75,37 +75,42 @@ int main (int argc, char** argv)
     editor->syncControls();
 
     // The shared controls are there, the overlay toggle is not (the lobes are always drawn), and the outputs are called microphones.
-    CHECK (! editor->getOverlayButton().isVisible());
-    CHECK (editor->getShowLinksButton().isVisible() && editor->getResetButton().isVisible() && editor->getSettingsButton().isVisible());
-    CHECK (editor->getExportSpeakersButton().getButtonText() == "Export microphones..." && editor->getImportSpeakersButton().getButtonText() == "Import microphones...");
-    CHECK ((int) std::lround (editor->getSourceCountSlider().getValue()) == 4 && (int) std::lround (editor->getSpeakerCountSlider().getValue()) == 6);
+    CHECK (editor->createShowMenu().getNumItems() == 3);                  // links and two kinds of levels
+    CHECK (editor->getResetButton().isVisible() && editor->getSettingsButton().isVisible());
+    {
+        juce::StringArray items;
+        const auto menu = editor->createCardMenu (tlos::io::Kind::Speakers);
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            items.add (it.getItem().text);
+        CHECK (items.joinIntoString ("|").contains ("Export microphones") && items.joinIntoString ("|").contains ("Import microphones"));
+    }
+    CHECK (editor->getSourceCountBox().getSelectedId() == 4 && editor->getSpeakerCountBox().getSelectedId() == 6);
 
     // The settings window: ViMiC's rows, no outside rolloff, polar coordinates.
     {
         auto& window = editor->showSettingsWindow();
         CHECK (window.isVisible() && window.getName() == "ViMiC - Settings");
         CHECK (! editor->getOutsideSlider().isVisible() && ! editor->getVirtualModeBox().isVisible());
-        CHECK (editor->getSettingsContent().getCoordinateBox().getSelectedId() == 1);                 // Cartesian, as in the other plugins
-        CHECK (editor->getSettingsContent().getRoomLabel().getText() == "Pad size" && editor->getSettingsContent().getRoomHeader().getText() == "Pad");     // the room of the reflections is further down
+        CHECK (editor->getCoordinateSwitch().getSelectedId() == 1);                 // Cartesian, as in the other plugins
+        CHECK (editor->getRoomSlider().getTitle() == "Pad size");                                  // the room of the reflections is in the settings
 
         auto& content = editor->getSettingsContent();
 
         // The settings are in tabs, one for each theme, and the window is as tall as the tallest one: no scrolling, and far shorter than the old single column.
-        CHECK (content.getTabCount() == 6 && content.getTabTitle (0) == "Pad" && content.getTabTitle (1) == "Sound" && content.getTabTitle (2) == "Delay"
+        CHECK (content.getTabCount() == 6 && content.getTabTitle (0) == "Layout" && content.getTabTitle (1) == "Sound" && content.getTabTitle (2) == "Delay"
                && content.getTabTitle (3) == "Room" && content.getTabTitle (4) == "Walls" && content.getTabTitle (5) == "OSC");
         CHECK (content.getActiveTab() == 0 && content.getPreferredHeight() < 600 && ! window.isScrolling());
         CHECK (content.tabOf (&editor->getDistanceLawBox()) == 1 && content.tabOf (&editor->getDelayModeBox()) == 2 && content.tabOf (&editor->getReflectionBox()) == 3
-               && content.tabOf (&editor->getAbsorptionPanel()) == 4 && content.tabOf (&content.getRoomSlider()) == 0 && content.tabOf (&content.getOscPanel()) == 5);
+               && content.tabOf (&editor->getAbsorptionPanel()) == 4 && content.tabOf (&editor->getResetButton()) == 0 && content.tabOf (&content.getOscPanel()) == 5);
         CHECK (content.tabOf (editor->getSlider (vimic::params::kTemperatureId)) == 2 && content.tabOf (editor->getSlider (vimic::params::kRoomWidthId)) == 3
                && content.tabOf (editor->getSlider (vimic::params::kDirectGainId)) == 1 && content.tabOf (editor->getSlider (vimic::params::kMidHighId)) == 4);
-        CHECK (content.tabOf (&content.getOutsideSlider()) == -1);                                   // not in any tab: ViMiC does not use it
 
         // Only the controls of the tab that shows are visible; a click on a tab button (setActiveTab) changes that.
         const auto show = [&] (juce::Component& c) { content.setActiveTab (content.tabOf (&c)); };
-        show (content.getRoomSlider());
-        CHECK (content.getRoomSlider().isVisible() && ! editor->getDistanceLawBox().isVisible() && ! editor->getAbsorptionPanel().isVisible());
+        show (editor->getResetButton());
+        CHECK (editor->getResetButton().isVisible() && ! editor->getDistanceLawBox().isVisible() && ! editor->getAbsorptionPanel().isVisible());
         show (editor->getDistanceLawBox());
-        CHECK (editor->getDistanceLawBox().isVisible() && ! content.getRoomSlider().isVisible() && content.getActiveTab() == 1);
+        CHECK (editor->getDistanceLawBox().isVisible() && ! editor->getResetButton().isVisible() && content.getActiveTab() == 1);
         content.setActiveTab (99);                                                                  // limited to the last tab
         CHECK (content.getActiveTab() == 5 && content.getOscPanel().isVisible());
         show (editor->getDistanceLawBox());
@@ -237,7 +242,7 @@ int main (int argc, char** argv)
         CHECK (speakers.getContent().getVirtualTable() == nullptr);
         auto& sourceHeader = sources.getContent().getMainTable().getTable().getHeader();
         auto& micHeader = speakers.getContent().getMainTable().getTable().getHeader();
-        CHECK (sourceHeader.getNumColumns (true) == 11 && micHeader.getNumColumns (true) == 11);      // sources: no Spread, but Height, Yaw, Pitch and Pattern; microphones: the same
+        CHECK (sourceHeader.getNumColumns (true) == 11 && micHeader.getNumColumns (true) == 12);      // sources: no Spread, but Height, Yaw, Pitch and Pattern, Group; microphones: the same, with Group
         CHECK (sourceHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")
            && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 2).startsWith ("Pitch") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 3) == "Pattern");
         CHECK (micHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && micHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")
@@ -279,6 +284,36 @@ int main (int argc, char** argv)
     field.dragTo (start + juce::Point<float> (0.0f, -60.0f));
     field.release();
     CHECK (value (p, tlos::params::spreadId (0)) < 1e-6f);
+
+    // Rotating a group of microphones (Cmd+Shift, up = counter-clockwise) turns their yaw by the same angle, so a multi-microphone setup keeps its shape and its directions.
+    {
+        p.setSpeakersEditable (true);
+        setParam (p, tlos::params::speakerId (0, 'x'), -1.0f);  setParam (p, tlos::params::speakerId (0, 'y'), 2.0f);
+        setParam (p, tlos::params::speakerId (1, 'x'), 1.0f);   setParam (p, tlos::params::speakerId (1, 'y'), 2.0f);
+        setParam (p, vimic::params::micYawId (0), 20.0f);
+        setParam (p, vimic::params::micYawId (1), 170.0f);                          // turns past 180 degrees: wraps to -170 + ...
+        field.refresh();
+        const auto mic = [&] (int i) { return field.toView ((double) value (p, tlos::params::speakerId (i, 'x')), (double) value (p, tlos::params::speakerId (i, 'y'))); };
+        field.pressAt (mic (0), {});
+        field.release();
+        field.pressAt (mic (1), juce::ModifierKeys (juce::ModifierKeys::shiftModifier));
+        field.release();
+        CHECK (field.groupSelection() && p.getSpeakerGroups().groupOf (0) == p.getSpeakerGroups().groupOf (1) && p.getSpeakerGroups().groupOf (0) > 0);
+        const auto grab = mic (0);
+        field.pressAt (grab, juce::ModifierKeys (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier));
+        field.dragTo (grab - juce::Point<float> (0.0f, 30.0f));                    // 30 pixels up: 30 degrees counter-clockwise
+        field.release();
+        const auto wrapped = [] (double d) { while (d > 180.0) d -= 360.0; while (d < -180.0) d += 360.0; return d; };
+        CHECK (std::abs (wrapped ((double) value (p, vimic::params::micYawId (0)) - 50.0)) < 0.5);
+        CHECK (std::abs (wrapped ((double) value (p, vimic::params::micYawId (1)) - 200.0)) < 0.5);
+        CHECK (std::abs (std::hypot (value (p, tlos::params::speakerId (1, 'x')) - value (p, tlos::params::speakerId (0, 'x')),
+                                     value (p, tlos::params::speakerId (1, 'y')) - value (p, tlos::params::speakerId (0, 'y'))) - 2.0) < 0.05);   // the distance is kept
+        field.ungroupSelection();
+        field.clearSelection();
+        p.setSpeakersEditable (false);
+        setParam (p, vimic::params::micYawId (0), 0.0f);
+        setParam (p, vimic::params::micYawId (1), 0.0f);
+    }
 
     // A source with a pattern gets a lobe and an arrow on the pad; paint the pad with one (no crash), and the links follow the source's direction.
     setParam (p, vimic::params::srcPatternId (1), 0.3f);
