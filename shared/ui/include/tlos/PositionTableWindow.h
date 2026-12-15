@@ -51,7 +51,7 @@ public:
         extraColumn       ///< The plugin's own per-channel parameters (SpatialProcessor::getSourceColumns() / getSpeakerColumns()): extraColumn + k is the k-th (zero-based).
     };
 
-    static constexpr int kRowHeight = 34;       ///< Height of a row in pixels.
+    static constexpr int kRowHeight = 44;       ///< Height of a row in pixels.
     static constexpr int kHeaderHeight = 28;    ///< Height of the header in pixels.
     static constexpr int kCaptionHeight = 22;   ///< Height of the caption above the table in pixels.
     static constexpr int kScrollBarWidth = 12;  ///< Width of the vertical scroll bar in pixels.
@@ -86,6 +86,24 @@ public:
                        and rounded to 3 decimals, or the old value if the text was rejected. */
     juce::String setValueFromText (int row, int column, const juce::String& text);
 
+    /// @name Scrubbing (a drag up or down on a number cell; used by the cells and the tests)
+    /// @{
+    /** Starts a drag on a cell: remembers its value and opens the change gestures of the parameters it writes. @param row  Zero-based row. @param column  The column. */
+    void beginScrub (int row, int column);
+    /** Moves the value of the cell being dragged. @param pixelsUp  How far up the mouse is from the press (a tenth of a pixel counts per pixel while Shift is held). */
+    void scrubTo (double pixelsUp);
+    /** Ends the drag and closes the gestures (one undo step for the whole drag). */
+    void endScrub();
+    /** @return How much a cell's value changes for one pixel of dragging (0.05 m, 1 degree for an azimuth, 0.1 dB, a 200th of the range for the plugin's own columns). @param column  The column. */
+    double getScrubStep (int column) const;
+    /** @return The kind of dial of a cell: 1 a direction (the yaw, and the azimuth in polar mode), 2 an elevation (the pitch), 0 none; `degrees` receives the angle it shows. @param row  Zero-based row. @param column  The column. @param degrees  The angle. */
+    int dialOf (int row, int column, double& degrees) const;
+    /** @return The named values of a cell (a pattern: omni, cardioid ...), empty if it has none. @param column  The column. */
+    std::vector<SpeakerColumn::Preset> getPresets (int column) const;
+    /** Sets a cell to a named value in one undo step. @param row  Zero-based row. @param column  The column. @param value  The value. */
+    void setPreset (int row, int column, double value);
+    /// @}
+
     /** @return The table component, for the tests. */
     juce::TableListBox& getTable() noexcept { return table; }
 
@@ -112,6 +130,16 @@ private:
     /** Formats the value of a number cell for display: a trim in dB with one decimal, other columns as format(). */
     juce::String formatCell (int column, double value) const;
 
+    /** Writes a number to a cell: limited to the range (an angle is wrapped round), in polar mode the azimuth or the distance of the position.
+        @param row  Zero-based row. @param column  The column. @param typed  The value. @param ownGesture  Whether to open and close the change gestures here (a drag holds them open). */
+    void writeValue (int row, int column, double typed, bool ownGesture);
+
+    /** @return The parameters that a write to the cell touches (in polar mode both x and y), for the change gestures of a drag. */
+    std::vector<juce::RangedAudioParameter*> parametersOf (int row, int column) const;
+
+    /** Shows the menu of named values of a cell. */
+    void showPresetMenu (int row, int column, juce::Component& cell);
+
     /** Sets a switch cell (mute, solo or exclude) of a row. */
     void setSwitch (int row, int column, bool on);
 
@@ -137,6 +165,16 @@ private:
     size_t lastSignature = 0;          ///< Signature at the last refresh().
     SpatialProcessor::CoordinateMode shownMode = SpatialProcessor::CoordinateMode::Cartesian;   ///< Mode the headers show.
     mutable std::array<double, kMaxChannels> lastAzimuth {};   ///< Last azimuth shown per row, used where a point is at the origin.
+
+    /** The drag in progress. */
+    struct Scrub
+    {
+        int row = -1;                                        ///< Zero-based row (-1 = none).
+        int column = 0;                                      ///< The column.
+        double start = 0.0;                                  ///< The value at the press.
+        std::vector<juce::RangedAudioParameter*> touched;    ///< The parameters whose gestures are open.
+    };
+    Scrub scrub;                                             ///< The drag in progress, if any.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PositionTable)
 };
@@ -189,6 +227,7 @@ public:
     juce::ComboBox& getCountBox() noexcept { return *countBox; }                     ///< Number of sources or speakers.
     juce::ComboBox& getVirtualModeBox() noexcept { return virtualModeBox; }          ///< Auto / Manual / Off (speakers window).
     juce::TextButton* getActionButton() noexcept { return actionButton.get(); }      ///< The plugin's speaker action (speakers window), or nullptr.
+    const std::vector<std::unique_ptr<juce::ToggleButton>>& getToggles() const noexcept { return toggles; }   ///< The check boxes of global settings in the top row (see SpatialProcessor::getSelectionToggles()).
     SegmentedSwitch& getCoordinateSwitch() noexcept { return coordinateSwitch; }     ///< x, y / Polar (the same setting as in the main window).
     /// @}
 
@@ -217,6 +256,8 @@ private:
     juce::Label virtualLabel { {}, "Virtual speakers" };   ///< Caption of the virtual speaker menu (speakers window of a plugin that has virtual speakers).
     juce::ComboBox virtualModeBox;     ///< Auto / Manual / Off (speakers window).
     SegmentedSwitch coordinateSwitch { "Coordinates" };   ///< x, y / Polar (SpatialProcessor::getCoordinateMode()).
+    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;                          ///< The plugin's global settings for this kind (ViMiC: "Restrict polarity (global)" over the microphones).
+    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> toggleAttachments;   ///< Tie them to their parameters.
     std::unique_ptr<juce::TextButton> actionButton;   ///< The plugin's action on all speakers (SpatialProcessor::getSpeakerAction()), speakers window only.
 
     std::unique_ptr<PositionTable> mainTable;      ///< Sources or speakers.

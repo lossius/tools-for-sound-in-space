@@ -50,7 +50,7 @@ to come). Not yet judged in a host; see "Open points".
   (virtual speakers). A count menu offers only what fits the track.
 - **Segmented switch:** for two or three choices that should be visible (Edit/View, x,y/Polar).
 - **Header group:** related buttons on one rounded surface without outlines, 34 px high.
-- **⋯ menu:** at the top right of a card. Holds "Table…", a divider, "Import …" and "Export …".
+- **Card buttons:** at the top right of a Sources or Speakers card, three flat 13 px text buttons without a background until hovered: "Import", "Export" and, furthest to the right, "Table" (opens or closes the table window).
 - **Disabled:** grey arc and muted text. It stays in place, so the layout does not jump.
 - **Type:** the system sans-serif. 18 px name, 13 px values, 12 px card titles in capitals with letter spacing,
   11 px control names.
@@ -65,8 +65,8 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
  24 ┌ header over pad: 700 ───────────────────┐ 12 ┌ 340 ────────────────┐
     │ TriPan        [Show ⌄][x,y|Polar][…][…] │    │ 4 in · 9 out  OSC …  │  34 high
     ├─────────────────────────────────────────┤    ├──────────────────────┤  12
-    │                                         │    │ SOURCES            ⋯ │
-    │                                         │    │ SPEAKERS           ⋯ │
+    │                                         │    │ SOURCES   Import Export Table │
+    │                                         │    │ SPEAKERS  Import Export Table │
     │              pad, 700 x 700             │    │ PANNING              │
     │                                         │    │ SELECTION (rest)     │
     └─────────────────────────────────────────┘    └──────────────────────┘
@@ -84,7 +84,7 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
 
 ### Cards
 
-- **Sources** and **Speakers:** title and ⋯ menu; then the count menu and the Edit/View switch.
+- **Sources** and **Speakers:** title and the Import, Export and Table buttons; then the count menu and the Edit/View switch.
 - **Panning:** room size, the dials of the panning method (TriPan: outside rolloff), and the virtual speaker menu.
 - **Selection:** takes the rest of the column. Title and what is selected ("Source 2", "Group G1, 3 sources"); then fields in two columns
   (X, Y, Spread, the plugin's own, Trim) that are changed by dragging up or down (Shift = finer) or by typing after a double-click. For several
@@ -110,7 +110,7 @@ and export messages replace it for 5 s), a **Hints** switch (lamp button) and "T
 - While something is dragged, a label with its position follows it, as before.
 
 All mouse and key gestures stay as they are: drag, Cmd, Option, Option+Shift, Cmd+Shift, double-click, right-click,
-rectangle selection, Cmd+G and Cmd+Shift+G (Ctrl and Alt on Windows).
+rectangle selection, G and Shift+G (also Cmd+G and Cmd+Shift+G where the host passes them on; Ctrl and Alt on Windows).
 
 ## Hints
 
@@ -150,7 +150,7 @@ speaker", and a virtual speaker "Double-click: remove it".
 
 Same colours and type as the main window. A title, the count menu and the x,y/Polar switch over one table on a
 panel. Rows 34 px with thin dividers, numbers right-aligned, the source's colour beside its number, mute and solo
-as small M and S toggles, the selected row raised grey. Import and export are **not** here: they are in the ⋯ menu.
+as small M and S toggles, the selected row raised grey. Import and export are **not** here: they are buttons in the card header.
 
 ## Implementing in JUCE
 

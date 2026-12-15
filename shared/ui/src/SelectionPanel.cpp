@@ -130,14 +130,9 @@ void SelectionPanel::build (bool forSpeakers)
 
     Def x;  x.kind = Def::Kind::X;  x.title = "X";  x.unit = " m";  x.perPixel = padPerPixel;  defs.push_back (x);
     Def y;  y.kind = Def::Kind::Y;  y.title = "Y";  y.unit = " m";  y.perPixel = padPerPixel;  defs.push_back (y);
-    if (! forSpeakers && processor.usesSpread())
-    {
-        Def s;  s.kind = Def::Kind::Spread;  s.title = "Spread";  s.unit = " m";  s.minimum = 0.0;  s.maximum = params::kMaxSpread;  s.perPixel = padPerPixel;
-        defs.push_back (s);
-    }
-
+    // The row of the position is X, Y and the height (a column with the attribute "z"); the rest follows in rows of three (or one row if there are fewer).
     const auto columns = forSpeakers ? processor.getSpeakerColumns() : processor.getSourceColumns();
-    for (int k = 0; k < (int) columns.size(); ++k)
+    const auto makeColumn = [&] (int k)
     {
         const auto& c = columns[(size_t) k];
         Def d;
@@ -150,12 +145,38 @@ void SelectionPanel::build (bool forSpeakers)
         d.maximum = c.maximum;
         d.perPixel = (c.maximum - c.minimum) / 250.0;
         d.isAngle = c.isAngle;
-        defs.push_back (d);
+        d.presets = c.presets;
+        return d;
+    };
+    int heightColumn = -1;
+    for (int k = 0; k < (int) columns.size(); ++k)
+        if (columns[(size_t) k].attribute == "z")
+            heightColumn = k;
+    if (heightColumn >= 0)
+        defs.push_back (makeColumn (heightColumn));
+    const size_t firstRowSize = defs.size();
+
+    if (! forSpeakers && processor.usesSpread())
+    {
+        Def s;  s.kind = Def::Kind::Spread;  s.title = "Spread";  s.unit = " m";  s.minimum = 0.0;  s.maximum = params::kMaxSpread;  s.perPixel = padPerPixel;
+        defs.push_back (s);
     }
+    for (int k = 0; k < (int) columns.size(); ++k)
+        if (k != heightColumn)
+            defs.push_back (makeColumn (k));
 
     Def trim;  trim.kind = Def::Kind::Trim;  trim.title = "Trim";  trim.unit = " dB";  trim.decimals = 1;
     trim.minimum = params::kMinTrimDb;  trim.maximum = params::kMaxTrimDb;  trim.perPixel = 0.1;
     defs.push_back (trim);
+
+    rowSizes.assign (1, (int) firstRowSize);
+    const int rest = (int) (defs.size() - firstRowSize);
+    for (int left = rest; left > 0;)
+    {
+        const int inRow = rest >= 3 ? std::min (3, left) : left;
+        rowSizes.push_back (inRow);
+        left -= inRow;
+    }
 
     for (size_t i = 0; i < defs.size(); ++i)
     {
@@ -164,10 +185,23 @@ void SelectionPanel::build (bool forSpeakers)
         f->onScrub = [this, i] (double pixelsUp) { scrub (defs[i], pixelsUp); };
         f->onEnd = [this] { endEdit(); };
         f->onTyped = [this, i] (const juce::String& text) { type (defs[i], text); };
+        if (! defs[i].presets.empty())
+            f->onMenu = [this, i] { showPresetMenu (i); };
         f->onHover = [this] (bool inside) { if (onFieldHover) onFieldHover (inside); };
         addAndMakeVisible (*f);
         fields.push_back (std::move (f));
     }
+    toggleAttachments.clear();
+    toggles.clear();
+    for (const auto& t : processor.getSelectionToggles (forSpeakers))
+        if (auto* prm = processor.getValueTreeState().getParameter (t.parameterId))
+        {
+            auto box = std::make_unique<juce::ToggleButton> (t.title);
+            box->setTooltip (t.tooltip);
+            toggleAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (*prm, *box, nullptr));
+            addAndMakeVisible (*box);
+            toggles.push_back (std::move (box));
+        }
     resized();
 }
 
@@ -205,6 +239,8 @@ void SelectionPanel::refresh()
     {
         if (! fields.empty())
         {
+            toggleAttachments.clear();
+            toggles.clear();
             fields.clear();
             defs.clear();
             built = false;
@@ -222,7 +258,20 @@ void SelectionPanel::refresh()
 
     for (size_t i = 0; i < fields.size(); ++i)
         if (! fields[i]->isTyping())
+        {
             fields[i]->setValueText (textFor (defs[i]));
+
+            // A value that is one of the named ones shows the name after the title.
+            juce::String name;
+            if (! defs[i].presets.empty())
+            {
+                const auto text = fields[i]->getValueText();
+                for (const auto& preset : defs[i].presets)
+                    if (text == juce::String (preset.value, defs[i].decimals) + defs[i].unit)
+                        name = preset.name;
+            }
+            fields[i]->setTitleSuffix (name);
+        }
     muteButton.setVisible (true);
     soloButton.setVisible (true);
     muteButton.setToggleState (allSwitched (false), juce::dontSendNotification);
@@ -287,18 +336,50 @@ void SelectionPanel::resized()
 {
     auto area = getLocalBounds().reduced (kPadding);
     area.removeFromTop (kTitleHeight + 8);
-    const int columnWidth = (area.getWidth() - kFieldGap) / 2;
-    for (size_t i = 0; i < fields.size(); ++i)
+    size_t next = 0;
+    for (size_t row = 0; row < rowSizes.size() && next < fields.size(); ++row)
     {
-        const int row = (int) i / 2, col = (int) i % 2;
-        fields[i]->setBounds (area.getX() + col * (columnWidth + kFieldGap), area.getY() + row * (ScrubField::kHeight + kFieldGap), columnWidth, ScrubField::kHeight);
+        const int inRow = rowSizes[row];
+        const int width = (area.getWidth() - (inRow - 1) * kFieldGap) / std::max (1, inRow);
+        for (int col = 0; col < inRow && next < fields.size(); ++col)
+            fields[next++]->setBounds (area.getX() + col * (width + kFieldGap), area.getY() + (int) row * (ScrubField::kHeight + kFieldGap), width, ScrubField::kHeight);
     }
 
     // Mute and Solo at the bottom of the card.
     auto buttons = area.removeFromBottom (30);
-    muteButton.setBounds (buttons.removeFromLeft (columnWidth));
+    area.removeFromBottom (kFieldGap);
+    for (auto& box : toggles)
+    {
+        box->setBounds (area.removeFromBottom (24));
+        area.removeFromBottom (2);
+    }
+    const int half = (buttons.getWidth() - kFieldGap) / 2;
+    muteButton.setBounds (buttons.removeFromLeft (half));
     buttons.removeFromLeft (kFieldGap);
-    soloButton.setBounds (buttons.removeFromLeft (columnWidth));
+    soloButton.setBounds (buttons.removeFromLeft (half));
+}
+
+void SelectionPanel::showPresetMenu (size_t fieldIndex)
+{
+    if (fieldIndex >= defs.size())
+        return;
+
+    const auto& d = defs[fieldIndex];
+    const auto current = fields[fieldIndex]->getTitleSuffix();
+    juce::PopupMenu menu;
+    for (size_t k = 0; k < d.presets.size(); ++k)
+        menu.addItem ((int) k + 1, d.presets[k].name + "   " + juce::String (d.presets[k].value, 2), true, d.presets[k].name == current);
+
+    menu.setLookAndFeel (&getLookAndFeel());
+    juce::Component::SafePointer<SelectionPanel> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (fields[fieldIndex].get()), [safe, fieldIndex] (int chosen)
+    {
+        if (safe == nullptr || chosen <= 0 || fieldIndex >= safe->defs.size() || (size_t) chosen > safe->defs[fieldIndex].presets.size())
+            return;
+
+        const auto& d2 = safe->defs[fieldIndex];
+        safe->type (d2, juce::String (d2.presets[(size_t) chosen - 1].value));
+    });
 }
 
 void SelectionPanel::beginEdit (const Def& d)

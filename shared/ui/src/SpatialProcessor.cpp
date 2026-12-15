@@ -402,8 +402,9 @@ void SpatialProcessor::setSpeakersEditable (bool editable)
 
 double SpatialProcessor::getRoomHalfExtent() const
 {
-    const double value = (double) apvts.state.getProperty (kRoomHalf, params::kDefaultRoomHalf);
-    return std::isfinite (value) ? juce::jlimit (params::kMinRoomHalf, params::kMaxRoomHalf, value) : params::kDefaultRoomHalf;
+    const double fallback = juce::jlimit (params::kMinRoomHalf, params::kMaxRoomHalf, defaultRoomHalfExtent());
+    const double value = (double) apvts.state.getProperty (kRoomHalf, fallback);
+    return std::isfinite (value) ? juce::jlimit (params::kMinRoomHalf, params::kMaxRoomHalf, value) : fallback;
 }
 
 void SpatialProcessor::setRoomHalfExtent (double metres)

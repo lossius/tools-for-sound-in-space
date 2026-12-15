@@ -129,6 +129,15 @@ public:
     /** Called when the mouse enters (true) or leaves (false) the field. */
     std::function<void (bool)> onHover;
 
+    /** If set, the field has a menu of named values: a small chevron is drawn and a click on it (or a right-click anywhere on the field) calls this instead of starting a drag. */
+    std::function<void()> onMenu;
+
+    /** Shows a word in place of the title ("Cardioid" instead of "Pattern" while the value is that named one; empty = the title). @param text  The word. */
+    void setTitleSuffix (const juce::String& text);
+
+    /** @return The word shown after the title. */
+    const juce::String& getTitleSuffix() const noexcept { return titleSuffix; }
+
     /** Opens the text field for typing (as a double-click does), showing `text`. @param text  The text to start from. */
     void beginTyping (const juce::String& text);
 
@@ -160,6 +169,7 @@ public:
 private:
     juce::String title;                         ///< The name above the value.
     juce::String valueText;                     ///< The value as text.
+    juce::String titleSuffix;                   ///< A word shown in place of the title (the name of a preset).
     bool hot = false;                           ///< Whether the mouse is over it.
     bool dragging = false;                      ///< Whether a drag is going on.
     float lastY = 0.0f;                         ///< Mouse y at the previous step.

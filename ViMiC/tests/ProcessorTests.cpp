@@ -202,7 +202,7 @@ static void testParameterOrder()
     CHECK (p.getSpeakerColumns().size() == 4 && p.getSpeakerColumns()[0].attribute == "z" && p.getSpeakerColumns()[1].attribute == "yaw"
            && p.getSpeakerColumns()[2].attribute == "pitch" && p.getSpeakerColumns()[3].attribute == "pattern");
     CHECK (p.getCoordinateMode() == tlos::SpatialProcessor::CoordinateMode::Cartesian);          // like the other plugins
-    CHECK (p.getPadSizeCaption() == "Pad size" && p.getDisplaySectionTitle() == "Pad");
+    CHECK (p.getPadSizeCaption() == "Pad size" && p.getDisplaySectionTitle() == "Room" && std::abs (p.getRoomHalfExtent() - 6.0) < 1e-9);
     CHECK (p.getSourceColumns().size() == 4 && p.getSourceColumns()[0].attribute == "z" && p.getSourceColumns()[1].attribute == "yaw" && p.getSourceColumns()[2].attribute == "pitch"
            && p.getSourceColumns()[3].attribute == "pattern" && p.getSourceColumns()[3].defaultValue == 1.0);
     CHECK (p.getLatencySamples() == 2 && p.getOscParameters().size() == vimic::params::GlobalCount);
@@ -1184,9 +1184,14 @@ static void testMicrophoneSetups (const juce::File& dir)
             CHECK (report.fileCount == 12 && std::abs (getParam (p, vimic::params::micPitchId (8)) - 45.0f) < 0.01f && std::abs (getParam (p, vimic::params::micHeightId (8)) - 2.207f) < 1e-3f
                    && std::abs (getParam (p, vimic::params::micPitchId (0))) < 0.01f && std::abs (getParam (p, vimic::params::micHeightId (0)) - 1.5f) < 1e-3f
                    && getParam (p, tlos::params::speakerExcludeId (3)) > 0.5f);
+
+        // The 2L cube: eleven omnis (pattern 1) in a cube, the height layer a metre above the base layer, nothing excluded.
+        if (file.getFileName() == "2L-cube-7.0.4-omni.xml")
+            CHECK (report.fileCount == 11 && std::abs (getParam (p, vimic::params::micPatternId (0)) - 1.0f) < 1e-3f && std::abs (getParam (p, vimic::params::micPatternId (10)) - 1.0f) < 1e-3f
+                   && std::abs (getParam (p, vimic::params::micHeightId (7)) - getParam (p, vimic::params::micHeightId (0)) - 1.0f) < 1e-3f && getParam (p, tlos::params::speakerExcludeId (2)) < 0.5f);
     }
 
-    CHECK (count >= 8);
+    CHECK (count >= 9);
     std::printf ("microphone setups: %d files\n", count);
 }
 

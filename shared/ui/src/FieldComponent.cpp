@@ -406,8 +406,11 @@ bool FieldComponent::ungroupSelection()
 
 bool FieldComponent::keyPressed (const juce::KeyPress& key)
 {
-    if (key.getModifiers().isCommandDown() && juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode()) == 'G')
-        return key.getModifiers().isShiftDown() ? ungroupSelection() : groupSelection();
+    // G / Shift+G, and Cmd+G / Cmd+Shift+G. A host may keep the Cmd combinations for itself (Reaper does: Cmd+G is its own group command), so the
+    // plain keys are the ones that always arrive; with Option or Ctrl (Windows: Ctrl is the Cmd key) held it is some other shortcut.
+    const auto mods = key.getModifiers();
+    if (juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode()) == 'G' && ! mods.isAltDown() && (mods.isCommandDown() || ! mods.isCtrlDown()))
+        return mods.isShiftDown() ? ungroupSelection() : groupSelection();
 
     if (key == juce::KeyPress::escapeKey && ! selection.empty())
     {
@@ -518,8 +521,8 @@ Hint FieldComponent::getHint() const
         if (processor.canEditSources() || processor.canEditSpeakers())
             hint.groups = { { "Select", { { { drag }, "Draw a box around sources or " + processor.getOutputNoun().toLowerCase() + "s" },
                                           { { shift, click }, "Add or remove one" } } },
-                            { "Group the selection", { { { cmd, "G" }, "Group" },
-                                                       { { cmd, shift, "G" }, "Ungroup" } } } };
+                            { "Group the selection", { { { "G" }, "Group (or Cmd G)" },
+                                                       { { shift, "G" }, "Ungroup" } } } };
         else
             hint.groups = { { "Everything is locked", { { { click }, "Set Sources or " + processor.getOutputNoun() + "s to Edit to move them" } } } };
 

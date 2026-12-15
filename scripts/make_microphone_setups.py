@@ -95,6 +95,19 @@ def main():
           dome(bed_7 + tops, 1.0, CARDIOID))
     write("Atmos-5.1.4-cardioids", "Atmos 5.1.4", "10 cardioids on a sphere of 1 m radius around the head, in the order L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr; the top four are tilted 45 degrees up; the LFE (4) is excluded",
           dome(bed_5 + tops, 1.0, CARDIOID))
+    # The 2L cube (Morten Lindberg, 2L): omnidirectional microphones in a cube, one for each loudspeaker of a 7.0.4 (Auro-3D / Atmos) layout, each one feeding its own loudspeaker.
+    # Seven in the base layer (front L, C, R in a row, the side pair, the rear pair), four above the corners in the height layer. The cube is 1 m on a side (Lindberg uses 0.4 to 1.2 m,
+    # by the size of the ensemble); the base layer is at ear height, the height layer a metre above. The exact positions of the centre and the sides are an approximation.
+    edge = 1.0
+    half = edge / 2.0
+    base_z, top_z = EAR_HEIGHT, EAR_HEIGHT + edge
+    cube = []
+    for x, y, azimuth in [(-half, half, 45.0), (half, half, -45.0), (0.0, half, 0.0), (-half, 0.0, 90.0), (half, 0.0, -90.0), (-half, -half, 135.0), (half, -half, -135.0)]:
+        cube.append((x, y, azimuth, OMNI, base_z, 0.0, False))
+    for x, y, azimuth in [(-half, half, 45.0), (half, half, -45.0), (-half, -half, 135.0), (half, -half, -135.0)]:
+        cube.append((x, y, azimuth, OMNI, top_z, 0.0, False))
+    write("2L-cube-7.0.4-omni", "2L cube 7.0.4", "11 omnidirectional microphones in a 1 m cube after Morten Lindberg's 2L recordings, in the order L, R, C, Lss, Rss, Lrs, Rrs, Ltf, Rtf, Ltr, Rtr; the base layer at ear height, the height layer 1 m above the front and rear corners (an approximation: the positions are not published exactly)",
+          cube)
     print(f"Wrote {len(list(OUT.glob('*.xml')))} setups to {OUT}")
 
 

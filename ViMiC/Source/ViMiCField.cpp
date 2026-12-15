@@ -50,11 +50,33 @@ juce::Path ViMiCField::lobePath (double ratio, int power, bool restrictPolarity,
     return path;
 }
 
+double ViMiCField::overlayStateKey() const
+{
+    // Everything the lobes and arrows show, so that a change from the Selection card, a table or the host is drawn at once.
+    const auto room = vimicProcessor.getRoomSettings();
+    const auto settings = vimicProcessor.getPathSettings();
+    double key = room.room.width + 1000.0 * room.room.depth + 1.0e6 * (settings.restrictPolarity ? 1.0 : 0.0) + 2.0e6 * settings.micPower + 3.0e6 * settings.sourcePower;
+    const auto mix = [&key] (double v) { key = key * 1.000003 + v; };
+    for (const auto& mic : vimicProcessor.getMicrophones (includedSpeakers))
+    {
+        mix (mic.pattern);
+        mix (mic.yaw);
+        mix (mic.pitch);
+    }
+    for (int s = 0; s < vimicProcessor.getActiveSources(); ++s)
+    {
+        const auto source = vimicProcessor.getSource (s);
+        mix (source.pattern);
+        mix (source.yaw);
+        mix (source.pitch);
+    }
+    return key;
+}
+
 void ViMiCField::paintBackdrop (juce::Graphics& g)
 {
-    // The room, while the reflections are on: the same dashed outline and faint tint as the region without falloff in the other plugins.
+    // The room, always (it is the room of the reflections and the extent of the scene): the same dashed outline and faint tint as the region without falloff in the other plugins.
     const auto room = vimicProcessor.getRoomSettings();
-    if (room.order > 0)
     {
         const double w = 0.5 * room.room.width, d = 0.5 * room.room.depth;
         const std::vector<tlos::Vec2> corners { { -w, -d }, { w, -d }, { w, d }, { -w, d } };

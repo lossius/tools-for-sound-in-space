@@ -60,7 +60,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     content.addAndMakeVisible (coordinates);
 
     groupButton.getProperties().set ("flat", true);
-    groupButton.setTooltip ("Group the selected sources, so that they move together (Cmd+G)");
+    groupButton.setTooltip ("Group the selected sources, so that they move together (G)");
     groupButton.onClick = [this] { field->groupSelection(); syncControls(); };
     content.addAndMakeVisible (groupButton);
 
@@ -123,20 +123,22 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 
     for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
     {
-        auto& button = getMoreButton (kind);
-        button.setTooltip ("Table, import and export");
-        button.onClick = [this, kind]
+        const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
+        const struct { juce::TextButton& button; int item; juce::String tip; } buttons[]
         {
-            auto menu = createCardMenu (kind);
-            menu.setLookAndFeel (&getLookAndFeel());
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (getMoreButton (kind)),
-                                [safe = juce::Component::SafePointer<SpatialEditor> (this), kind] (int item)
-                                {
-                                    if (safe != nullptr && item > 0)
-                                        safe->chooseCardItem (kind, item);
-                                });
+            { getTableButton (kind),  menuTable,  "Open or close the table of the " + what },
+            { getImportButton (kind), menuImport, "Import " + what + " from a file" },
+            { getExportButton (kind), menuExport, "Export " + what + " to a file" },
         };
-        content.addAndMakeVisible (button);
+        for (const auto& entry : buttons)
+        {
+            entry.button.getProperties().set ("flat", true);
+            if (entry.item == menuTable)
+                entry.button.getProperties().set ("latched", true);   // lit while the table window is open
+            entry.button.setTooltip (entry.tip);
+            entry.button.onClick = [this, kind, item = entry.item] { chooseCardItem (kind, item); };
+            content.addAndMakeVisible (entry.button);
+        }
     }
 
     // The Panning card. First the room: how far the pad reaches and where dragged sources and speakers stop (same for
@@ -277,6 +279,13 @@ void SpatialEditor::addPanningButton (juce::Button& button)
     layoutContent();
 }
 
+void SpatialEditor::addPanningControl (juce::Component& control)
+{
+    panningButton = &control;
+    content.addAndMakeVisible (control);
+    layoutContent();
+}
+
 juce::PopupMenu SpatialEditor::createShowMenu() const
 {
     juce::PopupMenu menu;
@@ -327,6 +336,12 @@ void SpatialEditor::chooseCardItem (io::Kind kind, int item)
 void SpatialEditor::syncControls()
 {
     const juce::ScopedValueSetter<bool> guard (syncing, true);
+
+    for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
+    {
+        const auto* window = getTableWindow (kind);
+        getTableButton (kind).setToggleState (window != nullptr && window->isVisible(), juce::dontSendNotification);
+    }
 
     const int channelsIn  = std::min (owner.getTotalNumInputChannels(),  tlos::kMaxChannels);
     const int channelsOut = std::min (owner.getTotalNumOutputChannels(), tlos::kMaxChannels);
@@ -588,19 +603,22 @@ void SpatialEditor::layoutContent()
     // The cards.
     auto column = juce::Rectangle<int> (kColumnX, padTop, kColumnWidth, kPadSize);
     const auto takeCard = [&] (int height) { auto area = column.removeFromTop (height); column.removeFromTop (10); return area; };
-    const auto layoutKind = [] (juce::Rectangle<int> card, juce::Button& more, juce::Component& count, juce::Component& mode)
+    const auto layoutKind = [] (juce::Rectangle<int> card, CardButtons& buttons, juce::Component& count, juce::Component& mode)
     {
-        more.setBounds (card.getRight() - 42, card.getY() + 9, 30, 24);
+        auto header = juce::Rectangle<int> (card.getX() + 12, card.getY() + 9, card.getWidth() - 24, 24);   // right-aligned text buttons
+        buttons.table.setBounds (header.removeFromRight (50));
+        buttons.exporter.setBounds (header.removeFromRight (56));
+        buttons.import.setBounds (header.removeFromRight (56));
         auto row = juce::Rectangle<int> (card.getX() + 12, card.getY() + 46, card.getWidth() - 24, SegmentedSwitch::kHeight);
         count.setBounds (row.removeFromLeft (96));
         mode.setBounds (row.removeFromRight (112));
     };
     sourcesCard = takeCard (90);
-    layoutKind (sourcesCard, sourcesMore, sourceCount, sourcesMode);
+    layoutKind (sourcesCard, sourcesButtons, sourceCount, sourcesMode);
     speakersCard = takeCard (90);
-    layoutKind (speakersCard, speakersMore, speakerCount, speakersMode);
+    layoutKind (speakersCard, speakersButtons, speakerCount, speakersMode);
 
-    panningCard = takeCard (12 + 18 + 8 + Dial::kHeight + 12 + (panningButton != nullptr ? 38 : 0));
+    panningCard = takeCard (12 + 18 + 8 + Dial::kHeight + 12 + (panningButton != nullptr ? 40 : 0));
     auto row = juce::Rectangle<int> (panningCard.getX() + 12, panningCard.getY() + 38, panningCard.getWidth() - 24, Dial::kHeight);
     for (auto& dial : dials)
         dial->setBounds (row.removeFromLeft (Dial::kWidth));
@@ -608,7 +626,7 @@ void SpatialEditor::layoutContent()
     virtualModeBox.setBounds (menu.withSizeKeepingCentre (menu.getWidth(), 32).translated (0, -12));
     virtualLabel.setBounds (menu.getX(), row.getBottom() - 15, menu.getWidth(), 14);
     if (panningButton != nullptr)
-        panningButton->setBounds (panningCard.getX() + 12, row.getBottom() + 8, panningCard.getWidth() - 24, 30);
+        panningButton->setBounds (panningCard.getX() + 12, row.getBottom() + 8, panningCard.getWidth() - 24, 32);
 
     selectionPanel.setBounds (column);
 

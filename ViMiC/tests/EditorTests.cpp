@@ -76,7 +76,7 @@ int main (int argc, char** argv)
 
     // The shared controls are there, the overlay toggle is not (the lobes are always drawn), and the outputs are called microphones.
     CHECK (editor->createShowMenu().getNumItems() == 3);                  // links and two kinds of levels
-    CHECK (editor->getResetButton().isVisible() && editor->getSettingsButton().isVisible());
+    CHECK (editor->getSettingsButton().isVisible());   // (the reset button is in the last settings tab)
     {
         juce::StringArray items;
         const auto menu = editor->createCardMenu (tlos::io::Kind::Speakers);
@@ -97,27 +97,28 @@ int main (int argc, char** argv)
         auto& content = editor->getSettingsContent();
 
         // The settings are in tabs, one for each theme, and the window is as tall as the tallest one: no scrolling, and far shorter than the old single column.
-        CHECK (content.getTabCount() == 6 && content.getTabTitle (0) == "Layout" && content.getTabTitle (1) == "Sound" && content.getTabTitle (2) == "Delay"
-               && content.getTabTitle (3) == "Room" && content.getTabTitle (4) == "Walls" && content.getTabTitle (5) == "OSC");
-        CHECK (content.getActiveTab() == 0 && content.getPreferredHeight() < 600 && ! window.isScrolling());
-        CHECK (content.tabOf (&editor->getDistanceLawBox()) == 1 && content.tabOf (&editor->getDelayModeBox()) == 2 && content.tabOf (&editor->getReflectionBox()) == 3
-               && content.tabOf (&editor->getAbsorptionPanel()) == 4 && content.tabOf (&editor->getResetButton()) == 0 && content.tabOf (&content.getOscPanel()) == 5);
-        CHECK (content.tabOf (editor->getSlider (vimic::params::kTemperatureId)) == 2 && content.tabOf (editor->getSlider (vimic::params::kRoomWidthId)) == 3
-               && content.tabOf (editor->getSlider (vimic::params::kDirectGainId)) == 1 && content.tabOf (editor->getSlider (vimic::params::kMidHighId)) == 4);
+        CHECK (content.getTabCount() == 3 && content.getTabTitle (0) == "Sound" && content.getTabTitle (1) == "Room" && content.getTabTitle (2) == "Layout and OSC");
+        CHECK (content.getActiveTab() == 0 && content.getPreferredHeight() < 700 && ! window.isScrolling());
+        CHECK (content.tabOf (&editor->getDistanceLawBox()) == 0 && content.tabOf (&editor->getDelayReferenceSwitch()) == 0 && content.tabOf (&editor->getDelayChangeSwitch()) == 0
+               && content.tabOf (&editor->getDelayModeBox()) < 0 && content.tabOf (&editor->getAbsorptionPanel()) == 1
+               && content.tabOf (&editor->getReflectionBox()) < 0 && content.tabOf (&editor->getResetButton()) == 2 && content.tabOf (&content.getOscPanel()) == 2);
+        CHECK (content.tabOf (editor->getSlider (vimic::params::kTemperatureId)) == 0 && content.tabOf (editor->getSlider (vimic::params::kRoomWidthId)) < 0
+               && content.tabOf (editor->getSlider (vimic::params::kDirectGainId)) == 0 && content.tabOf (editor->getSlider (vimic::params::kMidHighId)) == 1
+               && content.tabOf (editor->getSlider (vimic::params::kRefl1GainId)) == 1);
 
         // Only the controls of the tab that shows are visible; a click on a tab button (setActiveTab) changes that.
         const auto show = [&] (juce::Component& c) { content.setActiveTab (content.tabOf (&c)); };
         show (editor->getResetButton());
         CHECK (editor->getResetButton().isVisible() && ! editor->getDistanceLawBox().isVisible() && ! editor->getAbsorptionPanel().isVisible());
         show (editor->getDistanceLawBox());
-        CHECK (editor->getDistanceLawBox().isVisible() && ! editor->getResetButton().isVisible() && content.getActiveTab() == 1);
+        CHECK (editor->getDistanceLawBox().isVisible() && ! editor->getResetButton().isVisible() && content.getActiveTab() == 0);
         content.setActiveTab (99);                                                                  // limited to the last tab
-        CHECK (content.getActiveTab() == 5 && content.getOscPanel().isVisible());
+        CHECK (content.getActiveTab() == 2 && content.getOscPanel().isVisible() && editor->getResetButton().isVisible());
         show (editor->getDistanceLawBox());
 
         CHECK (editor->getDistanceLawBox().isVisible() && editor->getDistanceLawBox().getParentComponent() == &content);
-        show (editor->getDelayModeBox());
-        CHECK (editor->getDelayModeBox().isVisible());
+        show (editor->getDelayReferenceSwitch());
+        CHECK (editor->getDelayReferenceSwitch().isVisible() && editor->getDelayChangeSwitch().isVisible() && ! editor->getDelayModeBox().isVisible());
         show (editor->getPolarityButton());
         CHECK (editor->getPolarityButton().isVisible());
         for (const auto& id : { vimic::params::kDistancePowerId, vimic::params::kDistanceDbId, vimic::params::kMinDistanceId, vimic::params::kMicPowerId, vimic::params::kSourcePowerId,
@@ -133,7 +134,30 @@ int main (int argc, char** argv)
         }
 
         // The delay modes are one menu of four; the fade settings are only enabled in the cross-fade modes.
-        CHECK (editor->getDelayModeBox().getNumItems() == 4 && editor->getDelayModeBox().getSelectedId() == 1);
+        CHECK (editor->getDelayModeBox().getNumItems() == 4 && editor->getDelayModeBox().getSelectedId() == 1
+               && editor->getDelayReferenceSwitch().getSelectedId() == 1 && editor->getDelayChangeSwitch().getSelectedId() == 1);
+
+        // The distance law enables one of its two settings.
+        {
+            auto* exponent = editor->getSlider (vimic::params::kDistancePowerId);
+            auto* perMetre = editor->getSlider (vimic::params::kDistanceDbId);
+            editor->updateFadeSliders();
+            CHECK (exponent->isEnabled() && ! perMetre->isEnabled());
+            editor->getDistanceLawBox().setSelectedId (2, juce::sendNotificationSync);
+            CHECK (! exponent->isEnabled() && perMetre->isEnabled());
+            editor->getDistanceLawBox().setSelectedId (1, juce::sendNotificationSync);
+            CHECK (exponent->isEnabled() && ! perMetre->isEnabled());
+        }
+
+        // The two switches are the four modes: Relative / Absolute and Smooth / Cross-fade (the menu is the parameter's control).
+        editor->getDelayReferenceSwitch().setSelectedId (2, juce::sendNotificationSync);
+        CHECK (p.getDelayMode() == vimic::params::DelayMode::AbsoluteDoppler);
+        editor->getDelayChangeSwitch().setSelectedId (2, juce::sendNotificationSync);
+        CHECK (p.getDelayMode() == vimic::params::DelayMode::AbsoluteCrossFade && editor->getDelayModeBox().getSelectedId() == 4);
+        editor->getDelayReferenceSwitch().setSelectedId (1, juce::sendNotificationSync);
+        CHECK (p.getDelayMode() == vimic::params::DelayMode::RelativeCrossFade);
+        editor->getDelayChangeSwitch().setSelectedId (1, juce::sendNotificationSync);
+        CHECK (p.getDelayMode() == vimic::params::DelayMode::RelativeSmooth);
         for (const auto& id : { vimic::params::kFadeThresholdId, vimic::params::kFadeTimeId })
         {
             auto* slider = editor->getSlider (id);
@@ -147,7 +171,8 @@ int main (int argc, char** argv)
         CHECK (editor->getSlider (vimic::params::kFadeTimeId)->isEnabled() && editor->getSlider (vimic::params::kFadeThresholdId)->isEnabled());
         setParam (p, vimic::params::kDelayModeId, 2.0f);                // a host change: Absolute, Doppler
         editor->updateFadeSliders();                                    // (a timer does this in a host)
-        CHECK (editor->getDelayModeBox().getSelectedId() == 3 && ! editor->getSlider (vimic::params::kFadeTimeId)->isEnabled());
+        CHECK (editor->getDelayModeBox().getSelectedId() == 3 && ! editor->getSlider (vimic::params::kFadeTimeId)->isEnabled()
+               && editor->getDelayReferenceSwitch().getSelectedId() == 2 && editor->getDelayChangeSwitch().getSelectedId() == 1);
         setParam (p, vimic::params::kDelayModeId, 1.0f);                // Relative, cross-fade
         editor->updateFadeSliders();
         CHECK (editor->getSlider (vimic::params::kFadeTimeId)->isEnabled());
@@ -157,7 +182,7 @@ int main (int argc, char** argv)
         setParam (p, vimic::params::kFadeTimeId, 50.0f);
 
         // The room, the reflections and the walls.
-        for (const auto& id : { vimic::params::kRoomWidthId, vimic::params::kRoomDepthId, vimic::params::kRoomHeightId, vimic::params::kRefl1GainId, vimic::params::kRefl2GainId,
+        for (const auto& id : { vimic::params::kRefl1GainId, vimic::params::kRefl2GainId,
                                 vimic::params::kThresholdId, vimic::params::kAirCutoffId, vimic::params::kLowMidId, vimic::params::kMidHighId })
         {
             auto* slider = editor->getSlider (id);
@@ -167,7 +192,9 @@ int main (int argc, char** argv)
             if (slider != nullptr)
                 CHECK (std::abs (slider->getValue() - (double) value (p, id)) < 1e-2 * std::max (1.0, std::abs ((double) value (p, id))));
         }
-        show (editor->getReflectionBox());
+        // The reflection order and the size of the room are in the main window (the Panning card, under "Room"), not in the tabs.
+        for (const auto& id : { vimic::params::kRoomWidthId, vimic::params::kRoomDepthId, vimic::params::kRoomHeightId })
+            CHECK (editor->getSlider (id) != nullptr && editor->getSlider (id)->getParentComponent() != nullptr && editor->getSlider (id)->isShowing() == editor->isShowing());
         CHECK (editor->getReflectionBox().isVisible() && editor->getReflectionBox().getSelectedId() == 1);                       // Off
         editor->getReflectionBox().setSelectedId (3, juce::sendNotificationSync);
         CHECK (p.getRoomSettings().order == 2);
@@ -250,7 +277,70 @@ int main (int argc, char** argv)
 
         auto& table = speakers.getContent().getMainTable();
         CHECK (table.setValueFromText (1, tlos::PositionTable::extraColumn + 1, "45") == "45.0" && std::abs (value (p, vimic::params::micYawId (1)) - 45.0f) < 1e-3f);
-        CHECK (table.setValueFromText (1, tlos::PositionTable::extraColumn + 1, "500") == "180.0");                                    // limited to +-180
+        CHECK (table.setValueFromText (1, tlos::PositionTable::extraColumn + 1, "500") == "140.0");                                    // an angle wraps round (500 = 140)
+        setParam (p, vimic::params::micYawId (1), 0.0f);
+
+        // Scrubbing: a drag up or down on a cell changes the value by a fixed step per pixel (a 200th of the range for a column of the plugin), in one change gesture.
+        {
+            const int yaw = tlos::PositionTable::extraColumn + 1, pitch = tlos::PositionTable::extraColumn + 2, pattern = tlos::PositionTable::extraColumn + 3;
+            CHECK (std::abs (table.getScrubStep (yaw) - 1.8) < 1e-9 && std::abs (table.getScrubStep (tlos::PositionTable::xColumn) - 0.05) < 1e-9
+                   && std::abs (table.getScrubStep (tlos::PositionTable::trimColumn) - 0.1) < 1e-9);
+            struct Counter final : juce::AudioProcessorParameter::Listener
+            {
+                int begins = 0, ends = 0, changes = 0;
+                void parameterValueChanged (int, float) override { ++changes; }
+                void parameterGestureChanged (int, bool starting) override { (starting ? begins : ends)++; }
+            } counter;
+            auto* yawParameter = p.getValueTreeState().getParameter (vimic::params::micYawId (1));
+            yawParameter->addListener (&counter);
+            table.beginScrub (1, yaw);
+            table.scrubTo (10.0);
+            CHECK (std::abs (value (p, vimic::params::micYawId (1)) - 18.0f) < 0.01f);
+            table.scrubTo (-10.0);
+            CHECK (std::abs (value (p, vimic::params::micYawId (1)) + 18.0f) < 0.01f);
+            table.scrubTo (120.0);                                                     // 216 degrees wraps round to -144
+            CHECK (std::abs (value (p, vimic::params::micYawId (1)) + 144.0f) < 0.01f);
+            table.endScrub();
+            yawParameter->removeListener (&counter);
+            CHECK (counter.begins == 1 && counter.ends == 1 && counter.changes >= 3);
+            setParam (p, vimic::params::micYawId (1), 0.0f);
+
+            // The pitch is limited to its range, not wrapped.
+            table.beginScrub (1, pitch);
+            table.scrubTo (1000.0);
+            table.endScrub();
+            CHECK (std::abs (value (p, vimic::params::micPitchId (1)) - 90.0f) < 0.01f);
+            setParam (p, vimic::params::micPitchId (1), 0.0f);
+
+            // Dials: the yaw is a direction, the pitch an elevation, the pattern has none but a menu of named values.
+            double degrees = 0.0;
+            setParam (p, vimic::params::micYawId (1), 30.0f);
+            CHECK (table.dialOf (1, yaw, degrees) == 1 && std::abs (degrees - 30.0) < 1e-3 && table.dialOf (1, pitch, degrees) == 2 && table.dialOf (1, pattern, degrees) == 0);
+            CHECK (table.dialOf (1, tlos::PositionTable::xColumn, degrees) == 0);       // x, y: no dial, until the table is in polar mode
+            setParam (p, vimic::params::micYawId (1), 0.0f);
+            const auto presets = table.getPresets (pattern);
+            CHECK (presets.size() == 6 && presets.front().name == "Omni" && presets.back().name == "Figure-8" && table.getPresets (yaw).empty());
+            table.setPreset (1, pattern, presets[3].value);                            // supercardioid
+            CHECK (std::abs ((double) value (p, vimic::params::micPatternId (1)) - presets[3].value) < 1e-3);
+            setParam (p, vimic::params::micPatternId (1), 0.5f);
+
+            // In polar mode the azimuth has a dial too, and a drag on it turns the position round the listener at the same distance.
+            p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Polar);
+            const double before = std::hypot ((double) value (p, tlos::params::speakerId (1, 'x')), (double) value (p, tlos::params::speakerId (1, 'y')));
+            const double azimuth = table.getValue (1, tlos::PositionTable::xColumn);
+            CHECK (table.dialOf (1, tlos::PositionTable::xColumn, degrees) == 1 && std::abs (degrees - azimuth) < 1e-6 && table.dialOf (1, tlos::PositionTable::yColumn, degrees) == 0);
+            table.beginScrub (1, tlos::PositionTable::xColumn);
+            table.scrubTo (10.0);
+            table.endScrub();
+            CHECK (std::abs (std::hypot ((double) value (p, tlos::params::speakerId (1, 'x')), (double) value (p, tlos::params::speakerId (1, 'y'))) - before) < 1e-3
+                   && std::abs (juce::jmap (table.getValue (1, tlos::PositionTable::xColumn) - azimuth, -180.0, 180.0, -180.0, 180.0) - 10.0) < 0.01);
+            p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Cartesian);
+
+            // The microphone table has the global polarity switch next to the coordinate switch (and the sources table has none).
+            CHECK (speakers.getContent().getToggles().size() == 1 && sources.getContent().getToggles().empty());
+            CHECK (speakers.getContent().getToggles()[0]->getButtonText().containsIgnoreCase ("(global)")
+                   && speakers.getContent().getToggles()[0]->getRight() <= speakers.getContent().getCoordinateSwitch().getX());
+        }
         CHECK (table.setValueFromText (1, tlos::PositionTable::extraColumn + 3, "0.3") == "0.30" && std::abs (value (p, vimic::params::micPatternId (1)) - 0.3f) < 1e-4f);
         CHECK (table.setValueFromText (1, tlos::PositionTable::extraColumn + 3, "7") == "1.00");                                   // limited to 0..1
         CHECK (table.setValueFromText (1, tlos::PositionTable::extraColumn + 3, "much") == "1.00");                                // rubbish is rejected
@@ -284,6 +374,35 @@ int main (int argc, char** argv)
     field.dragTo (start + juce::Point<float> (0.0f, -60.0f));
     field.release();
     CHECK (value (p, tlos::params::spreadId (0)) < 1e-6f);
+
+    // The Selection card of a microphone offers the global polarity switch (named as global); for a source it does not. The pattern field changes the pattern.
+    {
+        auto& panel = editor->getSelectionPanel();
+        field.setSpeakerSelection ({ 0 });
+        editor->syncControls();
+        CHECK (panel.getToggles().size() == 1 && panel.getToggles()[0]->getButtonText().containsIgnoreCase ("(global)") && panel.getToggles()[0]->getToggleState());
+        panel.getToggles()[0]->setToggleState (false, juce::sendNotificationSync);
+        CHECK (! p.getPathSettings().restrictPolarity);
+        panel.getToggles()[0]->setToggleState (true, juce::sendNotificationSync);
+        CHECK (p.getPathSettings().restrictPolarity);
+        auto* pattern = panel.findField ("Pattern");
+        CHECK (pattern != nullptr);
+        CHECK (pattern->onMenu && pattern->getTitleSuffix() == "Cardioid");                       // 0.5 is named
+        pattern->onTyped ("0.33");
+        editor->syncControls();
+        CHECK (pattern->getTitleSuffix() == "Supercardioid" && std::abs (value (p, vimic::params::micPatternId (0)) - 0.33f) < 1e-3f);
+        pattern->onTyped ("0.4");
+        editor->syncControls();
+        CHECK (pattern->getTitleSuffix().isEmpty());                                              // a free value has no name
+        pattern->onTyped ("0");
+        editor->syncControls();
+        CHECK (pattern->getTitleSuffix() == "Figure-8");
+        CHECK (std::abs (value (p, vimic::params::micPatternId (0))) < 1e-3f);
+        setParam (p, vimic::params::micPatternId (0), 0.5f);
+        field.setSelection ({ 0 });
+        editor->syncControls();
+        CHECK (panel.getToggles().empty());
+    }
 
     // Rotating a group of microphones (Cmd+Shift, up = counter-clockwise) turns their yaw by the same angle, so a multi-microphone setup keeps its shape and its directions.
     {
@@ -385,6 +504,18 @@ int main (int argc, char** argv)
         juce::PNGImageFormat png;
         CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
         std::printf ("wrote %s\n", out.getFullPathName().toRawUTF8());
+
+        // The microphone table in polar mode (dials for the azimuth, the yaw and the pitch, the pattern menu, the global polarity switch): <name>-microphones.png.
+        setParam (p, vimic::params::micPitchId (1), 35.0f);
+        p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Polar);
+        auto& window = editor->showTableWindow (tlos::io::Kind::Speakers);
+        window.getContent().refresh();
+        window.getContent().setBounds (0, 0, window.getWidth(), window.getHeight());
+        juce::File tableOut (juce::String (argv[1]).replace (".png", "-microphones.png"));
+        tableOut.deleteFile();
+        juce::FileOutputStream tableStream (tableOut);
+        CHECK (tableStream.openedOk() && png.writeImageToStream (window.getContent().createComponentSnapshot (window.getContent().getLocalBounds(), true, 1.0f), tableStream));
+        std::printf ("wrote %s\n", tableOut.getFullPathName().toRawUTF8());
     }
 
     editor.reset();

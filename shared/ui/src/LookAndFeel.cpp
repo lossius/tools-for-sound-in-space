@@ -104,7 +104,7 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
 
     if (segment || button.getProperties()["flat"])
     {
-        const bool chosen = segment && button.getToggleState();
+        const bool chosen = (segment || button.getProperties()["latched"]) && button.getToggleState();   // a latched flat button stays lit while on
         if (chosen || down)
             g.setColour (colours::selected);
         else if (highlighted && button.isEnabled())
@@ -118,6 +118,20 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
 
     g.setColour (down ? colours::selected : highlighted && button.isEnabled() ? colours::line : colour);
     g.fillRoundedRectangle (area, 8.0f);
+}
+
+void LookAndFeel::drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderComponent& header, const juce::String& columnName, int columnId,
+                                         int width, int height, bool, bool, int)
+{
+    bool centred = false;
+    if (const auto* list = header.getProperties() ["centredColumns"].getArray())
+        for (const auto& id : *list)
+            centred = centred || (int) id == columnId;
+
+    g.setColour (header.findColour (juce::TableHeaderComponent::textColourId));
+    g.setFont (uiFont (12.0f));
+    g.drawFittedText (columnName, centred ? juce::Rectangle<int> (0, 0, width, height) : juce::Rectangle<int> (8, 0, width - 16, height),
+                      centred ? juce::Justification::centred : juce::Justification::centredRight, 1, 0.9f);
 }
 
 juce::Font LookAndFeel::getTextButtonFont (juce::TextButton&, int)

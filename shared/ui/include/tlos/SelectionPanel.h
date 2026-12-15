@@ -32,6 +32,9 @@ public:
     /** Reads the selection and the parameters again and updates the fields. Called by the editor's timer and when the selection changes. */
     void refresh();
 
+    /** @return The check boxes of the global settings shown under the values (empty if the plugin has none for the selected kind). */
+    const std::vector<std::unique_ptr<juce::ToggleButton>>& getToggles() const noexcept { return toggles; }
+
     /** @return The fields, in the order they are shown (empty while nothing is selected). */
     const std::vector<std::unique_ptr<ScrubField>>& getFields() const noexcept { return fields; }
 
@@ -70,11 +73,13 @@ private:
         double maximum = 1.0;                ///< Largest value.
         double perPixel = 0.01;              ///< Change of the value for one pixel of dragging.
         bool isAngle = false;                ///< Whether the value is an orientation in degrees.
+        std::vector<SpeakerColumn::Preset> presets;   ///< Named values offered in a menu (ViMiC: the common microphone patterns).
     };
 
     SpatialProcessor& processor;                  ///< The processor.
     FieldComponent& field;                        ///< The pad.
     std::vector<Def> defs;                        ///< What the fields are.
+    std::vector<int> rowSizes;                    ///< How many fields stand in each row: X, Y and the height first, then the rest in threes.
     std::vector<std::unique_ptr<ScrubField>> fields;   ///< One per def.
     bool builtForSpeakers = false;                ///< Which kind the fields were made for.
     bool built = false;                           ///< Whether the fields exist.
@@ -89,6 +94,8 @@ private:
         std::vector<Vec2> startPoints;                         ///< X and Y values at the press, as points (for the group's translation).
     };
     Edit edit;                                    ///< The drag in progress.
+    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;                      ///< The global settings shown for this kind (see SpatialProcessor::getSelectionToggles()).
+    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> toggleAttachments;   ///< Tie them to their parameters.
     juce::TextButton muteButton { "Mute" };       ///< Mutes the selection.
     juce::TextButton soloButton { "Solo" };       ///< Solos the selection.
 
@@ -105,6 +112,8 @@ private:
     juce::RangedAudioParameter* parameterFor (const Def& d, bool forSpeakers, int member) const;
     /** @return The text of field `d` for the members as they are now. */
     juce::String textFor (const Def& d) const;
+    /** Shows the menu of named values of field `d` and sets every member to the one chosen (one undo step). */
+    void showPresetMenu (size_t fieldIndex);
     /** Starts an edit of field `d`: collects the parameters and begins their gestures. */
     void beginEdit (const Def& d);
     /** Applies a drag of `pixelsUp` pixels to field `d`. */

@@ -53,6 +53,11 @@ public:
     /** @return The type of buttons. */
     juce::Font getTextButtonFont (juce::TextButton& button, int height) override;
 
+    /** A column title in a table header: aligned to the right like the numbers under it (8 px in, as the cells), or centred over a column whose
+        ID is in the header's property "centredColumns" (the check boxes). */
+    void drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderComponent& header, const juce::String& columnName, int columnId,
+                                int width, int height, bool isMouseOver, bool isMouseDown, int columnFlags) override;
+
     /** @return The box under a dial, in 13 px type. */
     juce::Label* createSliderTextBox (juce::Slider& slider) override;
 

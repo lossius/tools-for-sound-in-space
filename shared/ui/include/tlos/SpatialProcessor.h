@@ -52,6 +52,24 @@ struct SpeakerColumn
     double defaultValue = 1.0;                    ///< The default value of the parameter.
     int decimals = 2;                             ///< Decimals shown in the table.
     bool isAngle = false;                         ///< An orientation in degrees, counter-clockwise from the front (ViMiC's yaw): rotating a group on the pad turns it too.
+
+    /** A named value of the column (ViMiC's pattern: "Cardioid" = 0.5). */
+    struct Preset
+    {
+        juce::String name;   ///< Its name.
+        double value = 0.0;  ///< The value.
+    };
+    std::vector<Preset> presets;                  ///< Named values the Selection card offers in a menu next to the number (which can still be set freely). Empty = none.
+    bool isElevation = false;                     ///< An angle of tilt in degrees, positive up (ViMiC's pitch): the table draws a dial for it.
+};
+
+/** A global on/off setting of the panning method that the Selection card shows for one kind of selection, because it changes how that kind behaves
+    (ViMiC: "Restrict polarity (global)" for microphones). It is one host parameter, shared by everything, and the title says so. */
+struct SelectionToggle
+{
+    juce::String title;        ///< Text of the check box, for example "Restrict polarity (global)".
+    juce::String tooltip;      ///< Tooltip.
+    juce::String parameterId;  ///< The bool parameter it switches.
 };
 
 /** An action of the panning method that works on all speakers (VecPan: "Place speakers on circle"). The speakers window shows it
@@ -212,6 +230,8 @@ public:
     bool getShowHints() const;
     /** Sets whether the hints overlay is shown. */
     void setShowHints (bool shouldShow);
+    /** @return The size of the pad (half the extent in metres) a new instance starts with, until the user sets it. ViMiC fits it to its room. */
+    virtual double defaultRoomHalfExtent() const { return params::kDefaultRoomHalf; }
     /** @return The mode a new instance starts in. Plugins whose positions are more naturally angles (VBAP) override it. */
     virtual CoordinateMode defaultCoordinateMode() const { return CoordinateMode::Cartesian; }
 
@@ -272,6 +292,9 @@ public:
         the default is none. The sources table shows them as columns after the group, the source files carry them in attributes, and OSC has
         /source/N/(attribute). */
     virtual std::vector<SpeakerColumn> getSourceColumns() const { return {}; }
+
+    /** @return The global settings that the Selection card shows under the values while speakers (`forSpeakers`) or sources are selected. The default is none. */
+    virtual std::vector<SelectionToggle> getSelectionToggles (bool forSpeakers) const { juce::ignoreUnused (forSpeakers); return {}; }
 
     /** @return What the plugin calls its outputs, singular and with a capital: "Speaker" (the default) or for example "Microphone". Used in the
         editor, the table windows, the pad and messages; code, files and parameter IDs keep saying "speaker". */

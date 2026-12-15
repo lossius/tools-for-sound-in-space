@@ -32,7 +32,10 @@ protected:
     /** Remembers the microphones in use, for the lobes and the links. */
     void updateOverlay (const tlos::IncludedSpeakers& speakers, const std::vector<tlos::VirtualSpeaker>& virtualSpeakers) override;
 
-    /** Draws the room (while the reflections are on), the lobe of every microphone in use and, for every source that does not radiate equally in every direction, its radiation lobe and an arrow
+    /** @return The room's width and depth in one number, so that the pad is repainted when the room changes. */
+    double overlayStateKey() const override;
+
+    /** Draws the room (always), the lobe of every microphone in use and, for every source that does not radiate equally in every direction, its radiation lobe and an arrow
         along its yaw. Always shown. */
     void paintBackdrop (juce::Graphics& g) override;
 

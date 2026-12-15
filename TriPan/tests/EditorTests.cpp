@@ -111,7 +111,8 @@ static void testGroups (const char* snapshotPath)
 
         const juce::Component* column[] { &editor->getSettingsButton(), &editor->getOscButton(), &editor->getSourceCountBox(), &editor->getSpeakerCountBox(),
                                           &editor->getSourcesModeSwitch(), &editor->getSpeakersModeSwitch(), &editor->getVirtualModeBox(),
-                                          &editor->getMoreButton (tlos::io::Kind::Sources), &editor->getMoreButton (tlos::io::Kind::Speakers),
+                                          &editor->getTableButton (tlos::io::Kind::Sources), &editor->getImportButton (tlos::io::Kind::Sources), &editor->getExportButton (tlos::io::Kind::Sources),
+                                          &editor->getTableButton (tlos::io::Kind::Speakers), &editor->getImportButton (tlos::io::Kind::Speakers), &editor->getExportButton (tlos::io::Kind::Speakers),
                                           &editor->getSelectionPanel() };
         for (const auto* c : column)
             CHECK (c->getX() > plane.getRight() && c->getRight() <= TriPanAudioProcessorEditor::kBaseWidth && c->getBottom() <= TriPanAudioProcessorEditor::kBaseHeight);
@@ -252,6 +253,10 @@ static void testGroups (const char* snapshotPath)
     click (4, shift);
     CHECK (field.keyPressed (juce::KeyPress ('g', juce::ModifierKeys::commandModifier, 'g')));
     CHECK (p.getSourceGroups().groupOf (3) == 2 && p.getSourceGroups().groupOf (4) == 2 && p.getSourceGroups().groupOf (0) == 0);
+    // The plain keys do the same (a host such as Reaper keeps Cmd+G for itself): Shift+G ungroups, G groups again; Option+G does nothing.
+    CHECK (field.keyPressed (juce::KeyPress ('G', juce::ModifierKeys::shiftModifier, 'G')) && p.getSourceGroups().groupOf (3) == 0);
+    CHECK (! field.keyPressed (juce::KeyPress ('g', juce::ModifierKeys::altModifier, 'g')));
+    CHECK (field.keyPressed (juce::KeyPress ('g', juce::ModifierKeys::noModifiers, 'g')) && p.getSourceGroups().groupOf (3) == 2);
 
     // Colours: members of a group share the colour of the lowest-numbered member; others keep their own.
     {
@@ -1934,6 +1939,16 @@ int main (int argc, char** argv)
         CHECK (sourcesWindow != nullptr && speakersWindow != nullptr && sourcesWindow != speakersWindow);
         CHECK (sourcesWindow->isVisible() && speakersWindow->isVisible());
         CHECK (sourcesWindow->isAlwaysOnTop() && speakersWindow->isAlwaysOnTop()); // in front of the (floating) plug-in window
+
+        // The Table button is lit while its window is open, and a click on it closes the window again.
+        editor->syncControls();
+        CHECK (editor->getTableButton (Kind::Sources).getToggleState() && editor->getTableButton (Kind::Speakers).getToggleState());
+        editor->getTableButton (Kind::Sources).onClick();
+        editor->syncControls();
+        CHECK (! sourcesWindow->isVisible() && ! editor->getTableButton (Kind::Sources).getToggleState() && editor->getTableButton (Kind::Speakers).getToggleState());
+        editor->getTableButton (Kind::Sources).onClick();
+        editor->syncControls();
+        CHECK (sourcesWindow->isVisible() && editor->getTableButton (Kind::Sources).getToggleState());
 
         auto& sources = sourcesWindow->getContent();
         auto& speakers = speakersWindow->getContent();

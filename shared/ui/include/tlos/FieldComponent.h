@@ -268,7 +268,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     /** Highlights the handle under the mouse. */
     void mouseMove (const juce::MouseEvent&) override;
-    /** Cmd+G groups the selection, Cmd+Shift+G ungroups it, Escape clears the selection. */
+    /** G (or Cmd+G) groups the selection, Shift+G (or Cmd+Shift+G) ungroups it, Escape clears the selection. The plain keys are there because a host such as Reaper keeps the Cmd combinations. */
     bool keyPressed (const juce::KeyPress&) override;
     /** Forgets the handle under the mouse. */
     void mouseExit (const juce::MouseEvent&) override;

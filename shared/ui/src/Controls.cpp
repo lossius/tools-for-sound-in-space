@@ -101,6 +101,15 @@ void ScrubField::setValueText (const juce::String& text)
     }
 }
 
+void ScrubField::setTitleSuffix (const juce::String& text)
+{
+    if (text != titleSuffix)
+    {
+        titleSuffix = text;
+        repaint();
+    }
+}
+
 void ScrubField::beginTyping (const juce::String& text)
 {
     if (editor != nullptr)
@@ -159,9 +168,12 @@ void ScrubField::paint (juce::Graphics& g)
     area = area.reduced (9.0f, 5.0f);
     g.setColour (colours::muted);
     g.setFont (uiFont (11.0f));
-    g.drawText (title, area.removeFromTop (14.0f), juce::Justification::centredLeft);
+    g.drawText (titleSuffix.isEmpty() ? title : titleSuffix, area.removeFromTop (14.0f), juce::Justification::centredLeft);
 
-    // Two small arrows at the right say that the number can be dragged up and down.
+    // The chevron of the menu of named values is at the far right, in a place of its own; the arrows are left of it.
+    const auto chevron = onMenu ? area.removeFromRight (18.0f).withSizeKeepingCentre (10.0f, 10.0f) : juce::Rectangle<float>();
+
+    // Two small arrows say that the number can be dragged up and down.
     const auto arrows = area.removeFromRight (10.0f).withSizeKeepingCentre (8.0f, 16.0f);
     juce::Path up, down;
     up.addTriangle (arrows.getCentreX(), arrows.getY(), arrows.getRight(), arrows.getY() + 6.0f, arrows.getX(), arrows.getY() + 6.0f);
@@ -169,6 +181,16 @@ void ScrubField::paint (juce::Graphics& g)
     g.setColour (hot || dragging ? colours::muted : colours::speakerRim);
     g.fillPath (up);
     g.fillPath (down);
+
+    if (onMenu)
+    {
+        juce::Path v;
+        v.startNewSubPath (chevron.getX(), chevron.getY() + 2.0f);
+        v.lineTo (chevron.getCentreX(), chevron.getBottom() - 2.0f);
+        v.lineTo (chevron.getRight(), chevron.getY() + 2.0f);
+        g.setColour (hot ? colours::text : colours::muted);
+        g.strokePath (v, juce::PathStrokeType (1.5f));
+    }
 
     if (editor == nullptr)
     {
@@ -186,7 +208,15 @@ void ScrubField::resized()
 
 void ScrubField::mouseDown (const juce::MouseEvent& e)
 {
-    if (editor != nullptr || e.mods.isPopupMenu())
+    if (editor != nullptr)
+        return;
+
+    if (onMenu && (e.mods.isPopupMenu() || e.position.x > (float) getWidth() - 9.0f - 22.0f))   // a right-click, or a click on the chevron (the arrows keep dragging)
+    {
+        onMenu();
+        return;
+    }
+    if (e.mods.isPopupMenu())
         return;
 
     dragging = true;

@@ -98,7 +98,9 @@ public:
     juce::TextButton& getZoomOutButton() noexcept { return zoomOutButton; }            ///< "Zoom Out".
     juce::TextButton& getGroupButton() noexcept { return groupButton; }                ///< "Group".
     juce::TextButton& getUngroupButton() noexcept { return ungroupButton; }            ///< "Ungroup".
-    juce::TextButton& getMoreButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesMore : speakersMore; }  ///< The menu of a card.
+    juce::TextButton& getTableButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.table : speakersButtons.table; }       ///< "Table" of a card.
+    juce::TextButton& getImportButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.import : speakersButtons.import; }    ///< "Import" of a card.
+    juce::TextButton& getExportButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.exporter : speakersButtons.exporter; } ///< "Export" of a card.
     HintsPane& getHintsPane() noexcept { return hints; }                               ///< The hints overlay over the pad.
     HintStrip& getHintStrip() noexcept { return hintStrip; }                           ///< The one-line hints at the bottom.
     SelectionPanel& getSelectionPanel() noexcept { return selectionPanel; }            ///< The Selection card.
@@ -156,6 +158,8 @@ protected:
 
     /** Adds a button across the Panning card, below the dials. @param button  The button; it belongs to the plugin's editor. */
     void addPanningButton (juce::Button& button);
+    /** Adds a menu or another control of the plugin in a row under the dials of the Panning card (ViMiC: the reflection order). Only one of this and addPanningButton(). */
+    void addPanningControl (juce::Component& control);
 
     /** Adds a row of the plugin's own to the settings window (for example a slider). The control
         belongs to the plugin's editor, which must keep it alive as long as the editor exists.
@@ -225,8 +229,15 @@ private:
     CountMenu speakerCount;                                  ///< Number of speakers in use.
     SegmentedSwitch sourcesMode { "Sources" };               ///< Edit / View for sources.
     SegmentedSwitch speakersMode { "Speakers" };             ///< Edit / View for speakers.
-    IconButton sourcesMore { IconButton::Icon::More, "Sources menu" };    ///< Table, import and export of sources.
-    IconButton speakersMore { IconButton::Icon::More, "Speakers menu" };  ///< Table, import and export of speakers.
+    /** The three flat text buttons in the header of a Sources or Speakers card. */
+    struct CardButtons
+    {
+        juce::TextButton table { "Table" };       ///< Opens or closes the table window.
+        juce::TextButton import { "Import" };     ///< Imports positions from a file.
+        juce::TextButton exporter { "Export" };   ///< Exports positions to a file.
+    };
+    CardButtons sourcesButtons;    ///< Table, import and export of sources.
+    CardButtons speakersButtons;   ///< Table, import and export of speakers.
 
     juce::Slider outsideSlider;                              ///< Level drop outside the speakers.
     juce::Slider roomSlider;                                 ///< Half the width of the room in metres.
@@ -234,7 +245,7 @@ private:
     juce::Label virtualLabel { {}, "Virtual speakers" };     ///< Caption of the virtual speaker menu.
     std::unique_ptr<juce::SliderParameterAttachment> outsideAttachment;  ///< Ties the outside dial to its parameter.
     std::vector<std::unique_ptr<Dial>> dials;                ///< The dials of the Panning card, from the left.
-    juce::Button* panningButton = nullptr;                   ///< The plugin's button in the Panning card, if any.
+    juce::Component* panningButton = nullptr;                ///< The plugin's button or menu in the Panning card, if any.
 
     HintsPane hints;                                         ///< All the gestures for what is under the mouse, over the pad (the Hints switch).
     HintStrip hintStrip;                                     ///< The first gestures for it in one line at the bottom, and import and export messages.

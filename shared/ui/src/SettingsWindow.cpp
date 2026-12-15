@@ -120,29 +120,30 @@ void SettingsContent::buildTabs()
 
     tabs.clear();
 
-    // The first tab: the layout.
-    Tab layout;
-    layout.title = "Layout";
-    layout.items.push_back ({ nullptr, &resetButton, kRowHeight, 160 });
-    tabs.push_back (std::move (layout));
-
-    // Rows before the first section go to the first tab; every section of the plugin is a tab.
+    // Every section of the plugin is a tab (rows before the first section go to the layout tab at the end).
+    std::vector<Tab> sections;
+    Tab before;
     for (const auto& row : pluginRows)
     {
         if (row.control == nullptr)
         {
             Tab tab;
             tab.title = row.caption->getText();
-            tabs.push_back (std::move (tab));
+            sections.push_back (std::move (tab));
         }
         else
         {
-            tabs.back().items.push_back ({ row.caption, row.control, row.height, 0 });
+            (sections.empty() ? before : sections.back()).items.push_back ({ row.caption, row.control, row.height, 0 });
         }
     }
+    for (auto& section : sections)
+        tabs.push_back (std::move (section));
 
+    // The last tab: the layout (until there are presets) and OSC.
     Tab osc;
-    osc.title = "OSC";
+    osc.title = "Layout and OSC";
+    osc.items = std::move (before.items);
+    osc.items.push_back ({ nullptr, &resetButton, kRowHeight, 160 });
     osc.items.push_back ({ nullptr, &oscPanel, OscSettingsPanel::kHeight, OscSettingsPanel::kWidth });
     tabs.push_back (std::move (osc));
 

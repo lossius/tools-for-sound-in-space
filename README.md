@@ -107,13 +107,13 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   - **Absolute, cross-fade**: the true delays, held and faded to in steps: good for sources that move a little or jump. A source that moves all the time gives a series of fades, and on average its pitch still follows the Doppler shift.
 
   The two fade settings are only enabled in the cross-fade modes. Switching the mode may click. The plugin reports a latency of 2 samples (the shortest delay of the interpolation).
-- **Direct sound gain** and **Output gain** (dB) set the levels. All of this is in the settings window, which has tabs (Layout, Sound, Delay, Room, Walls and OSC), and is host parameters, so it can be automated.
+- **Direct sound gain** and **Output gain** (dB) set the levels. All of this is in the settings window, which has three tabs (Sound, Room, and Layout and OSC), and is host parameters, so it can be automated.
 - **Source directivity**: every source has a **Yaw** and a **Pattern** too (1 = omni, the default; 0.5 = cardioid, 0 = figure-8), set in the source table, in the source files (`yaw`, `pattern`) or as host parameters. A source that radiates more in one direction is louder in the microphones it faces: its gain is
   `(a + (1 - a) cos φ)^w`, where φ is the angle between the source's yaw and the direction to the microphone and `w` the **Source exponent**; a source never radiates in anti-phase (negative values are 0). The default layout turns every source to face the centre.
   On the pad such a source shows its radiation lobe and an arrow along its yaw. (The manual's "center" and "follow" orientation modes and a free-hand directivity curve are not done.)
 - The pad draws the pickup lobe of every microphone, turned by its yaw. In the microphone table (and in the files, as `yaw` and `pattern`) every microphone has its **Yaw** and **Pattern**. The default
   layout points the microphones outwards. The spread of the sources and the outside rolloff are not used by ViMiC and are hidden.
-- `microphone setups/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross and rings of 4, 5 and 8 microphones, which can be imported in the microphone table.
+- `microphone setups/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 7.1.4 and 5.1.4 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
 - **Early reflections** (the room): with **Reflections** set to 1st or 2nd order the shoebox room adds, for every source and microphone, the paths of the images of the source in the walls: 6 reflections of the first order and 18 of the second (so up to 25 paths for each pair, counting the direct sound). Every reflection has its own delay and its own gain (the distance law, the
   microphone's pattern for the direction it arrives from, the source's pattern for the direction it left in, and the **1st / 2nd order gain**), and is coloured by the **absorption of the walls** it hits: every wall has an absorption in percent of the energy in a low, a middle and a high band (the crossovers are settings) and a surface preset (concrete, glass, wood, carpet, drywall, audience, ...), with "Apply to all". The reflections also go
   through the damping of the air (**Air absorption**, a low-pass). The room is centred on the listener and drawn on the pad while the reflections are on; its size is set in metres, the height too (sources and microphones are at their own heights). A source or microphone outside the walls fades its reflections out over half a metre. **Render threshold** leaves out the weakest reflections to save processing time. Needs memory for the filtered
@@ -169,11 +169,13 @@ The window is landscape: a large square pad at the left and a column of cards at
 
 - **Above the pad:** the **Show** menu (the plugin's own drawing, links and levels), **x, y / Polar**, **Group** / **Ungroup** and the zoom buttons.
   Over the column: the channels of the track, **OSC** (its lamp shows whether it is on) and **Settings**.
-- **Sources** and **Speakers** cards: how many are in use, **Edit / View**, and a **⋯** menu with **Table…**, **Import …** and **Export …**.
+- **Sources** and **Speakers** cards: how many are in use, **Edit / View**, and the buttons **Import**, **Export** and **Table**.
 - **Panning** card: the dials of the plugin (room size, outside rolloff; DistPan: **DBAP rolloff** and **DBAP blur**; VecPan: **Centre radius** and
   **Place speakers on circle**) and, in TriPan, the virtual speakers menu.
 - **Selection** card: the values of the selected sources or speakers (a group or a selection shows the centre of gravity and a dash where values differ):
   X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern). Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
+  In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it.
+- **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern has a menu of the common microphone characteristics; the microphone table has the global "Restrict polarity" switch at the top.
 - **Hint strip** along the bottom: what is under the mouse with its position and the first gestures for it. The **Hints** switch next to it shows the whole list over the pad.
 
 The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
@@ -292,7 +294,7 @@ automation or table edits of one source do not need the group.
 * **Select:** click a source (the whole group is selected if it is in one); **Shift-click** adds or removes a
   source (with its group); **drag a rectangle** on empty space to select what is inside it (Shift adds to the
   current selection); click empty space to clear. Selected sources have a white ring.
-* **Group / Ungroup:** the buttons above the pad, or **Cmd+G** and **Cmd+Shift+G** (Ctrl on Windows) while
+* **Group / Ungroup:** the buttons above the pad, or **G** and **Shift+G** (also **Cmd+G** and **Cmd+Shift+G**; Reaper keeps those for itself) while
   the pad has the keyboard focus. Grouping a selection that contains members of existing groups merges those
   groups whole. Ungrouping dissolves the whole group of every selected source. A group of one source does not exist.
 * **Moving and shaping a group:** the modifiers are read when you press the mouse button and apply to the whole drag.
@@ -383,7 +385,7 @@ are set to Edit and speakers to View. The choice is saved with the session. It o
 window: automation from the host can still move everything.
 
 ## Saving and loading positions
-**Import** and **Export** in the ⋯ menus of the Sources and Speakers cards save and load source and speaker positions as XML files, with a
+**Import** and **Export** with the buttons in the headers of the Sources and Speakers cards save and load source and speaker positions as XML files, with a
 file dialog each time. Sources and speakers are separate files:
 ```xml
 <TriPanSpeakers version="1" count="3" virtual="manual">
@@ -414,7 +416,7 @@ kind is set to Edit or View.
 
 ## Speaker presets
 The `speaker layouts/` folder has ready-made speaker layouts in the same XML format. Load one with
-"Import speakers…" (⋯ menu). Number of Speakers is adjusted to
+"Import speakers…" (Import button). Number of Speakers is adjusted to
 the preset automatically when the track has enough outputs. Angles are azimuths clockwise from the front and speakers are on a 5 m circle. The 5.1 and 7.1
 presets have the usual channel order (L, R, C, LFE, Ls, Rs ...); the LFE is placed halfway between you and the centre speaker
 and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker table, or
