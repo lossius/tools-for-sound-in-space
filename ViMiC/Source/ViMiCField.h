@@ -32,12 +32,21 @@ protected:
     /** Remembers the microphones in use, for the lobes and the links. */
     void updateOverlay (const tlos::IncludedSpeakers& speakers, const std::vector<tlos::VirtualSpeaker>& virtualSpeakers) override;
 
-    /** Draws the room (while the reflections are on), the lobe of every microphone in use and, for every source that does not radiate equally in every direction, its radiation lobe and an arrow
+    /** @return The room's width and depth in one number, so that the pad is repainted when the room changes. */
+    double overlayStateKey() const override;
+
+    /** Draws the room (always), the lobe of every microphone in use and, for every source that does not radiate equally in every direction, its radiation lobe and an arrow
         along its yaw. Always shown. */
     void paintBackdrop (juce::Graphics& g) override;
 
     /** The microphones a source feeds and how much (the direct sound), the strong ones only. */
     tlos::SourceGains getLinkGains (int source, tlos::Vec2 position, double spread) const override;
+
+    /** False: every source reaches every one of the microphones. */
+    bool highlightsFedSpeakers() const override { return false; }
+
+    /** False: the links of every source to every one of the microphones would be a tangle; only a source in focus shows them. */
+    bool showsLinksAtRest() const override { return false; }
 
 private:
     ViMiCAudioProcessor& vimicProcessor;       ///< The processor, for the settings and the microphones' orientation.

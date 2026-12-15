@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /** @file SettingsWindow.h
-    @brief The settings window: room size, level outside the speakers, virtual speakers, the plugin's own settings and OSC. */
+    @brief The settings window: reset of the layout, the plugin's own settings and OSC. */
 
 #pragma once
 
+#include "tlos/LookAndFeel.h"
 #include "tlos/OscSettingsPanel.h"
 #include "tlos/SpatialProcessor.h"
 
@@ -20,24 +21,21 @@ namespace tlos
     @param around  The plug-in window or a component in it. */
 void placeBeside (juce::TopLevelWindow& window, juce::Component* around);
 
-/** What the settings window shows: labelled controls in sections, from the top
+/** What the settings window shows: what is set once and then left alone, in sections from the top
 
-    - **Room**: the room size slider (see SpatialProcessor::getRoomHalfExtent()) and the coordinates menu
-      (Cartesian or Polar, see SpatialProcessor::getCoordinateMode()).
-    - **Panning**: the outside rolloff slider, the virtual speaker menu (only for a plugin that has virtual
-      speakers) and the rows the plugin adds with addRow() (DistPan: rolloff and blur).
+    - **Layout**: "Reset layout".
+    - The rows the plugin adds with addRow(), if any.
     - **OSC**: the OscSettingsPanel.
 
     A plugin with many settings (ViMiC) divides its own rows into themes with addSection(): the window then shows **tabs** instead of one long column, one for the
-    first section (the pad size and the coordinates, with the outside rolloff and the virtual speakers if the plugin has them), one for each section of the plugin and
-    one for OSC; its height is that of the tallest tab. A plugin that does not add sections gets the single column.
+    layout, one for each section of the plugin and one for OSC; its height is that of the tallest tab. A plugin that does not add sections gets the single column.
 
-    It follows the parameters and settings while it is showing (10 Hz). Message thread only. */
+    It follows the edit settings while it is showing (10 Hz). Message thread only. */
 class SettingsContent final : public juce::Component,
                               private juce::Timer
 {
 public:
-    static constexpr int kWidth = OscSettingsPanel::kWidth + 24;  ///< Width of the content in pixels.
+    static constexpr int kWidth = OscSettingsPanel::kWidth + 48;  ///< Width of the content in pixels (a card has 12 px on each side of its rows).
     static constexpr int kRowHeight = 30;                         ///< Height of a row of controls in pixels.
     static constexpr int kLabelWidth = 150;                       ///< Width of the captions in pixels.
 
@@ -47,7 +45,7 @@ public:
     /** Stops the timer. */
     ~SettingsContent() override;
 
-    /** Adds a row of the plugin's own to the Panning section. The control belongs to the caller, which must keep it
+    /** Adds a row of the plugin's own, below the layout section. The control belongs to the caller, which must keep it
         alive as long as the content exists; the content only shows it.
         @param caption  The text to the left of the control; if it is empty the control takes the whole width of the row.
         @param control  The control, for example a slider.
@@ -57,6 +55,10 @@ public:
     /** Starts a section of the plugin's own: the rows added after it belong to it. The first section turns the window into tabs (see the class description), and each section
         is a tab named `title`. @param title  The name of the section (short: it is on a tab). */
     void addSection (const juce::String& title);
+
+    /** Starts a group of rows inside a section: the rows added after it are drawn together on a card with `title` over them, as in the main window's right-hand column. Rows added
+        before the first group of a section stand on their own. Only the tabbed window shows groups. @param title  What the group is for (short, shown in capitals). */
+    void addGroup (const juce::String& title);
 
     /** @return The number of tabs (0 in the single column). */
     int getTabCount() const noexcept { return (int) tabs.size(); }
@@ -77,16 +79,12 @@ public:
 
     /// @name Access to the controls (used by the tests)
     /// @{
-    juce::Slider& getRoomSlider() noexcept { return roomSlider; }              ///< Room size (the size of the pad).
-    juce::Label& getRoomLabel() noexcept { return roomLabel; }                 ///< Caption of the room size slider (SpatialProcessor::getPadSizeCaption()).
-    juce::Label& getRoomHeader() noexcept { return roomHeader; }               ///< Heading of the first section (SpatialProcessor::getDisplaySectionTitle()).
-    juce::ComboBox& getCoordinateBox() noexcept { return coordinateBox; }      ///< Cartesian / Polar.
-    juce::Slider& getOutsideSlider() noexcept { return outsideSlider; }        ///< Outside rolloff.
-    juce::ComboBox& getVirtualModeBox() noexcept { return virtualModeBox; }    ///< Auto / Manual / Off (plugins with virtual speakers).
+    juce::TextButton& getResetButton() noexcept { return resetButton; }        ///< "Reset layout".
+    juce::Label& getLayoutHeader() noexcept { return layoutHeader; }           ///< Heading of the first section.
     OscSettingsPanel& getOscPanel() noexcept { return oscPanel; }              ///< The OSC section.
     /// @}
 
-    /** Brings the controls up to date with the parameters and settings (the timer does this at 10 Hz). */
+    /** Brings the controls up to date with the edit settings (the timer does this at 10 Hz). */
     void refresh();
 
     /** Lays out the sections. */
@@ -99,9 +97,10 @@ private:
     /** A row: a caption and a control. */
     struct Row
     {
-        juce::Label* caption;       ///< The caption (or the heading text), or nullptr for a control that takes the whole row.
-        juce::Component* control;   ///< The control, or nullptr for a heading.
+        juce::Label* caption;       ///< The caption (or the heading text), or nullptr for a control that takes the whole row (and for a group).
+        juce::Component* control;   ///< The control, or nullptr for a heading or a group.
         int height;                 ///< The height of the row in pixels.
+        juce::String groupTitle;    ///< For a group (no caption, no control): its title.
     };
 
     /** What a tab shows in one row. */
@@ -111,6 +110,8 @@ private:
         juce::Component* control = nullptr;    ///< The control.
         int height = 0;                        ///< The height of the row in pixels.
         int controlWidth = 0;                  ///< The width of the control (0: the rest of the row).
+        juce::String groupTitle;               ///< For the start of a group (no caption, no control): its title.
+        juce::Rectangle<int> bounds;           ///< Where the row is, relative to the page under the tab bar (set by layoutTab()).
     };
 
     /** A tab: a title and its rows. */
@@ -118,7 +119,9 @@ private:
     {
         juce::String title;                    ///< The name on the tab.
         std::vector<Item> items;               ///< The rows.
-        int height = 0;                        ///< The height of the rows in pixels.
+        int height = 0;                        ///< The height of the rows and cards in pixels (set by layoutTab()).
+        std::vector<juce::Rectangle<int>> cards;   ///< The cards behind the groups, relative to the page (set by layoutTab()).
+        juce::StringArray cardTitles;          ///< The title of each card.
     };
 
     /** Timer callback. */
@@ -136,19 +139,13 @@ private:
     /** Shows the components of the active tab and hides those of the others. */
     void showActiveTab();
 
+    /** Works out where the rows and the cards of a tab are (relative to the page) and how tall the tab is. @param tab  The tab. */
+    static void layoutTab (Tab& tab);
+
     SpatialProcessor& processor;           ///< The processor whose settings are shown.
 
-    juce::Label roomHeader { {}, "Room" };                 ///< Header of the Room section.
-    juce::Label roomLabel { {}, "Room size" };             ///< Caption of the room size slider.
-    juce::Slider roomSlider;                               ///< Half the width of the room in metres.
-    juce::Label coordinateLabel { {}, "Coordinates" };     ///< Caption of the coordinates menu.
-    juce::ComboBox coordinateBox;                          ///< Cartesian / Polar.
-    juce::Label panningHeader { {}, "Panning" };           ///< Header of the Panning section.
-    juce::Label outsideLabel { {}, "Outside rolloff" };    ///< Caption of the outside rolloff slider.
-    juce::Slider outsideSlider;                            ///< Level drop in dB per doubling of the distance outside the speakers.
-    std::unique_ptr<juce::SliderParameterAttachment> outsideAttachment;  ///< Ties the slider to its parameter.
-    juce::Label virtualLabel { {}, "Virtual speakers" };   ///< Caption of the virtual speaker menu.
-    juce::ComboBox virtualModeBox;                         ///< Auto / Manual / Off.
+    juce::Label layoutHeader { {}, "Layout" };             ///< Header of the Layout section.
+    juce::TextButton resetButton { "Reset layout" };       ///< Puts the editable kinds back on rings.
     juce::Label oscHeader { {}, "OSC" };                   ///< Header of the OSC section.
     OscSettingsPanel oscPanel;                             ///< The OSC settings and traffic.
 
@@ -158,8 +155,11 @@ private:
     std::vector<std::unique_ptr<juce::TextButton>> tabButtons;   ///< The buttons of the tab bar.
     int activeTab = 0;                                     ///< The tab that is showing.
     static constexpr int kTabBarHeight = 30;               ///< Height of the tab bar in pixels.
+    static constexpr int kCardPad = 12;                    ///< Space between the edge of a card and its rows at the sides in pixels.
+    static constexpr int kCardHeader = 26;                 ///< Height of the title row of a card in pixels.
+    static constexpr int kCardBottom = 8;                  ///< Space under the last row of a card in pixels.
+    static constexpr int kCardGap = 8;                     ///< Space between two cards in pixels.
     int preferredHeight = 0;                               ///< See getPreferredHeight().
-    bool syncing = false;                                  ///< True while the controls are updated from the settings.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsContent)
 };
@@ -186,6 +186,7 @@ public:
     bool isScrolling() const noexcept { return scrolling; }
 
 private:
+    ScopedLook look { *this };   ///< The shared look.
     SettingsContent& settings;   ///< The content (not owned).
     juce::Viewport viewport;     ///< Shows the content, and scrolls it when it is taller than the screen allows.
     bool scrolling = false;      ///< Whether the window is shorter than the content.

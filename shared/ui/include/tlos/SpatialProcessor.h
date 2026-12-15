@@ -51,6 +51,25 @@ struct SpeakerColumn
     double maximum = 1.0;                         ///< Largest value.
     double defaultValue = 1.0;                    ///< The default value of the parameter.
     int decimals = 2;                             ///< Decimals shown in the table.
+    bool isAngle = false;                         ///< An orientation in degrees, counter-clockwise from the front (ViMiC's yaw): rotating a group on the pad turns it too.
+
+    /** A named value of the column (ViMiC's pattern: "Cardioid" = 0.5). */
+    struct Preset
+    {
+        juce::String name;   ///< Its name.
+        double value = 0.0;  ///< The value.
+    };
+    std::vector<Preset> presets;                  ///< Named values the Selection card offers in a menu next to the number (which can still be set freely). Empty = none.
+    bool isElevation = false;                     ///< An angle of tilt in degrees, positive up (ViMiC's pitch): the table draws a dial for it.
+};
+
+/** A global on/off setting of the panning method that the Selection card shows for one kind of selection, because it changes how that kind behaves
+    (ViMiC: "Restrict polarity (global)" for microphones). It is one host parameter, shared by everything, and the title says so. */
+struct SelectionToggle
+{
+    juce::String title;        ///< Text of the check box, for example "Restrict polarity (global)".
+    juce::String tooltip;      ///< Tooltip.
+    juce::String parameterId;  ///< The bool parameter it switches.
 };
 
 /** An action of the panning method that works on all speakers (VecPan: "Place speakers on circle"). The speakers window shows it
@@ -152,7 +171,8 @@ public:
         @param gains  Receives the result. */
     void getChannelGains (ChannelGains& gains) const noexcept;
 
-    /** Audio thread. Records the peak level of the first `numChannels` channels of `buffer` as input levels (call before the panning).
+    /** Audio thread. Records the peak level of the first `numChannels` channels of `buffer` as input levels (call before the panning), after the
+        trim, mute and solo of each source, so that the source rings show what goes into the panning.
         Real-time safe. */
     void recordInputLevels (const juce::AudioBuffer<float>& buffer, int numChannels) noexcept;
 
@@ -205,6 +225,13 @@ public:
     CoordinateMode getCoordinateMode() const;
     /** Sets the coordinate mode. */
     void setCoordinateMode (CoordinateMode mode);
+    /** Message thread. Whether the editor shows the overlay with all the hints over the pad (the Hints switch at the bottom). Saved with the
+        state (not a host parameter); off until the user switches it on. */
+    bool getShowHints() const;
+    /** Sets whether the hints overlay is shown. */
+    void setShowHints (bool shouldShow);
+    /** @return The size of the pad (half the extent in metres) a new instance starts with, until the user sets it. ViMiC fits it to its room. */
+    virtual double defaultRoomHalfExtent() const { return params::kDefaultRoomHalf; }
     /** @return The mode a new instance starts in. Plugins whose positions are more naturally angles (VBAP) override it. */
     virtual CoordinateMode defaultCoordinateMode() const { return CoordinateMode::Cartesian; }
 
@@ -237,6 +264,13 @@ public:
     /** Replaces the source groups: writes the group parameters that differ, in one gesture. */
     void setSourceGroups (const SourceGroups&);
 
+    /** Message thread. Speaker groups (microphone groups in ViMiC): speakers in a group are moved together in the editor, as for the
+        sources, with a numbering of their own. Kept in host parameters ("Speaker N Group": 0 = none, 1 to 32).
+        @return Which speakers are grouped (the entry of a speaker is its zero-based number). */
+    SourceGroups getSpeakerGroups() const;
+    /** Replaces the speaker groups: writes the group parameters that differ, in one gesture. */
+    void setSpeakerGroups (const SourceGroups&);
+
     /** Message thread. Width of the editor window in pixels (0 if never set); saved with the state
         so that the chosen GUI size is restored. */
     int getEditorWidth() const;
@@ -258,6 +292,9 @@ public:
         the default is none. The sources table shows them as columns after the group, the source files carry them in attributes, and OSC has
         /source/N/(attribute). */
     virtual std::vector<SpeakerColumn> getSourceColumns() const { return {}; }
+
+    /** @return The global settings that the Selection card shows under the values while speakers (`forSpeakers`) or sources are selected. The default is none. */
+    virtual std::vector<SelectionToggle> getSelectionToggles (bool forSpeakers) const { juce::ignoreUnused (forSpeakers); return {}; }
 
     /** @return What the plugin calls its outputs, singular and with a capital: "Speaker" (the default) or for example "Microphone". Used in the
         editor, the table windows, the pad and messages; code, files and parameter IDs keep saying "speaker". */
@@ -366,6 +403,7 @@ protected:
     std::array<std::atomic<float>*, kMaxChannels> spkMute {};   ///< Raw values of the speaker mute switches (0 or 1).
     std::array<std::atomic<float>*, kMaxChannels> spkSolo {};   ///< Raw values of the speaker solo switches (0 or 1).
     std::array<std::atomic<float>*, kMaxChannels> srcGroup {};  ///< Raw values of the source group numbers.
+    std::array<std::atomic<float>*, kMaxChannels> spkGroup {};  ///< Raw values of the speaker group numbers.
     std::array<std::atomic<float>*, kMaxChannels> spkExclude {}; ///< Raw values of the speaker exclude switches (0 or 1).
     std::array<std::atomic<float>*, kMaxVirtualSpeakers> virtualX {};  ///< Raw values of the manual virtual speaker x positions (plugins with virtual speakers).
     std::array<std::atomic<float>*, kMaxVirtualSpeakers> virtualY {};  ///< Raw values of the manual virtual speaker y positions.

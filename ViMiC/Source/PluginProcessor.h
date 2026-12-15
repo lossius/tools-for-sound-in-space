@@ -73,7 +73,17 @@ public:
     /** @return false: the level of ViMiC follows its distance law, not the outside rolloff. */
     bool usesOutsideRolloff() const override { return false; }
     /** @return "Display": the first section of the settings window is about the pad, not about the room (which has its own section). */
-    juce::String getDisplaySectionTitle() const override { return "Pad"; }
+    /** @return For microphones the global "Restrict polarity (global)" switch, so that it is at hand where the pattern is set. */
+    std::vector<tlos::SelectionToggle> getSelectionToggles (bool forSpeakers) const override
+    {
+        if (! forSpeakers)
+            return {};
+        return { { "Restrict polarity (global)", "Whether a microphone pattern may give anti-phase gains (the rear lobe of a supercardioid or figure-8). This is one setting for every microphone, not for the selection.",
+                   vimic::params::kMicPolarityId } };
+    }
+    juce::String getDisplaySectionTitle() const override { return "Room"; }
+    /** @return A pad that shows the whole room of the default size (10 x 10 m) with a metre to spare, so 6 m. */
+    double defaultRoomHalfExtent() const override { return 6.0; }
     /** @return "Pad size": the size of the area the pad shows, not the room of the reflections. */
     juce::String getPadSizeCaption() const override { return "Pad size"; }
     /** @return What the pad size is, and that the room is set below. */

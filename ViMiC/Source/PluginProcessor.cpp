@@ -5,6 +5,7 @@
     @brief Microphone and reflection bank publishing and the real-time rendering loop of ViMiC. */
 
 #include "PluginProcessor.h"
+#include "vimic/Directivity.h"
 #include "PluginEditor.h"
 #include "tlos/Parameters.h"
 
@@ -87,14 +88,26 @@ std::vector<tlos::OscParameter> ViMiCAudioProcessor::getOscParameters() const
     return out;
 }
 
+/** @return The common microphone characteristics of the ViMiC manual (omni 1, subcardioid 0.7, cardioid 0.5, supercardioid 0.33, hypercardioid 0.3, figure-8 0) as named values for the Selection card. */
+static std::vector<tlos::SpeakerColumn::Preset> patternPresets()
+{
+    using vimic::PatternPreset;
+    return { { "Omni", vimic::presetRatio (PatternPreset::Omni) },
+             { "Subcardioid", vimic::presetRatio (PatternPreset::Subcardioid) },
+             { "Cardioid", vimic::presetRatio (PatternPreset::Cardioid) },
+             { "Supercardioid", vimic::presetRatio (PatternPreset::Supercardioid) },
+             { "Hypercardioid", vimic::presetRatio (PatternPreset::Hypercardioid) },
+             { "Figure-8", vimic::presetRatio (PatternPreset::Figure8) } };
+}
+
 std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSpeakerColumns() const
 {
     const auto yawTitle = "Yaw (" + juce::String::charToString (0xb0) + ")";
     const auto pitchTitle = "Pitch (" + juce::String::charToString (0xb0) + ")";
     return { tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::micHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
-             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::micYawId (i); }, -180.0, 180.0, 0.0, 1 },
-             tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::micPitchId (i); }, -90.0, 90.0, 0.0, 1 },
-             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::micPatternId (i); }, 0.0, 1.0, 0.5, 2 } };
+             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::micYawId (i); }, -180.0, 180.0, 0.0, 1, true },
+             tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::micPitchId (i); }, -90.0, 90.0, 0.0, 1, false, {}, true },
+             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::micPatternId (i); }, 0.0, 1.0, 0.5, 2, false, patternPresets() } };
 }
 
 std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSourceColumns() const
@@ -102,9 +115,9 @@ std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSourceColumns() const
     const auto yawTitle = "Yaw (" + juce::String::charToString (0xb0) + ")";
     const auto pitchTitle = "Pitch (" + juce::String::charToString (0xb0) + ")";
     return { tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::srcHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
-             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::srcYawId (i); }, -180.0, 180.0, 0.0, 1 },
-             tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::srcPitchId (i); }, -90.0, 90.0, 0.0, 1 },
-             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::srcPatternId (i); }, 0.0, 1.0, 1.0, 2 } };
+             tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::srcYawId (i); }, -180.0, 180.0, 0.0, 1, true },
+             tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::srcPitchId (i); }, -90.0, 90.0, 0.0, 1, false, {}, true },
+             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::srcPatternId (i); }, 0.0, 1.0, 1.0, 2, false, patternPresets() } };
 }
 
 vimic::Source ViMiCAudioProcessor::getSource (int index) const noexcept

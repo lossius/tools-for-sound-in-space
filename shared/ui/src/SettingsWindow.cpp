@@ -5,7 +5,6 @@
     @brief The settings window and its content. */
 
 #include "tlos/SettingsWindow.h"
-#include "tlos/Parameters.h"
 #include "tlos/PositionTableWindow.h"
 
 namespace tlos
@@ -35,86 +34,19 @@ void placeBeside (juce::TopLevelWindow& window, juce::Component* around)
 //==============================================================================
 SettingsContent::SettingsContent (SpatialProcessor& p) : processor (p), oscPanel (p)
 {
-    for (auto* header : { &roomHeader, &panningHeader, &oscHeader })
+    for (auto* header : { &layoutHeader, &oscHeader })
     {
-        header->setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        header->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.9f));
+        header->setFont (uiFont (14.0f, true));
         addAndMakeVisible (header);
     }
-    for (auto* label : { &roomLabel, &coordinateLabel, &outsideLabel, &virtualLabel })
-    {
-        label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
-        addAndMakeVisible (label);
-    }
 
-    // The room: how far the pad reaches and where dragged sources and speakers stop (same for every plugin).
-    roomSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    roomSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
-    roomSlider.setRange (params::kMinRoomHalf, params::kMaxRoomHalf, 0.5);
-    roomSlider.setSkewFactorFromMidPoint (20.0);
-    roomSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " m"; };
-    roomSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
-    roomHeader.setText (processor.getDisplaySectionTitle(), juce::dontSendNotification);
-    roomLabel.setText (processor.getPadSizeCaption(), juce::dontSendNotification);
-    roomSlider.setTooltip (processor.getPadSizeTooltip());
-    roomSlider.setValue (processor.getRoomHalfExtent(), juce::dontSendNotification);
-    roomSlider.onValueChange = [this]
-    {
-        if (! syncing)
-            processor.setRoomHalfExtent (roomSlider.getValue());
-    };
-    addAndMakeVisible (roomSlider);
-
-    // How the tables show positions; the host parameters stay x and y either way.
-    coordinateBox.addItem ("Cartesian (x, y)", 1);
-    coordinateBox.addItem ("Polar (azimuth, distance)", 2);
-    coordinateBox.setTooltip ("How the tables show and edit positions. Azimuth is in degrees, counter-clockwise from the front. "
-                              "The host parameters, files and the pad always use x and y in metres.");
-    coordinateBox.setSelectedId (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
-    coordinateBox.onChange = [this]
-    {
-        if (! syncing)
-            processor.setCoordinateMode (coordinateBox.getSelectedId() == 2 ? SpatialProcessor::CoordinateMode::Polar
-                                                                            : SpatialProcessor::CoordinateMode::Cartesian);
-    };
-    addAndMakeVisible (coordinateBox);
-
-    // How the level falls for a source outside the speaker layout (same for every plugin).
-    outsideSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    outsideSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
-    outsideSlider.setTooltip ("Level drop in dB for each doubling of (1 + the distance in metres outside the edge of the speaker layout). "
-                              "6 dB is the free-field value. 0 = the level stays constant outside the layout.");
-    addAndMakeVisible (outsideSlider);
-    outsideLabel.setVisible (processor.usesOutsideRolloff());
-    outsideSlider.setVisible (processor.usesOutsideRolloff());
-    if (auto* parameter = processor.getValueTreeState().getParameter (params::kOutsideRolloffId))
-    {
-        outsideAttachment = std::make_unique<juce::SliderParameterAttachment> (*parameter, outsideSlider, nullptr);
-        outsideSlider.textFromValueFunction = [] (double v) { return juce::String (v, 2) + " dB"; };
-        outsideSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
-        outsideSlider.updateText();
-    }
-
-    // Virtual (imaginary) speakers: Auto finds them from the speaker layout, Manual lets the user place them
-    // (double-click the pad to add or delete, drag to move; speakers must be set to Edit), Off uses the real speakers only.
-    virtualModeBox.addItem ("Auto", (int) VirtualMode::Auto);
-    virtualModeBox.addItem ("Manual", (int) VirtualMode::Manual);
-    virtualModeBox.addItem ("Off", (int) VirtualMode::Off);
-    virtualModeBox.setSelectedId ((int) processor.getVirtualMode(), juce::dontSendNotification);
-    virtualModeBox.setTooltip ("Auto: imaginary speakers are added where the layout needs them (open gaps, ring centre). "
-                               "Manual: you place them (double-click the pad to add or delete, drag to move; speakers must be set to Edit). "
-                               "Off: real speakers only.");
-    virtualModeBox.onChange = [this]
-    {
-        if (! syncing)
-            processor.setVirtualMode ((VirtualMode) virtualModeBox.getSelectedId());
-    };
-    addAndMakeVisible (virtualModeBox);
-    virtualLabel.setVisible (processor.supportsVirtualSpeakers());
-    virtualModeBox.setVisible (processor.supportsVirtualSpeakers());
+    resetButton.setTooltip ("Place the unlocked sources and speakers in use on rings");
+    resetButton.onClick = [this] { processor.resetLayoutToRings (processor.canEditSources(), processor.canEditSpeakers()); };
+    addAndMakeVisible (resetButton);
 
     addAndMakeVisible (oscPanel);
 
+    refresh();
     updateLayoutData();
     startTimerHz (10);
 }
@@ -130,7 +62,6 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
     if (caption.isNotEmpty())
     {
         auto label = std::make_unique<juce::Label> ("", caption);
-        label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
         addAndMakeVisible (*label);
         labelPointer = label.get();
         pluginCaptions.push_back (std::move (label));
@@ -144,18 +75,23 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
 void SettingsContent::addSection (const juce::String& title)
 {
     auto label = std::make_unique<juce::Label> ("", title);
-    label->setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.75f));
+    label->setFont (uiFont (13.0f, true));
     addAndMakeVisible (*label);
     pluginRows.push_back ({ label.get(), nullptr, kRowHeight });
     pluginCaptions.push_back (std::move (label));
     updateLayoutData();
 }
 
+void SettingsContent::addGroup (const juce::String& title)
+{
+    pluginRows.push_back ({ nullptr, nullptr, 0, title });
+    updateLayoutData();
+}
+
 bool SettingsContent::hasTabs() const noexcept
 {
     for (const auto& row : pluginRows)
-        if (row.control == nullptr)
+        if (row.control == nullptr && row.caption != nullptr)
             return true;
 
     return false;
@@ -166,10 +102,10 @@ void SettingsContent::buildTabs()
     const bool tabbed = hasTabs();
 
     // The section headings of the single column are not used with tabs, and the plugin's own headings only name the tabs.
-    for (auto* header : { &roomHeader, &panningHeader, &oscHeader })
+    for (auto* header : { &layoutHeader, &oscHeader })
         header->setVisible (! tabbed);
     for (auto& row : pluginRows)
-        if (row.control == nullptr)
+        if (row.control == nullptr && row.caption != nullptr)
             row.caption->setVisible (false);
 
     if (! tabbed)
@@ -190,43 +126,43 @@ void SettingsContent::buildTabs()
 
     tabs.clear();
 
-    // The first tab: the pad size and the coordinates, the outside rolloff and the virtual speakers (if there are any).
-    Tab display;
-    display.title = processor.getDisplaySectionTitle();
-    display.items.push_back ({ &roomLabel, &roomSlider, kRowHeight, 0 });
-    display.items.push_back ({ &coordinateLabel, &coordinateBox, kRowHeight, 200 });
-    if (processor.usesOutsideRolloff())
-        display.items.push_back ({ &outsideLabel, &outsideSlider, kRowHeight, 0 });
-    if (processor.supportsVirtualSpeakers())
-        display.items.push_back ({ &virtualLabel, &virtualModeBox, kRowHeight, 120 });
-    tabs.push_back (std::move (display));
-
-    // Rows before the first section go to the first tab; every section of the plugin is a tab.
+    // Every section of the plugin is a tab (rows before the first section go to the layout tab at the end).
+    std::vector<Tab> sections;
+    Tab before;
     for (const auto& row : pluginRows)
     {
-        if (row.control == nullptr)
+        if (row.control == nullptr && row.caption != nullptr)
         {
             Tab tab;
             tab.title = row.caption->getText();
-            tabs.push_back (std::move (tab));
+            sections.push_back (std::move (tab));
         }
         else
         {
-            tabs.back().items.push_back ({ row.caption, row.control, row.height, 0 });
+            Item item { row.caption, row.control, row.height, 0 };
+            item.groupTitle = row.groupTitle;
+            (sections.empty() ? before : sections.back()).items.push_back (std::move (item));
         }
     }
+    for (auto& section : sections)
+        tabs.push_back (std::move (section));
 
+    // The last tab: the layout (until there are presets) and OSC.
     Tab osc;
-    osc.title = "OSC";
+    osc.title = "Layout and OSC";
+    osc.items = std::move (before.items);
+    Item layoutGroup;
+    layoutGroup.groupTitle = "Layout";
+    osc.items.push_back (std::move (layoutGroup));
+    osc.items.push_back ({ nullptr, &resetButton, kRowHeight, 160 });
+    Item oscGroup;
+    oscGroup.groupTitle = "OSC";
+    osc.items.push_back (std::move (oscGroup));
     osc.items.push_back ({ nullptr, &oscPanel, OscSettingsPanel::kHeight, OscSettingsPanel::kWidth });
     tabs.push_back (std::move (osc));
 
     for (auto& tab : tabs)
-    {
-        tab.height = 0;
-        for (const auto& item : tab.items)
-            tab.height += item.height;
-    }
+        layoutTab (tab);
 
     activeTab = std::clamp (activeTab, 0, (int) tabs.size() - 1);
 
@@ -242,7 +178,7 @@ void SettingsContent::buildTabs()
             auto button = std::make_unique<juce::TextButton> (tabs[(size_t) i].title);
             button->setClickingTogglesState (true);
             button->setRadioGroupId (4711);
-            button->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff3a5f80));
+            button->getProperties().set ("segment", true);
             button->onClick = [this, i] { setActiveTab (i); };
             addAndMakeVisible (*button);
             tabButtons.push_back (std::move (button));
@@ -252,6 +188,47 @@ void SettingsContent::buildTabs()
     showActiveTab();
 }
 
+void SettingsContent::layoutTab (Tab& tab)
+{
+    const int width = kWidth - 24;
+    int y = 0, cardTop = 0;
+    bool inCard = false;
+    tab.cards.clear();
+    tab.cardTitles.clear();
+
+    const auto closeCard = [&]
+    {
+        if (! inCard)
+            return;
+        y += kCardBottom;
+        tab.cards.push_back ({ 0, cardTop, width, y - cardTop });
+        y += kCardGap;
+        inCard = false;
+    };
+
+    for (auto& item : tab.items)
+    {
+        if (item.control == nullptr && item.caption == nullptr)     // the start of a group: a new card with its title
+        {
+            closeCard();
+            cardTop = y;
+            tab.cardTitles.add (item.groupTitle);
+            y += kCardHeader;
+            item.bounds = {};
+            inCard = true;
+        }
+        else
+        {
+            const int pad = inCard ? kCardPad : 0;
+            item.bounds = { pad, y, width - 2 * pad, item.height };
+            y += item.height;
+        }
+    }
+
+    closeCard();
+    tab.height = std::max (y - (tab.cards.empty() ? 0 : kCardGap), 0);
+}
+
 void SettingsContent::showActiveTab()
 {
     for (int i = 0; i < (int) tabs.size(); ++i)
@@ -259,11 +236,14 @@ void SettingsContent::showActiveTab()
         {
             if (item.caption != nullptr)
                 item.caption->setVisible (i == activeTab);
-            item.control->setVisible (i == activeTab);
+            if (item.control != nullptr)
+                item.control->setVisible (i == activeTab);
         }
 
     for (int i = 0; i < (int) tabButtons.size(); ++i)
         tabButtons[(size_t) i]->setToggleState (i == activeTab, juce::dontSendNotification);
+
+    repaint();   // the cards of the tab that was showing must not stay behind
 }
 
 void SettingsContent::setActiveTab (int index)
@@ -280,7 +260,7 @@ int SettingsContent::tabOf (const juce::Component* component) const noexcept
 {
     for (int i = 0; i < (int) tabs.size(); ++i)
         for (const auto& item : tabs[(size_t) i].items)
-            if (item.control == component || item.caption == component)
+            if (component != nullptr && (item.control == component || item.caption == component))
                 return i;
 
     return -1;
@@ -309,13 +289,13 @@ void SettingsContent::updateLayoutData()
         return;
     }
 
-    int panningRows = (processor.usesOutsideRolloff() ? kRowHeight : 0) + (processor.supportsVirtualSpeakers() ? kRowHeight : 0);
+    int pluginHeight = 0;
     for (const auto& pluginRow : pluginRows)
-        panningRows += pluginRow.height;
+        pluginHeight += pluginRow.height;
 
-    const int height = 12 + (kRowHeight + 4 + 2 * kRowHeight)                      // Room: header and two rows
-                     + 10 + (kRowHeight + 4 + panningRows)                         // Panning: header and rows
-                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12;    // OSC: header and the panel
+    const int height = 12 + (kRowHeight + 4 + kRowHeight)                          // Layout: header and the button
+                     + (pluginHeight > 0 ? 10 + pluginHeight : 0)                  // the plugin's rows
+                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12;     // OSC: header and the panel
 
     if (height != preferredHeight)
     {
@@ -329,28 +309,35 @@ void SettingsContent::updateLayoutData()
 
 void SettingsContent::refresh()
 {
-    const juce::ScopedValueSetter<bool> guard (syncing, true);
-
-    if (! juce::approximatelyEqual (roomSlider.getValue(), processor.getRoomHalfExtent()) && ! roomSlider.isMouseButtonDown())
-        roomSlider.setValue (processor.getRoomHalfExtent(), juce::dontSendNotification);
-
-    const int wantedCoordinates = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1;
-    if (coordinateBox.getSelectedId() != wantedCoordinates)
-        coordinateBox.setSelectedId (wantedCoordinates, juce::dontSendNotification);
-
-    if (virtualModeBox.getSelectedId() != (int) processor.getVirtualMode())
-        virtualModeBox.setSelectedId ((int) processor.getVirtualMode(), juce::dontSendNotification);
+    resetButton.setEnabled (processor.canEditSources() || processor.canEditSpeakers());
 }
 
 void SettingsContent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff23272e));
+    g.fillAll (colours::background);
+
+    // The cards behind the groups of the tab that shows (as in the main window's column).
+    if (! tabs.empty())
+    {
+        const auto origin = getLocalBounds().reduced (12, 12).withTrimmedTop (kTabBarHeight + 10).getPosition();
+        const auto& tab = tabs[(size_t) activeTab];
+        for (int i = 0; i < (int) tab.cards.size(); ++i)
+        {
+            const auto card = tab.cards[(size_t) i].translated (origin.x, origin.y);
+            g.setColour (colours::panel);
+            g.fillRoundedRectangle (card.toFloat(), 12.0f);
+            g.setColour (colours::muted);
+            g.setFont (uiFont (12.0f).withExtraKerningFactor (0.12f));
+            g.drawText (tab.cardTitles[i].toUpperCase(), card.reduced (kCardPad, 0).withHeight (kCardHeader + 4), juce::Justification::centredLeft);
+        }
+    }
 }
 
 void SettingsContent::resized()
 {
     if (! tabs.empty())
     {
+        repaint();   // the cards depend on the tab and on the layout
         auto page = getLocalBounds().reduced (12, 12);
 
         auto bar = page.removeFromTop (kTabBarHeight);
@@ -361,10 +348,13 @@ void SettingsContent::resized()
         page.removeFromTop (10);
         for (const auto& item : tabs[(size_t) activeTab].items)
         {
-            auto r = page.removeFromTop (item.height);
+            if (item.control == nullptr)
+                continue;                                                        // the start of a group: drawn in paint()
+
+            auto r = item.bounds.translated (page.getX(), page.getY());
             if (item.caption == nullptr)
             {
-                item.control->setBounds (item.controlWidth > 0 ? r.withWidth (item.controlWidth) : r);   // a control that takes the whole row
+                item.control->setBounds (item.controlWidth > 0 ? r.withWidth (item.controlWidth).reduced (0, 1) : r);   // a control that takes the whole row
             }
             else
             {
@@ -382,36 +372,20 @@ void SettingsContent::resized()
         header.setBounds (area.removeFromTop (kRowHeight));
         area.removeFromTop (4);
     };
-    const auto row = [&] (juce::Label& label, juce::Component& control)
-    {
-        auto r = area.removeFromTop (kRowHeight);
-        label.setBounds (r.removeFromLeft (kLabelWidth));
-        control.setBounds (r.reduced (0, 2));
-    };
 
-    section (roomHeader);
-    row (roomLabel, roomSlider);
-    {
-        auto r = area.removeFromTop (kRowHeight);
-        coordinateLabel.setBounds (r.removeFromLeft (kLabelWidth));
-        coordinateBox.setBounds (r.removeFromLeft (200).reduced (0, 2));
-    }
-    area.removeFromTop (10);
+    section (layoutHeader);
+    resetButton.setBounds (area.removeFromTop (kRowHeight).withWidth (160).reduced (0, 1));
+    if (! pluginRows.empty())
+        area.removeFromTop (10);
 
-    section (panningHeader);
-    if (processor.usesOutsideRolloff())
-        row (outsideLabel, outsideSlider);
-    if (processor.supportsVirtualSpeakers())
-    {
-        auto r = area.removeFromTop (kRowHeight);
-        virtualLabel.setBounds (r.removeFromLeft (kLabelWidth));
-        virtualModeBox.setBounds (r.removeFromLeft (120).reduced (0, 2));
-    }
     for (auto& pluginRow : pluginRows)
     {
         auto r = area.removeFromTop (pluginRow.height);
         if (pluginRow.control == nullptr)
-            pluginRow.caption->setBounds (r);                                    // a heading
+        {
+            if (pluginRow.caption != nullptr)
+                pluginRow.caption->setBounds (r);                                // a heading (a group is not shown in the single column)
+        }
         else if (pluginRow.caption == nullptr)
             pluginRow.control->setBounds (r);                                    // a control that takes the whole row
         else
@@ -428,7 +402,7 @@ void SettingsContent::resized()
 
 //==============================================================================
 SettingsWindow::SettingsWindow (const juce::String& title, SettingsContent& content)
-    : juce::DocumentWindow (title, juce::Colour (0xff23272e), juce::DocumentWindow::closeButton), settings (content)
+    : juce::DocumentWindow (title, colours::background, juce::DocumentWindow::closeButton), settings (content)
 {
     setUsingNativeTitleBar (true);
 
@@ -442,6 +416,7 @@ SettingsWindow::SettingsWindow (const juce::String& title, SettingsContent& cont
     setResizable (false, false);
 
     content.onSizeChanged = [this] { fitToContent(); };
+    sendLookAndFeelChange(); // the content made its parts before it was in this window
 }
 
 void SettingsWindow::fitToContent()

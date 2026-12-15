@@ -2,12 +2,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /** @file SpatialEditor.h
-    @brief The plugin window shared by all plugins: count sliders, Edit/View and virtual speaker menus, file buttons and the pad. */
+    @brief The plugin window shared by all plugins: the header, the pad and the column of cards (docs/design/GUI.md). */
 
 #pragma once
 
+#include "tlos/Controls.h"
 #include "tlos/FieldComponent.h"
+#include "tlos/Hints.h"
+#include "tlos/SelectionPanel.h"
 #include "tlos/IconButton.h"
+#include "tlos/LookAndFeel.h"
 #include "tlos/SettingsWindow.h"
 #include "tlos/SpatialProcessor.h"
 #include "tlos/PositionIO.h"
@@ -19,14 +23,14 @@ namespace tlos
 /** The editor window of every plugin in this repository, so that they all look and work alike.
 
     All controls live in a child component laid out at the base size (kBaseWidth x kBaseHeight) and
-    scaled uniformly with the window, which has a fixed aspect ratio. Rows from the top: sources,
-    speakers, display options (an optional overlay toggle, links, reset, zoom, groups, and the Settings button at
-    the right end, below the Table buttons), the status text, then the FieldComponent pad and a footer. Everything that is set once and then left
-    alone (room size, level outside the speakers, virtual speakers, the plugin's own settings, OSC) is in the
-    settings window (SettingsContent), which the Settings button opens.
+    scaled uniformly with the window, which has a fixed aspect ratio. A header runs along the top: the plugin's name and the
+    controls of the pad over the pad (Show menu, coordinates, groups, zoom), and over the column the channel count, OSC and
+    Settings. Below are the square pad and, in the column, the cards Sources, Speakers, Panning and Selection (the values of what is selected, changed by dragging). The hints are in a one-line strip along the bottom, and in an overlay over the pad that the Hints switch shows. Everything that is
+    set once and then left alone (reset of the layout, OSC) is in the settings window (SettingsContent).
 
     A plugin derives from this class and passes its own FieldComponent (which draws what is specific to
-    its panning method) and the text of the toggle that shows or hides that drawing. */
+    its panning method) and the text of the item of the Show menu that shows or hides that drawing. It adds its own dials to the
+    Panning card with addPanningDial(). */
 class SpatialEditor : public juce::AudioProcessorEditor,
                       private juce::Timer
 {
@@ -34,20 +38,36 @@ public:
     /** Creates the editor for `processor` and restores the saved window size.
         @param processor            The processor the editor belongs to.
         @param padComponent         The pad, usually a subclass of FieldComponent; the editor owns it.
-        @param overlayToggleText    Text of the toggle for FieldComponent::setShowOverlay() (for example
-                                    "Show triangulation"), or empty for no toggle.
-        @param overlayToggleTip     Tooltip of that toggle. */
-    SpatialEditor (SpatialProcessor& processor, std::unique_ptr<FieldComponent> padComponent,
-                   const juce::String& overlayToggleText, const juce::String& overlayToggleTip = {});
+        @param overlayName          The item of the Show menu for FieldComponent::setShowOverlay() (for example
+                                    "Triangles"), or empty for none. */
+    SpatialEditor (SpatialProcessor& processor, std::unique_ptr<FieldComponent> padComponent, const juce::String& overlayName);
 
     /** Stops the timer and detaches from the parameters. */
     ~SpatialEditor() override;
 
     /** The GUI is laid out at this size and scaled uniformly (with a fixed aspect ratio) when the
         window is resized. The base size is also the smallest allowed size. */
-    static constexpr int kBaseWidth = 700;   ///< Width in pixels at scale 1.
-    static constexpr int kBaseHeight = 860;  ///< Height in pixels at scale 1.
+    static constexpr int kBaseWidth = 1100;  ///< Width in pixels at scale 1.
+    static constexpr int kBaseHeight = 800;  ///< Height in pixels at scale 1.
     static constexpr int kMaxScale = 3;      ///< The window can grow to this multiple of the base size.
+    static constexpr int kPadSize = 700;     ///< Side of the pad in pixels at scale 1.
+
+    /** The items of the Show menu. */
+    enum ShowItem
+    {
+        showOverlay = 1,  ///< The plugin's own overlay.
+        showLinks,        ///< The links from sources to speakers.
+        showSourceLevels, ///< The level rings of the sources.
+        showSpeakerLevels ///< The level rings of the speakers.
+    };
+
+    /** The items of the menu of the Sources and Speakers cards. */
+    enum CardItem
+    {
+        menuTable = 1,  ///< Open or close the table window.
+        menuImport,     ///< Import positions from a file.
+        menuExport      ///< Export positions to a file.
+    };
 
     /** Fills the background. */
     void paint (juce::Graphics&) override;
@@ -61,30 +81,44 @@ public:
     /// @name Access to the controls (used by the tests)
     /// @{
     FieldComponent& getField() noexcept { return *field; }                             ///< The pad.
-    juce::Slider& getSourceCountSlider() noexcept { return sourceCount; }              ///< "Number of Sources" slider.
-    juce::Slider& getSpeakerCountSlider() noexcept { return speakerCount; }            ///< "Number of Speakers" slider.
-    juce::ComboBox& getSourcesModeBox() noexcept { return sourcesModeBox; }            ///< Edit/View menu for sources.
-    juce::ComboBox& getSpeakersModeBox() noexcept { return speakersModeBox; }          ///< Edit/View menu for speakers.
-    juce::TextButton& getSettingsButton() noexcept { return settingsButton; }          ///< "Settings..." (opens the settings window).
+    juce::ComboBox& getSourceCountBox() noexcept { return sourceCount; }               ///< Menu of the number of sources.
+    juce::ComboBox& getSpeakerCountBox() noexcept { return speakerCount; }             ///< Menu of the number of speakers.
+    SegmentedSwitch& getSourcesModeSwitch() noexcept { return sourcesMode; }           ///< Edit/View for sources.
+    SegmentedSwitch& getSpeakersModeSwitch() noexcept { return speakersMode; }         ///< Edit/View for speakers.
+    SegmentedSwitch& getCoordinateSwitch() noexcept { return coordinates; }            ///< x, y / Polar.
+    MenuButton& getShowButton() noexcept { return showButton; }                        ///< "Show".
+    juce::TextButton& getSettingsButton() noexcept { return settingsButton; }          ///< "Settings" (opens the settings window).
+    LampButton& getOscButton() noexcept { return oscButton; }                          ///< "OSC", with its lamp.
     SettingsContent& getSettingsContent() noexcept { return settingsContent; }         ///< What the settings window shows.
-    juce::ComboBox& getVirtualModeBox() noexcept { return settingsContent.getVirtualModeBox(); }  ///< Auto/Manual/Off menu (in the settings window).
-    juce::Slider& getRoomSlider() noexcept { return settingsContent.getRoomSlider(); }            ///< "Room size" slider (in the settings window).
-    juce::Slider& getOutsideSlider() noexcept { return settingsContent.getOutsideSlider(); }      ///< "Outside rolloff" slider (in the settings window).
-    juce::ToggleButton& getOverlayButton() noexcept { return overlayButton; }          ///< The overlay toggle (e.g. "Show triangulation").
-    juce::ToggleButton& getShowLevelsButton() noexcept { return showLevelsButton; }    ///< "Show levels".
-    juce::ToggleButton& getShowLinksButton() noexcept { return showLinksButton; }      ///< "Show links".
-    juce::TextButton& getResetButton() noexcept { return resetButton; }                ///< "Reset layout".
+    juce::ComboBox& getVirtualModeBox() noexcept { return virtualModeBox; }            ///< Auto/Manual/Off menu.
+    juce::Slider& getRoomSlider() noexcept { return roomSlider; }                      ///< Room (pad) size dial.
+    juce::Slider& getOutsideSlider() noexcept { return outsideSlider; }                ///< Outside rolloff dial.
+    juce::TextButton& getResetButton() noexcept { return settingsContent.getResetButton(); }  ///< "Reset layout" (in the settings window).
     juce::TextButton& getZoomInButton() noexcept { return zoomInButton; }              ///< "Zoom In".
     juce::TextButton& getZoomOutButton() noexcept { return zoomOutButton; }            ///< "Zoom Out".
     juce::TextButton& getGroupButton() noexcept { return groupButton; }                ///< "Group".
     juce::TextButton& getUngroupButton() noexcept { return ungroupButton; }            ///< "Ungroup".
-    juce::TextButton& getExportSourcesButton() noexcept { return exportSourcesButton; }   ///< "Export sources...".
-    juce::TextButton& getImportSourcesButton() noexcept { return importSourcesButton; }   ///< "Import sources...".
-    juce::TextButton& getExportSpeakersButton() noexcept { return exportSpeakersButton; } ///< "Export speakers...".
-    juce::TextButton& getImportSpeakersButton() noexcept { return importSpeakersButton; } ///< "Import speakers...".
-    juce::TextButton& getSourcesTableButton() noexcept { return sourcesTableButton; }     ///< Opens the sources table window.
-    juce::TextButton& getSpeakersTableButton() noexcept { return speakersTableButton; }   ///< Opens the speakers table window.
+    juce::TextButton& getTableButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.table : speakersButtons.table; }       ///< "Table" of a card.
+    juce::TextButton& getImportButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.import : speakersButtons.import; }    ///< "Import" of a card.
+    juce::TextButton& getExportButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.exporter : speakersButtons.exporter; } ///< "Export" of a card.
+    HintsPane& getHintsPane() noexcept { return hints; }                               ///< The hints overlay over the pad.
+    HintStrip& getHintStrip() noexcept { return hintStrip; }                           ///< The one-line hints at the bottom.
+    SelectionPanel& getSelectionPanel() noexcept { return selectionPanel; }            ///< The Selection card.
+    LampButton& getHintsButton() noexcept { return hintsButton; }                      ///< The switch for the hints overlay.
+    juce::HyperlinkButton& getAuthorLink() noexcept { return authorLink; }              ///< The link to the author at the bottom right.
     /// @}
+
+    /** @return The menu of the Show button, with ticks for what is shown. */
+    juce::PopupMenu createShowMenu() const;
+
+    /** Switches an item of the Show menu. @param item  A ShowItem. */
+    void chooseShowItem (int item);
+
+    /** @return The menu of the Sources or Speakers card. @param kind  Which card. */
+    juce::PopupMenu createCardMenu (io::Kind kind);
+
+    /** Does what an item of a card menu says. @param kind  Which card. @param item  A CardItem. */
+    void chooseCardItem (io::Kind kind, int item);
 
     /** Writes / reads a positions file and shows the outcome in the status text. The buttons call
         these after the user has chosen a file; failures are returned, not shown in a dialog. */
@@ -96,7 +130,7 @@ public:
         @return The window, which is owned by the editor and closed with it. */
     PositionTableWindow& showTableWindow (io::Kind kind);
 
-    /** What the table buttons do: closes (hides) the window of that kind if it is open, otherwise opens it. */
+    /** What "Table..." in a card menu does: closes (hides) the window of that kind if it is open, otherwise opens it. */
     void toggleTableWindow (io::Kind kind);
 
     /** @return The table window of that kind, or nullptr if it has not been opened yet. */
@@ -116,14 +150,28 @@ public:
     SettingsWindow* getSettingsWindow() noexcept { return settingsWindow.get(); }
 
 protected:
-    /** Adds a row of the plugin's own to the settings window (for example a slider), under Panning. The control
+    /** Adds a dial of the plugin's own to the Panning card. The slider belongs to the plugin's editor, which attaches it to its
+        parameter and must keep it alive as long as the editor exists.
+        @param caption  The name below the dial.
+        @param slider   The slider; its style is set here. */
+    void addPanningDial (const juce::String& caption, juce::Slider& slider);
+
+    /** Adds a button across the Panning card, below the dials. @param button  The button; it belongs to the plugin's editor. */
+    void addPanningButton (juce::Button& button);
+    /** Adds a menu or another control of the plugin in a row under the dials of the Panning card (ViMiC: the reflection order). Only one of this and addPanningButton(). */
+    void addPanningControl (juce::Component& control);
+
+    /** Adds a row of the plugin's own to the settings window (for example a slider). The control
         belongs to the plugin's editor, which must keep it alive as long as the editor exists.
         @param caption  The text to the left of the control (empty: the control takes the whole row).
         @param control  The control.
         @param height   The height of the row in pixels (0: the usual height). */
     void addSettingsRow (const juce::String& caption, juce::Component& control, int height = 0) { settingsContent.addRow (caption, control, height); }
 
-    /** Adds a heading to the settings window, under Panning, above the rows that follow. @param title  The heading. */
+    /** Starts a group (a card with a title) in the settings tab, for the rows that follow. @param title  What the group is for. */
+    void addSettingsGroup (const juce::String& title) { settingsContent.addGroup (title); }
+
+    /** Adds a heading to the settings window, above the rows that follow. @param title  The heading. */
     void addSettingsSection (const juce::String& title) { settingsContent.addSection (title); }
 
 private:
@@ -142,53 +190,78 @@ private:
     /** Shows a message in the status area for a few seconds. */
     void showStatus (const juce::String& message);
 
-    /** Wires a count slider to its parameter. The slider shows the effective value (parameter
-        clamped to the track's channel count) and its maximum is the channel count. */
-    void setUpCountSlider (juce::Slider& slider, const juce::String& parameterId);
+    /** Shows the hint for what is under the mouse in the strip and, if the Hints switch is on, in the overlay over the pad. */
+    void updateHints();
 
-    /** Shows `effectiveValue` and the channel count as the slider's maximum, without changing the parameter. */
-    void syncCountSlider (juce::Slider& slider, int effectiveValue, int channels);
+    /** Draws the name of the plugin, the surfaces of the header groups and the cards. */
+    void paintContent (juce::Graphics& g);
+
+    /** A component that paints what a function says. */
+    struct Canvas final : public juce::Component
+    {
+        std::function<void (juce::Graphics&)> onPaint;  ///< What to paint.
+        /** Calls onPaint. */
+        void paint (juce::Graphics& g) override { if (onPaint) onPaint (g); }
+    };
 
     SpatialProcessor& owner; ///< The processor this editor belongs to.
 
-    juce::TooltipWindow tooltipWindow { this, 600 }; ///< Shows the tooltips of the buttons, menus and the pad.
+    ScopedLook look { *this };                        ///< The shared look (declared first: it goes last).
+    juce::TooltipWindow tooltipWindow { this, 600 };  ///< Shows the tooltips of the buttons and menus.
 
     // All controls live in `content`, which is laid out at the base size and scaled by a transform.
     // (Declared before the controls so that it is destroyed after them.)
-    juce::Component content;       ///< Parent of all controls, laid out at the base size.
+    Canvas content;                ///< Parent of all controls, laid out at the base size.
     float scale = 1.0f;            ///< Current display scale, see getScale().
     bool sizeIsRestored = false;   ///< True once the saved window size has been applied.
 
     std::unique_ptr<FieldComponent> field; ///< The XY pad.
+    juce::String overlayName;              ///< The overlay's item in the Show menu (empty: none).
 
-    juce::Label sourcesLabel  { {}, "Sources" };    ///< Row 1 caption.
-    juce::Label speakersLabel { {}, "Speakers" };   ///< Row 2 caption.
-    juce::Slider sourceCount;      ///< Number of sources in use.
-    juce::Slider speakerCount;     ///< Number of speakers in use.
-    juce::Label infoLabel;         ///< Status text and the track's channel counts.
-    juce::ComboBox sourcesModeBox;   ///< "Edit" / "View" for sources.
-    juce::ComboBox speakersModeBox;  ///< "Edit" / "View" for speakers.
-    juce::TextButton settingsButton { "Settings..." };   ///< Opens the settings window.
-    SettingsContent settingsContent;                     ///< What the settings window shows (owned here so that its controls always exist).
-    std::unique_ptr<SettingsWindow> settingsWindow;      ///< The settings window, created on first use.
-    juce::ToggleButton overlayButton;                    ///< Shows or hides the plugin's overlay on the pad (e.g. the triangles).
-    juce::ToggleButton showLevelsButton { "Show levels" }; ///< Draws a level ring around each source and speaker.
-    juce::ToggleButton showLinksButton { "Show links" }; ///< Draws the lines from each source to the speakers it feeds.
-    juce::TextButton resetButton { "Reset layout" };     ///< Puts the editable kinds back on rings.
-    IconButton zoomInButton { IconButton::Icon::ZoomIn, "Zoom In" };     ///< Zooms the pad towards the speakers (a magnifying glass with a plus).
-    IconButton zoomOutButton { IconButton::Icon::ZoomOut, "Zoom Out" };  ///< Zooms the pad back out (a magnifying glass with a minus).
-    IconButton groupButton { IconButton::Icon::Group, "Group" };         ///< Groups the selected sources (dots inside an outline).
-    IconButton ungroupButton { IconButton::Icon::Ungroup, "Ungroup" };   ///< Dissolves the groups of the selected sources (dots inside a dashed outline).
-    juce::TextButton exportSourcesButton  { "Export sources..." };   ///< Saves source positions.
-    juce::TextButton importSourcesButton  { "Import sources..." };   ///< Loads source positions.
-    juce::TextButton exportSpeakersButton { "Export speakers..." };  ///< Saves speaker positions.
-    juce::TextButton importSpeakersButton { "Import speakers..." };  ///< Loads speaker positions.
-    juce::TextButton sourcesTableButton  { "Table..." };   ///< Opens the table of source positions.
-    juce::TextButton speakersTableButton { "Table..." };   ///< Opens the table of speaker positions.
+    MenuButton showButton { "Show" };                        ///< What the pad shows.
+    SegmentedSwitch coordinates { "Coordinates" };           ///< x, y / Polar.
+    juce::TextButton groupButton { "Group" };                ///< Groups the selected sources.
+    juce::TextButton ungroupButton { "Ungroup" };            ///< Dissolves the groups of the selected sources.
+    IconButton zoomOutButton { IconButton::Icon::ZoomOut, "Zoom Out" };  ///< Zooms the pad back out.
+    IconButton zoomInButton { IconButton::Icon::ZoomIn, "Zoom In" };     ///< Zooms the pad towards the speakers.
+    juce::Label channelLabel;                                ///< The channels of the track.
+    LampButton oscButton { "OSC" };                          ///< Whether OSC is on; opens its settings.
+    juce::TextButton settingsButton { "Settings" };          ///< Opens the settings window.
 
-    juce::HyperlinkButton authorLink { "Trond Lossius", juce::URL ("https://trondlossius.no") };   ///< Footer, left: the author's site.
-    juce::HyperlinkButton helpLink { "Help", juce::URL ("https://trondlossius.no/software/") };      ///< Footer, centre: help and software page.
-    juce::HyperlinkButton institutionLink { "FTVS, INN", juce::URL ("https://www.inn.no/english/about-inn/faculty-of-film-tv-games/") }; ///< Footer, right: the faculty.
+    CountMenu sourceCount;                                   ///< Number of sources in use.
+    CountMenu speakerCount;                                  ///< Number of speakers in use.
+    SegmentedSwitch sourcesMode { "Sources" };               ///< Edit / View for sources.
+    SegmentedSwitch speakersMode { "Speakers" };             ///< Edit / View for speakers.
+    /** The three flat text buttons in the header of a Sources or Speakers card. */
+    struct CardButtons
+    {
+        juce::TextButton table { "Table" };       ///< Opens or closes the table window.
+        juce::TextButton import { "Import" };     ///< Imports positions from a file.
+        juce::TextButton exporter { "Export" };   ///< Exports positions to a file.
+    };
+    CardButtons sourcesButtons;    ///< Table, import and export of sources.
+    CardButtons speakersButtons;   ///< Table, import and export of speakers.
+
+    juce::Slider outsideSlider;                              ///< Level drop outside the speakers.
+    juce::Slider roomSlider;                                 ///< Half the width of the room in metres.
+    juce::ComboBox virtualModeBox;                           ///< Auto / Manual / Off.
+    juce::Label virtualLabel { {}, "Virtual speakers" };     ///< Caption of the virtual speaker menu.
+    std::unique_ptr<juce::SliderParameterAttachment> outsideAttachment;  ///< Ties the outside dial to its parameter.
+    std::vector<std::unique_ptr<Dial>> dials;                ///< The dials of the Panning card, from the left.
+    juce::Component* panningButton = nullptr;                ///< The plugin's button or menu in the Panning card, if any.
+
+    HintsPane hints;                                         ///< All the gestures for what is under the mouse, over the pad (the Hints switch).
+    HintStrip hintStrip;                                     ///< The first gestures for it in one line at the bottom, and import and export messages.
+    LampButton hintsButton { "Hints" };                      ///< Shows or hides the overlay.
+    bool overField = false;                                  ///< Whether the mouse is over a value of the Selection card (the hints then explain it).
+    SelectionPanel selectionPanel;                           ///< The values of the selected sources or speakers.
+    SettingsContent settingsContent;                         ///< What the settings window shows (owned here so that its controls always exist).
+    std::unique_ptr<SettingsWindow> settingsWindow;          ///< The settings window, created on first use.
+    juce::HyperlinkButton authorLink { "Trond Lossius", juce::URL ("https://trondlossius.no") };  ///< The author's site.
+
+    juce::Rectangle<int> sourcesCard;    ///< Bounds of the Sources card.
+    juce::Rectangle<int> speakersCard;   ///< Bounds of the Speakers card.
+    juce::Rectangle<int> panningCard;    ///< Bounds of the Panning card.
 
     std::unique_ptr<PositionTableWindow> sourcesTableWindow;   ///< Table of source positions, created on first use.
     std::unique_ptr<PositionTableWindow> speakersTableWindow;  ///< Table of speaker positions, created on first use.
@@ -198,7 +271,6 @@ private:
     juce::uint32 statusUntil = 0;                   ///< Millisecond counter value at which the message expires.
 
     bool syncing = false;   ///< True while controls are updated from parameters (ignores their callbacks).
-    bool dragging = false;  ///< True while the user drags a count slider, so that syncing does not move it.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SpatialEditor)
 };

@@ -11,7 +11,11 @@ add_library(TlosUI STATIC
     src/FieldComponent.cpp
     src/PositionIO.cpp
     src/PositionTableWindow.cpp
-    src/SpatialEditor.cpp)
+    src/SpatialEditor.cpp
+    src/LookAndFeel.cpp
+    src/Controls.cpp
+    src/Hints.cpp
+    src/SelectionPanel.cpp)
 
 # Headers are listed so that they show up in the IDE's project navigator.
 file(GLOB TLOS_UI_HEADERS CONFIGURE_DEPENDS include/tlos/*.h)

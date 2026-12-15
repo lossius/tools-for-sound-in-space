@@ -26,11 +26,14 @@ public:
     /// @name Access to the controls (used by the tests)
     /// @{
     juce::ComboBox& getDistanceLawBox() noexcept { return lawBox; }              ///< Inverse / Exponential.
-    juce::ComboBox& getDelayModeBox() noexcept { return delayBox; }              ///< The four delay modes.
+    juce::ComboBox& getDelayModeBox() noexcept { return delayBox; }              ///< The four delay modes (not shown; the two switches drive it).
+    tlos::SegmentedSwitch& getDelayReferenceSwitch() noexcept { return delayReference; }   ///< Relative / Absolute.
+    tlos::SegmentedSwitch& getDelayChangeSwitch() noexcept { return delayChange; }         ///< Smooth / Cross-fade.
     juce::ToggleButton& getPolarityButton() noexcept { return polarityButton; }  ///< Restrict the polarity.
     juce::ComboBox& getReflectionBox() noexcept { return reflectionBox; }        ///< Off / 1st order / 2nd order.
     AbsorptionPanel& getAbsorptionPanel() noexcept { return absorptionPanel; }   ///< The absorption of the walls.
-    /** Enables the fade threshold and fade time sliders if the delay mode uses cross-fades (the menu and a 5 Hz timer call this, so that a change by the host is followed too). */
+    /** Enables the fade threshold and fade time sliders if the delay mode uses cross-fades, the exponent or the dB slider according to the distance law, and sets the two delay switches from the menu
+        (the menus and a 5 Hz timer call this, so that a change by the host is followed too). */
     void updateFadeSliders();
 
     /** @return The slider of the parameter with this ID (see vimic::params), or nullptr. */
@@ -38,6 +41,9 @@ public:
     /// @}
 
 private:
+    /** Adds a dial for a room size parameter (in metres) to the Panning card, and registers its slider for getSlider(). */
+    void addRoomDial (const juce::String& caption, const juce::String& parameterId, const juce::String& tooltip);
+
     /** Adds a slider row for a parameter, with its text in the given unit and number of decimals. */
     void addSliderRow (const juce::String& caption, const juce::String& parameterId, const juce::String& suffix, int decimals, const juce::String& tooltip);
 
@@ -53,7 +59,10 @@ private:
     FadeTimer fadeTimer;                       ///< Keeps the fade sliders in step with the delay mode.
 
     juce::ComboBox lawBox;                     ///< Distance law.
-    juce::ComboBox delayBox;                   ///< Delay mode.
+    juce::ComboBox delayBox;                   ///< Delay mode: the parameter's control, not shown (the two switches below drive it).
+    tlos::SegmentedSwitch delayReference { };  ///< Relative / Absolute.
+    tlos::SegmentedSwitch delayChange { };     ///< Smooth / Cross-fade.
+    bool syncingDelay = false;                 ///< True while the switches are set from the menu.
     juce::ToggleButton polarityButton;         ///< Restrict polarity.
     juce::ComboBox reflectionBox;              ///< The reflection order.
     AbsorptionPanel absorptionPanel;           ///< The absorption of the walls.

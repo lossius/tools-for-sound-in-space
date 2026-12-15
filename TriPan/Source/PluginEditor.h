@@ -11,7 +11,7 @@
 #include "tlos/SpatialEditor.h"
 
 /** TriPan's editor window. All the controls come from tlos::SpatialEditor; TriPan adds its pad (with the
-    triangulation) and the "Show triangulation" toggle. */
+    triangulation) and the name of that overlay in the Show menu. */
 class TriPanAudioProcessorEditor final : public tlos::SpatialEditor
 {
 public:

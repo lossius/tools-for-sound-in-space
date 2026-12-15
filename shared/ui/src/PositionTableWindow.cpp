@@ -18,23 +18,31 @@ namespace tlos
 namespace
 {
 constexpr int kIndexColumnWidth = 44;   ///< Width of the row number column in pixels.
-constexpr int kValueColumnWidth = 92;   ///< Width of the x, y and spread columns in pixels.
+constexpr int kValueColumnWidth = 108;  ///< Width of the x, y and spread columns in pixels.
+constexpr int kToggleWidth = 190;       ///< Width of a check box of a global setting in the top row in pixels.
 constexpr int kGap = 12;                ///< Space between two tables in pixels.
 constexpr int kMaxRowsAtStart = 12;     ///< A newly opened window shows at most this many rows.
 
-/** A number cell: a label that is edited with a single click and tells the table what was typed. */
+/** A number cell: it is changed by dragging it up or down (Shift: ten times finer), edited by a double-click, and can show a small dial
+    (the direction of a yaw or an azimuth, the tilt of a pitch) and carry a menu of named values (a chevron at its right end, or a right-click). */
 class EditableCell final : public juce::Label
 {
 public:
-    /** Makes the label editable by a single click. */
+    /** What the small dial at the left of the number shows. */
+    enum class Dial
+    {
+        None,        ///< No dial.
+        Direction,   ///< A direction in degrees, counter-clockwise from the front (up the screen): yaw, azimuth.
+        Elevation    ///< A tilt in degrees, positive up, from the horizontal (to the right): pitch.
+    };
+
+    /** Makes the label editable by a double-click; a single press is for scrubbing. */
     EditableCell()
     {
         setEditable (false, true, false);
         setJustificationType (juce::Justification::centredRight);
-        setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.9f));
-        setColour (juce::Label::backgroundWhenEditingColourId, juce::Colour (0xff10131a));
-        setColour (juce::Label::textWhenEditingColourId, juce::Colours::white);
         setBorderSize ({ 0, 8, 0, 8 });
+        setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
     }
 
     /** Shows `text`, unless the user is typing in the cell. */
@@ -44,11 +52,126 @@ public:
             setText (text, juce::dontSendNotification);
     }
 
+    /** Sets what the dial shows and the number it is drawn for. @param kind  The kind of dial. @param degrees  The angle. */
+    void setDial (Dial kind, double degrees)
+    {
+        if (kind != dial || ! juce::approximatelyEqual (degrees, angle))
+        {
+            dial = kind;
+            angle = degrees;
+            repaint();
+        }
+    }
+
+    /** Gives the cell a menu (a chevron at its right end) or takes it away. @param hasMenu  Whether it has one. */
+    void setHasMenu (bool hasMenu)
+    {
+        if (hasMenu != menu)
+        {
+            menu = hasMenu;
+            setBorderSize ({ 0, 8, 0, menu ? 24 : 8 });
+            repaint();
+        }
+    }
+
     /** Called with the cell and what was typed, after the user pressed Return or left the cell. */
     std::function<void (EditableCell&)> onEdited;
+    /** Called at the first step of a drag. */
+    std::function<void (EditableCell&)> onBegin;
+    /** Called for every step of a drag with the distance up from the press in pixels (Shift steps count a tenth). */
+    std::function<void (EditableCell&, double)> onScrub;
+    /** Called when a drag that began ends. */
+    std::function<void (EditableCell&)> onEnd;
+    /** Called when the menu is asked for (the chevron or a right-click). */
+    std::function<void (EditableCell&)> onMenu;
 
     int row = 0;      ///< Zero-based row of the cell.
     int column = 0;   ///< Column ID of the cell.
+
+    /** Draws the number and the dial, and the chevron of the menu. */
+    void paint (juce::Graphics& g) override
+    {
+        juce::Label::paint (g);
+
+        if (dial != Dial::None)
+        {
+            const auto box = juce::Rectangle<float> (8.0f, ((float) getHeight() - 32.0f) * 0.5f, 32.0f, 32.0f);
+            const auto c = box.getCentre();
+            g.setColour (colours::inset);
+            g.fillEllipse (box);
+            g.setColour (colours::line);
+            g.drawEllipse (box.reduced (0.5f), 1.0f);
+            const double a = juce::degreesToRadians (angle);
+            const float r = 12.5f;
+            // Direction: up the screen is the front, counter-clockwise is to the left. Elevation: to the right is level, up is positive.
+            const auto tip = dial == Dial::Direction ? juce::Point<float> (c.x - r * (float) std::sin (a), c.y - r * (float) std::cos (a))
+                                                      : juce::Point<float> (c.x + r * (float) std::cos (a), c.y - r * (float) std::sin (a));
+            g.setColour (colours::text);
+            g.drawLine (c.x, c.y, tip.x, tip.y, 2.5f);
+            g.setColour (colours::muted);
+            g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (c));
+        }
+
+        if (menu)
+        {
+            const auto chevron = juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ (float) getWidth() - 14.0f, (float) getHeight() * 0.5f });
+            juce::Path v;
+            v.startNewSubPath (chevron.getX(), chevron.getY() + 2.0f);
+            v.lineTo (chevron.getCentreX(), chevron.getBottom() - 2.0f);
+            v.lineTo (chevron.getRight(), chevron.getY() + 2.0f);
+            g.setColour (colours::muted);
+            g.strokePath (v, juce::PathStrokeType (1.5f));
+        }
+    }
+
+    /** Starts a press: a right-click or a click on the chevron asks for the menu, anything else may become a drag. */
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (isBeingEdited())
+            return;
+
+        pressed = false;
+        if (menu && onMenu && (e.mods.isPopupMenu() || e.position.x > (float) getWidth() - 28.0f))
+        {
+            onMenu (*this);
+            return;
+        }
+
+        pressed = ! e.mods.isPopupMenu();
+        started = false;
+        lastY = e.position.y;
+        travelled = 0.0;
+    }
+
+    /** Scrubs. @param e  The mouse event. */
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (! pressed || isBeingEdited())
+            return;
+
+        if (! started)
+        {
+            if (std::abs (e.getDistanceFromDragStartY()) < 2)
+                return;   // a click that wobbles is not a drag
+            started = true;
+            if (onBegin)
+                onBegin (*this);
+        }
+
+        travelled += (double) (lastY - e.position.y) * (e.mods.isShiftDown() ? 0.1 : 1.0);
+        lastY = e.position.y;
+        if (onScrub)
+            onScrub (*this, travelled);
+    }
+
+    /** Ends a drag. */
+    void mouseUp (const juce::MouseEvent&) override
+    {
+        if (started && onEnd)
+            onEnd (*this);
+        started = false;
+        pressed = false;
+    }
 
 private:
     /** Passes the typed text on. */
@@ -57,37 +180,60 @@ private:
         if (onEdited)
             onEdited (*this);
     }
+
+    Dial dial = Dial::None;    ///< What the dial shows.
+    double angle = 0.0;        ///< The angle it shows.
+    bool menu = false;         ///< Whether the cell has a menu of named values.
+    bool pressed = false;      ///< A press that may become a drag.
+    bool started = false;      ///< Whether the drag has begun.
+    float lastY = 0.0f;        ///< Mouse y at the previous step.
+    double travelled = 0.0;    ///< Pixels up since the press.
 };
 
 /** A check box in a table cell (mute, solo, exclude). */
 class SwitchCell final : public juce::ToggleButton
 {
 public:
-    /** Makes a check box without text. */
+    /** Makes a small toggle that shows a letter. */
     SwitchCell() { setClickingTogglesState (true); }
+
+    /** Draws the letter of the column on a small surface: raised and light while on, quiet while off. */
+    void paintButton (juce::Graphics& g, bool isMouseOver, bool) override
+    {
+        const auto area = getLocalBounds().toFloat().withSizeKeepingCentre (26.0f, 22.0f);
+        g.setColour (getToggleState() ? colours::selected : isMouseOver ? colours::line : colours::inset);
+        g.fillRoundedRectangle (area, 5.0f);
+        g.setColour (getToggleState() ? colours::text : colours::muted.withAlpha (0.6f));
+        g.setFont (uiFont (11.0f, true));
+        g.drawText (column == PositionTable::muteColumn ? "M" : column == PositionTable::soloColumn ? "S" : "X",
+                    area, juce::Justification::centred);
+    }
 
     int row = 0;      ///< Zero-based row of the cell.
     int column = 0;   ///< Column ID of the cell.
 };
 
 /** Sets a parameter to a real value inside a change gesture, so that hosts record it. */
-void setParameter (SpatialProcessor& processor, const juce::String& id, float value)
+void setParameter (SpatialProcessor& processor, const juce::String& id, float value, bool ownGesture = true)
 {
     if (auto* parameter = processor.getValueTreeState().getParameter (id))
     {
-        parameter->beginChangeGesture();
+        if (ownGesture)
+            parameter->beginChangeGesture();
         parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
-        parameter->endChangeGesture();
+        if (ownGesture)
+            parameter->endChangeGesture();
     }
 }
 
-/** Sets several parameters to real values, all inside change gestures begun together and ended together. */
-void setParameters (SpatialProcessor& processor, std::initializer_list<std::pair<juce::String, float>> changes)
+/** Sets several parameters to real values, all inside change gestures begun together and ended together (unless `ownGesture` is false: a drag holds them open). */
+void setParameters (SpatialProcessor& processor, std::initializer_list<std::pair<juce::String, float>> changes, bool ownGesture = true)
 {
     std::vector<juce::RangedAudioParameter*> touched;
-    for (const auto& change : changes)
-        if (auto* parameter = processor.getValueTreeState().getParameter (change.first))
-            touched.push_back (parameter);
+    if (ownGesture)
+        for (const auto& change : changes)
+            if (auto* parameter = processor.getValueTreeState().getParameter (change.first))
+                touched.push_back (parameter);
 
     for (auto* parameter : touched)
         parameter->beginChangeGesture();
@@ -111,6 +257,17 @@ bool parseNumber (const juce::String& text, double& out)
     return std::isfinite (out);
 }
 
+/** @return `value` wrapped round into `low..high` (an angle). */
+double wrapInto (double value, double low, double high)
+{
+    const double span = high - low;
+    if (! (span > 0.0) || ! std::isfinite (value))
+        return low;
+
+    value = std::fmod (value - low, span);
+    return (value < 0.0 ? value + span : value) + low;
+}
+
 /** Folds `value` into the running hash `seed`. */
 void hashCombine (size_t& seed, double value)
 {
@@ -124,23 +281,19 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
 {
     caption.setText (content == Content::Sources ? "Sources" : content == Content::Speakers ? processor.getOutputNoun() + "s" : "Virtual speakers (manual)",
                      juce::dontSendNotification);
-    caption.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-    caption.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
-    addAndMakeVisible (caption);
+    caption.setFont (uiFont (13.0f, true));
+    addChildComponent (caption);
+    caption.setVisible (content == Content::VirtualSpeakers); // the main table is titled by the window's top row
 
     table.setModel (this);
     table.setRowHeight (kRowHeight);
     table.setHeaderHeight (kHeaderHeight);
     table.setMultipleSelectionEnabled (false);
     table.setClickingTogglesRowSelection (false);
-    table.setOutlineThickness (1);
+    table.setOutlineThickness (0);
     table.getViewport()->setScrollBarThickness (kScrollBarWidth);
-    table.setColour (juce::ListBox::backgroundColourId, juce::Colour (0xff1b1e24));
-    table.setColour (juce::ListBox::outlineColourId, juce::Colours::white.withAlpha (0.2f));
-    table.getHeader().setColour (juce::TableHeaderComponent::backgroundColourId, juce::Colour (0xff343a46));
-    table.getHeader().setColour (juce::TableHeaderComponent::textColourId, juce::Colours::white);
-    table.getHeader().setColour (juce::TableHeaderComponent::outlineColourId, juce::Colours::white.withAlpha (0.2f));
     table.getHeader().setStretchToFitActive (false);
+    table.getHeader().getProperties().set ("centredColumns", juce::Array<juce::var> { (int) muteColumn, (int) soloColumn, (int) excludeColumn });   // headers are right-aligned like the numbers, the check boxes are centred
 
     // Fixed columns that can be neither resized, moved nor sorted.
     const auto flags = juce::TableHeaderComponent::visible;
@@ -161,7 +314,7 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
         table.getHeader().addColumn ("Mute", muteColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
         table.getHeader().addColumn ("Solo", soloColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
     }
-    if (content == Content::Sources)
+    if (content != Content::VirtualSpeakers)
         table.getHeader().addColumn ("Group", groupColumn, kGroupColumnWidth, kGroupColumnWidth, kGroupColumnWidth, flags);
 
     addAndMakeVisible (table);
@@ -178,7 +331,7 @@ PositionTable::~PositionTable()
 int PositionTable::getPreferredWidth() const noexcept
 {
     const int valueColumns = content == Content::Sources ? (processor.usesSpread() ? 4 : 3) : content == Content::Speakers ? 3 : 2; // x, y, (spread), (trim)
-    const int groupWidth = content == Content::Sources ? kGroupColumnWidth : 0;
+    const int groupWidth = content != Content::VirtualSpeakers ? kGroupColumnWidth : 0;
     const int switches = content == Content::Sources ? 2 : content == Content::Speakers ? 3 : 0;    // mute, solo, (exclude)
     const int extra = (int) extraColumns().size() * kValueColumnWidth;
     return kIndexColumnWidth + valueColumns * kValueColumnWidth + extra + groupWidth + switches * kSwitchColumnWidth + kScrollBarWidth + 2;
@@ -326,6 +479,12 @@ juce::String PositionTable::setValueFromText (int row, int column, const juce::S
     if (row < 0 || row >= getRowCount() || ! parseNumber (text, typed))
         return formatCell (column, getValue (row, column));
 
+    writeValue (row, column, typed, true);
+    return formatCell (column, getValue (row, column));
+}
+
+void PositionTable::writeValue (int row, int column, double typed, bool ownGesture)
+{
     // Polar mode: the typed azimuth or distance replaces that part of the current position, which is then
     // written as x and y (one undo step).
     if ((column == xColumn || column == yColumn) && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
@@ -341,10 +500,10 @@ juce::String PositionTable::setValueFromText (int row, int column, const juce::S
         switch (content)
         {
             case Content::Sources:
-                setParameters (processor, { { params::sourceId (row, 'x'), (float) nx }, { params::sourceId (row, 'y'), (float) ny } });
+                setParameters (processor, { { params::sourceId (row, 'x'), (float) nx }, { params::sourceId (row, 'y'), (float) ny } }, ownGesture);
                 break;
             case Content::Speakers:
-                setParameters (processor, { { params::speakerId (row, 'x'), (float) nx }, { params::speakerId (row, 'y'), (float) ny } });
+                setParameters (processor, { { params::speakerId (row, 'x'), (float) nx }, { params::speakerId (row, 'y'), (float) ny } }, ownGesture);
                 break;
             case Content::VirtualSpeakers:
             {
@@ -356,7 +515,7 @@ juce::String PositionTable::setValueFromText (int row, int column, const juce::S
             }
         }
 
-        return formatCell (column, getValue (row, column));
+        return;
     }
 
     const bool isSpread = content == Content::Sources && column == spreadColumn;
@@ -366,7 +525,8 @@ juce::String PositionTable::setValueFromText (int row, int column, const juce::S
         if (const auto columns = extraColumns(); column - extraColumn < (int) columns.size())
             extra = columns[(size_t) (column - extraColumn)];
     const float limit = params::kCoordRange;
-    const double value = isSpread ? juce::jlimit (0.0, (double) params::kMaxSpread, typed)
+    const double value = extra && extra->isAngle ? wrapInto (typed, extra->minimum, extra->maximum)
+                       : isSpread ? juce::jlimit (0.0, (double) params::kMaxSpread, typed)
                        : isTrim   ? juce::jlimit ((double) params::kMinTrimDb, (double) params::kMaxTrimDb, typed)
                        : extra    ? juce::jlimit (extra->minimum, extra->maximum, typed)
                                   : juce::jlimit (-(double) limit, (double) limit, typed);
@@ -374,18 +534,18 @@ juce::String PositionTable::setValueFromText (int row, int column, const juce::S
     switch (content)
     {
         case Content::Sources:
-            if (column == xColumn)      setParameter (processor, params::sourceId (row, 'x'), (float) value);
-            if (column == yColumn)      setParameter (processor, params::sourceId (row, 'y'), (float) value);
-            if (column == spreadColumn) setParameter (processor, params::spreadId (row), (float) value);
-            if (column == trimColumn)   setParameter (processor, params::sourceTrimId (row), (float) value);
-            if (extra)                  setParameter (processor, extra->idFor (row), (float) value);
+            if (column == xColumn)      setParameter (processor, params::sourceId (row, 'x'), (float) value, ownGesture);
+            if (column == yColumn)      setParameter (processor, params::sourceId (row, 'y'), (float) value, ownGesture);
+            if (column == spreadColumn) setParameter (processor, params::spreadId (row), (float) value, ownGesture);
+            if (column == trimColumn)   setParameter (processor, params::sourceTrimId (row), (float) value, ownGesture);
+            if (extra)                  setParameter (processor, extra->idFor (row), (float) value, ownGesture);
             break;
 
         case Content::Speakers:
-            if (column == xColumn)      setParameter (processor, params::speakerId (row, 'x'), (float) value);
-            if (column == yColumn)      setParameter (processor, params::speakerId (row, 'y'), (float) value);
-            if (column == trimColumn)   setParameter (processor, params::speakerTrimId (row), (float) value);
-            if (extra)                  setParameter (processor, extra->idFor (row), (float) value);
+            if (column == xColumn)      setParameter (processor, params::speakerId (row, 'x'), (float) value, ownGesture);
+            if (column == yColumn)      setParameter (processor, params::speakerId (row, 'y'), (float) value, ownGesture);
+            if (column == trimColumn)   setParameter (processor, params::speakerTrimId (row), (float) value, ownGesture);
+            if (extra)                  setParameter (processor, extra->idFor (row), (float) value, ownGesture);
             break;
 
         case Content::VirtualSpeakers:
@@ -398,7 +558,132 @@ juce::String PositionTable::setValueFromText (int row, int column, const juce::S
         }
     }
 
-    return formatCell (column, getValue (row, column));
+}
+
+std::vector<juce::RangedAudioParameter*> PositionTable::parametersOf (int row, int column) const
+{
+    std::vector<juce::String> ids;
+    const bool sources = content == Content::Sources;
+    const bool polar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
+
+    if (content != Content::VirtualSpeakers)
+    {
+        if (column == xColumn || column == yColumn)
+        {
+            if (polar || column == xColumn)
+                ids.push_back (sources ? params::sourceId (row, 'x') : params::speakerId (row, 'x'));
+            if (polar || column == yColumn)
+                ids.push_back (sources ? params::sourceId (row, 'y') : params::speakerId (row, 'y'));
+        }
+        else if (column == spreadColumn && sources)
+            ids.push_back (params::spreadId (row));
+        else if (column == trimColumn)
+            ids.push_back (sources ? params::sourceTrimId (row) : params::speakerTrimId (row));
+        else if (column >= extraColumn)
+            if (const auto columns = extraColumns(); column - extraColumn < (int) columns.size())
+                ids.push_back (columns[(size_t) (column - extraColumn)].idFor (row));
+    }
+
+    std::vector<juce::RangedAudioParameter*> out;
+    for (const auto& id : ids)
+        if (auto* parameter = processor.getValueTreeState().getParameter (id))
+            out.push_back (parameter);
+    return out;
+}
+
+double PositionTable::getScrubStep (int column) const
+{
+    if (column == xColumn && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
+        return 1.0;   // degrees
+    if (column == xColumn || column == yColumn || column == spreadColumn)
+        return 0.05;  // metres
+    if (column == trimColumn)
+        return 0.1;   // dB
+    if (column >= extraColumn)
+        if (const auto columns = extraColumns(); column - extraColumn < (int) columns.size())
+            return (columns[(size_t) (column - extraColumn)].maximum - columns[(size_t) (column - extraColumn)].minimum) / 200.0;
+    return 0.0;
+}
+
+std::vector<SpeakerColumn::Preset> PositionTable::getPresets (int column) const
+{
+    if (column >= extraColumn)
+        if (const auto columns = extraColumns(); column - extraColumn < (int) columns.size())
+            return columns[(size_t) (column - extraColumn)].presets;
+    return {};
+}
+
+void PositionTable::setPreset (int row, int column, double value)
+{
+    if (row >= 0 && row < getRowCount())
+        writeValue (row, column, value, true);
+}
+
+void PositionTable::beginScrub (int row, int column)
+{
+    endScrub();
+    if (row < 0 || row >= getRowCount() || getScrubStep (column) <= 0.0)
+        return;
+
+    scrub.row = row;
+    scrub.column = column;
+    scrub.start = getValue (row, column);
+    scrub.touched = parametersOf (row, column);
+    for (auto* parameter : scrub.touched)
+        parameter->beginChangeGesture();
+}
+
+void PositionTable::scrubTo (double pixelsUp)
+{
+    if (scrub.row >= 0)
+        writeValue (scrub.row, scrub.column, scrub.start + pixelsUp * getScrubStep (scrub.column), false);
+}
+
+void PositionTable::endScrub()
+{
+    for (auto* parameter : scrub.touched)
+        parameter->endChangeGesture();
+    scrub = {};
+}
+
+int PositionTable::dialOf (int row, int column, double& degrees) const
+{
+    degrees = 0.0;
+    if (column == xColumn && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
+    {
+        degrees = getValue (row, column);
+        return 1;
+    }
+
+    if (column >= extraColumn)
+        if (const auto columns = extraColumns(); column - extraColumn < (int) columns.size())
+        {
+            const auto& c = columns[(size_t) (column - extraColumn)];
+            degrees = getValue (row, column);
+            return c.isAngle ? 1 : c.isElevation ? 2 : 0;
+        }
+    return 0;
+}
+
+void PositionTable::showPresetMenu (int row, int column, juce::Component& cell)
+{
+    const auto presets = getPresets (column);
+    if (presets.empty())
+        return;
+
+    const double current = getValue (row, column);
+    const int decimals = column >= extraColumn && column - extraColumn < (int) extraColumns().size() ? extraColumns()[(size_t) (column - extraColumn)].decimals : 2;
+    juce::PopupMenu menu;
+    for (size_t k = 0; k < presets.size(); ++k)
+        menu.addItem ((int) k + 1, presets[k].name + "   " + juce::String (presets[k].value, 2), true, juce::String (current, decimals) == juce::String (presets[k].value, decimals));
+
+    menu.setLookAndFeel (&getLookAndFeel());
+    juce::Component::SafePointer<PositionTable> safe (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&cell), [safe, row, column, presets] (int chosen)
+    {
+        if (safe != nullptr && chosen > 0 && (size_t) chosen <= presets.size())
+            safe->setPreset (row, column, presets[(size_t) chosen - 1].value);
+    });
 }
 
 size_t PositionTable::signature() const
@@ -414,9 +699,9 @@ size_t PositionTable::signature() const
             hashCombine (seed, getValue (row, extraColumn + k));
     }
 
-    if (content == Content::Sources)
+    if (content != Content::VirtualSpeakers)
     {
-        const auto groups = processor.getSourceGroups();
+        const auto groups = content == Content::Sources ? processor.getSourceGroups() : processor.getSpeakerGroups();
         for (int row = 0; row < rows; ++row)
             hashCombine (seed, (double) groups.groupOf (row));
     }
@@ -445,35 +730,37 @@ void PositionTable::resized()
     table.setBounds (area);
 }
 
-void PositionTable::paintRowBackground (juce::Graphics& g, int row, int, int, bool)
+void PositionTable::paintRowBackground (juce::Graphics& g, int, int width, int height, bool selected)
 {
-    g.fillAll (row % 2 == 0 ? juce::Colour (0xff1b1e24) : juce::Colour (0xff22262e));
+    g.fillAll (selected ? colours::selected : colours::panel);
+    g.setColour (colours::line);
+    g.fillRect (0, height - 1, width, 1);
 }
 
 void PositionTable::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
 {
+    const auto dot = [&] (juce::Colour colour) { g.setColour (colour); g.fillEllipse (10.0f, ((float) height - 10.0f) * 0.5f, 10.0f, 10.0f); };
+    g.setFont (uiFont (13.0f));
+
     if (column == groupColumn)
     {
-        // The group's colour and number, or a dash for a source that is in no group.
-        const auto groups = processor.getSourceGroups();
+        // The group's colour and number, or a dash for a source or speaker that is in no group (speaker groups have a neutral colour).
+        const auto groups = content == Content::Sources ? processor.getSourceGroups() : processor.getSpeakerGroups();
         const int id = groups.groupOf (row);
-        const auto text = id > 0 ? juce::String (id) : juce::String ("-");
         if (id > 0)
-        {
-            g.setColour (FieldComponent::sourceColour (row, groups));
-            g.fillEllipse (14.0f, ((float) height - 10.0f) * 0.5f, 10.0f, 10.0f);
-        }
-        g.setColour (juce::Colours::white.withAlpha (id > 0 ? 0.9f : 0.4f));
-        g.setFont (juce::FontOptions (13.0f));
-        g.drawText (text, 0, 0, width - 8, height, juce::Justification::centredRight);
+            dot (content == Content::Sources ? FieldComponent::sourceColour (row, groups) : colours::output);
+        g.setColour (id > 0 ? colours::text : colours::muted);
+        g.drawText (id > 0 ? juce::String (id) : juce::String ("-"), 0, 0, width - 8, height, juce::Justification::centredRight);
         return;
     }
 
     if (column != indexColumn)
         return;
 
-    g.setColour (juce::Colours::white.withAlpha (0.55f));
-    g.setFont (juce::FontOptions (13.0f));
+    if (content == Content::Sources)
+        dot (FieldComponent::sourceColour (row, processor.getSourceGroups()));
+
+    g.setColour (colours::muted);
     g.drawText (juce::String (row + 1), 0, 0, width - 8, height, juce::Justification::centredRight);
 }
 
@@ -510,11 +797,19 @@ juce::Component* PositionTable::refreshComponentForCell (int row, int column, bo
         {
             edited.setText (setValueFromText (edited.row, edited.column, edited.getText()), juce::dontSendNotification);
         };
+        cell->onBegin = [this] (EditableCell& c) { beginScrub (c.row, c.column); };
+        cell->onScrub = [this] (EditableCell&, double pixelsUp) { scrubTo (pixelsUp); };
+        cell->onEnd = [this] (EditableCell&) { endScrub(); };
+        cell->onMenu = [this] (EditableCell& c) { showPresetMenu (c.row, c.column, c); };
     }
 
     cell->row = row;
     cell->column = column;
     cell->showValue (formatCell (column, getValue (row, column)));
+    cell->setHasMenu (! getPresets (column).empty());
+    double degrees = 0.0;
+    const int dial = dialOf (row, column, degrees);
+    cell->setDial (dial == 1 ? EditableCell::Dial::Direction : dial == 2 ? EditableCell::Dial::Elevation : EditableCell::Dial::None, degrees);
     return cell;
 }
 
@@ -524,49 +819,25 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
 {
     const bool sources = kind == io::Kind::Sources;
 
-    countLabel.setText (sources ? juce::String ("Number of sources") : "Number of " + processor.getOutputNoun().toLowerCase() + "s", juce::dontSendNotification);
-    countLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+    countLabel.setText (sources ? juce::String ("Sources") : processor.getOutputNoun() + "s", juce::dontSendNotification);
+    countLabel.setFont (uiFont (18.0f, true));
+    countLabel.setBorderSize ({});
     addAndMakeVisible (countLabel);
 
-    // The same behaviour as the count sliders in the main window: +/- buttons, drag or type a value.
-    countSlider.setSliderStyle (juce::Slider::IncDecButtons);
-    countSlider.setIncDecButtonsMode (juce::Slider::incDecButtonsDraggable_AutoDirection);
-    countSlider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 24);
-    countSlider.setNumDecimalPlacesToDisplay (0);
-    countSlider.setRange (1.0, 2.0, 1.0); // the real range is set by refresh() from the channel count
-
-    auto* parameter = processor.getValueTreeState().getParameter (countParameterId());
-    jassert (parameter != nullptr);
-    countSlider.onDragStart = [this, parameter] { draggingCount = true; parameter->beginChangeGesture(); };
-    countSlider.onDragEnd   = [this, parameter] { draggingCount = false; parameter->endChangeGesture(); };
-    countSlider.onValueChange = [this, parameter]
+    countBox = std::make_unique<CountMenu> (*processor.getValueTreeState().getParameter (countParameterId()));
+    countBox->setTitle (sources ? juce::String ("Number of sources") : "Number of " + processor.getOutputNoun().toLowerCase() + "s");
+    countBox->onCountChanged = [this]
     {
-        if (syncing)
-            return;
-
-        const auto set = [&] { parameter->setValueNotifyingHost (parameter->convertTo0to1 ((float) countSlider.getValue())); };
-
-        if (draggingCount)
-        {
-            set();
-        }
-        else
-        {
-            parameter->beginChangeGesture();
-            set();
-            parameter->endChangeGesture();
-        }
-
         processor.refreshLayout();
         refresh();
     };
-    addAndMakeVisible (countSlider);
+    addAndMakeVisible (*countBox);
 
     hasVirtualMenu = ! sources && processor.supportsVirtualSpeakers();
     if (hasVirtualMenu)
     {
         virtualLabel.setJustificationType (juce::Justification::centredRight);
-        virtualLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
+        virtualLabel.setColour (juce::Label::textColourId, colours::muted);
         addAndMakeVisible (virtualLabel);
 
         virtualModeBox.addItem ("Auto", (int) VirtualMode::Auto);
@@ -585,22 +856,33 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
         addAndMakeVisible (virtualModeBox);
     }
 
-    // How positions are shown and typed, the same setting as in the settings window.
-    coordinateBox.addItem ("Cartesian", 1);
-    coordinateBox.addItem ("Polar", 2);
-    coordinateBox.setTooltip ("How positions are shown and edited: Cartesian (x, y in metres) or Polar (azimuth in degrees, "
-                              "counter-clockwise from the front, and distance in metres).");
-    coordinateBox.setSelectedId (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
-    coordinateBox.onChange = [this]
+    // How positions are shown and typed, the same setting as in the main window.
+    coordinateSwitch.addItem ("x, y", 1);
+    coordinateSwitch.addItem ("Polar", 2);
+    coordinateSwitch.setTooltip ("How positions are shown and edited: x and y in metres, or azimuth in degrees "
+                                 "(counter-clockwise from the front) and distance in metres.");
+    coordinateSwitch.setSelectedId (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
+    coordinateSwitch.onChange = [this]
     {
         if (! syncing)
         {
-            processor.setCoordinateMode (coordinateBox.getSelectedId() == 2 ? SpatialProcessor::CoordinateMode::Polar
-                                                                            : SpatialProcessor::CoordinateMode::Cartesian);
+            processor.setCoordinateMode (coordinateSwitch.getSelectedId() == 2 ? SpatialProcessor::CoordinateMode::Polar
+                                                                               : SpatialProcessor::CoordinateMode::Cartesian);
             refresh();
         }
     };
-    addAndMakeVisible (coordinateBox);
+    addAndMakeVisible (coordinateSwitch);
+
+    // The plugin's global settings for this kind (ViMiC: "Restrict polarity (global)" for the microphones), left of the coordinate switch.
+    for (const auto& t : processor.getSelectionToggles (! sources))
+        if (auto* prm = processor.getValueTreeState().getParameter (t.parameterId))
+        {
+            auto box = std::make_unique<juce::ToggleButton> (t.title);
+            box->setTooltip (t.tooltip);
+            toggleAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (*prm, *box, nullptr));
+            addAndMakeVisible (*box);
+            toggles.push_back (std::move (box));
+        }
 
     // The plugin's action on all speakers (VecPan: place them on the reference circle), in the speakers window.
     if (! sources)
@@ -615,26 +897,6 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
             };
             addAndMakeVisible (*actionButton);
         }
-
-    // The room size, the same setting as in the settings window.
-    roomLabel.setJustificationType (juce::Justification::centredRight);
-    roomLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
-    addAndMakeVisible (roomLabel);
-    roomSlider.setSliderStyle (juce::Slider::LinearHorizontal);
-    roomSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 60, 22);
-    roomSlider.setRange (params::kMinRoomHalf, params::kMaxRoomHalf, 0.5);
-    roomSlider.setSkewFactorFromMidPoint (20.0);
-    roomSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " m"; };
-    roomSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
-    roomLabel.setText (processor.getPadSizeCaption(), juce::dontSendNotification);
-    roomSlider.setTooltip (processor.getPadSizeTooltip());
-    roomSlider.setValue (processor.getRoomHalfExtent(), juce::dontSendNotification);
-    roomSlider.onValueChange = [this]
-    {
-        if (! syncing)
-            processor.setRoomHalfExtent (roomSlider.getValue());
-    };
-    addAndMakeVisible (roomSlider);
 
     mainTable = std::make_unique<PositionTable> (processor, sources ? PositionTable::Content::Sources : PositionTable::Content::Speakers);
     addAndMakeVisible (*mainTable);
@@ -655,10 +917,8 @@ const juce::String& PositionTableContent::countParameterId() const
 
 int PositionTableContent::getPreferredWidth() const
 {
-    const int firstRow = (hasVirtualMenu ? 130 + 110 + 16 + 110 + 90 : 130 + 110)               // count, (virtual speaker menu)
-                       + 16 + kCoordinateBoxWidth;                                              // coordinates
-    const int secondRow = 76 + 190 + (actionButton != nullptr ? 16 + kActionButtonWidth : 0);   // room size, (action)
-    const int topBar = std::max (firstRow, secondRow);
+    const int firstRow = 110 + 96 + (hasVirtualMenu ? 16 + 110 + 90 : 0) + 16 + kCoordinateSwitchWidth + (int) toggles.size() * (kToggleWidth + 12);   // title, count, (virtual), (settings), coordinates
+    const int topBar = std::max (firstRow, actionButton != nullptr ? kActionButtonWidth : 0);
     int tables = mainTable->getPreferredWidth();
     if (virtualTable != nullptr)
         tables += kGap + virtualTable->getPreferredWidth();
@@ -668,7 +928,7 @@ int PositionTableContent::getPreferredWidth() const
 
 int PositionTableContent::getHeightForRows (int rows) const
 {
-    return kMargin + 2 * kTopBarHeight + 8 + PositionTable::kCaptionHeight + PositionTable::kHeaderHeight
+    return kMargin + kTopBarHeight + (actionButton != nullptr ? kTopBarHeight + 6 : 0) + PositionTable::kCaptionHeight + PositionTable::kHeaderHeight
          + rows * PositionTable::kRowHeight + 2 + kMargin;
 }
 
@@ -677,23 +937,11 @@ void PositionTableContent::refresh()
     const juce::ScopedValueSetter<bool> guard (syncing, true);
     bool layoutChanged = false;
 
-    // The count: its range follows the channel count of the track.
     const bool sources = kind == io::Kind::Sources;
     const int channels = std::min (sources ? processor.getTotalNumInputChannels() : processor.getTotalNumOutputChannels(), tlos::kMaxChannels);
-    const int maximum = std::max (channels, 1);
-    const int inUse = sources ? processor.getActiveSources() : processor.getActiveSpeakers();
-    countSlider.setEnabled (channels > 1);
-    if (! juce::approximatelyEqual (countSlider.getMaximum(), (double) maximum))
-        countSlider.setRange (1.0, (double) maximum, 1.0);
-    if (! juce::approximatelyEqual (countSlider.getValue(), (double) inUse))
-        countSlider.setValue ((double) inUse, juce::dontSendNotification);
+    countBox->sync (sources ? processor.getActiveSources() : processor.getActiveSpeakers(), channels);
 
-    if (! juce::approximatelyEqual (roomSlider.getValue(), processor.getRoomHalfExtent()) && ! roomSlider.isMouseButtonDown())
-        roomSlider.setValue (processor.getRoomHalfExtent(), juce::dontSendNotification);
-
-    const int wantedCoordinates = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1;
-    if (coordinateBox.getSelectedId() != wantedCoordinates)
-        coordinateBox.setSelectedId (wantedCoordinates, juce::dontSendNotification);
+    coordinateSwitch.setSelectedId (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
 
     if (hasVirtualMenu && virtualModeBox.getSelectedId() != (int) processor.getVirtualMode())
         virtualModeBox.setSelectedId ((int) processor.getVirtualMode(), juce::dontSendNotification);
@@ -736,28 +984,27 @@ void PositionTableContent::resized()
     auto area = getLocalBounds().reduced (kMargin);
 
     auto bar = area.removeFromTop (kTopBarHeight);
-    countLabel.setBounds (bar.removeFromLeft (130));
-    countSlider.setBounds (bar.removeFromLeft (110).reduced (0, 4));
+    countLabel.setBounds (bar.removeFromLeft (110));
+    countBox->setBounds (bar.removeFromLeft (96).reduced (0, 1));
     if (hasVirtualMenu)
     {
         bar.removeFromLeft (16);
         virtualLabel.setBounds (bar.removeFromLeft (110));
-        virtualModeBox.setBounds (bar.removeFromLeft (90).reduced (0, 4));
+        virtualModeBox.setBounds (bar.removeFromLeft (90).reduced (0, 1));
     }
-    bar.removeFromLeft (16);
-    coordinateBox.setBounds (bar.removeFromLeft (kCoordinateBoxWidth).reduced (0, 4));
+    coordinateSwitch.setBounds (bar.removeFromRight (kCoordinateSwitchWidth).reduced (0, 1));
+    for (auto& box : toggles)
+    {
+        bar.removeFromRight (12);
+        box->setBounds (bar.removeFromRight (kToggleWidth));
+    }
 
-    // Second row: the room size.
-    bar = area.removeFromTop (kTopBarHeight);
-    roomLabel.setBounds (bar.removeFromLeft (76));
-    roomSlider.setBounds (bar.removeFromLeft (190).reduced (0, 4));
     if (actionButton != nullptr)
     {
-        bar.removeFromLeft (16);
-        actionButton->setBounds (bar.removeFromLeft (kActionButtonWidth).reduced (0, 4));
+        area.removeFromTop (6);
+        actionButton->setBounds (area.removeFromTop (kTopBarHeight).removeFromLeft (kActionButtonWidth).reduced (0, 2));
     }
 
-    area.removeFromTop (8);
     mainTable->setBounds (area.removeFromLeft (mainTable->getPreferredWidth()));
     if (virtualTable != nullptr)
     {
@@ -768,13 +1015,13 @@ void PositionTableContent::resized()
 
 void PositionTableContent::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff23272e));
+    g.fillAll (colours::background);
 }
 
 //==============================================================================
 PositionTableWindow::PositionTableWindow (SpatialProcessor& processor, io::Kind kind)
     : juce::DocumentWindow (processor.getName() + (kind == io::Kind::Sources ? juce::String (" - Sources") : " - " + processor.getOutputNoun() + "s"),
-                            juce::Colour (0xff23272e), juce::DocumentWindow::closeButton)
+                            colours::background, juce::DocumentWindow::closeButton)
 {
     setUsingNativeTitleBar (true);
 

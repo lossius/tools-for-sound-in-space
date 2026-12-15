@@ -10,75 +10,64 @@
 namespace tlos
 {
 
-SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponent> padComponent,
-                              const juce::String& overlayToggleText, const juce::String& overlayToggleTip)
-    : AudioProcessorEditor (&p), owner (p), field (std::move (padComponent)), settingsContent (p)
+namespace
+{
+constexpr int kMargin = 24;                       ///< Outer margin of the window.
+constexpr int kHeaderHeight = 34;                 ///< Height of the header.
+constexpr int kColumnX = kMargin + SpatialEditor::kPadSize + 12;  ///< Left edge of the column of cards.
+constexpr int kColumnWidth = SpatialEditor::kBaseWidth - kColumnX - kMargin;  ///< Width of the column.
+}
+
+SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponent> padComponent, const juce::String& overlayItemName)
+    : AudioProcessorEditor (&p), owner (p), field (std::move (padComponent)), overlayName (overlayItemName),
+      sourceCount (*p.getValueTreeState().getParameter (params::kNumSourcesId)),
+      speakerCount (*p.getValueTreeState().getParameter (params::kNumSpeakersId)),
+      selectionPanel (p, *field),
+      settingsContent (p)
 {
     addAndMakeVisible (content);
+    content.onPaint = [this] (juce::Graphics& g) { paintContent (g); };
     content.addAndMakeVisible (*field);
 
-    for (auto* label : { &sourcesLabel, &speakersLabel })
+    // What the plugin calls its outputs ("speaker", or for example "microphone").
+    const auto noun = owner.getOutputNoun().toLowerCase();
+
+    // The header over the pad.
+    showButton.setTooltip ("Choose what the pad shows");
+    showButton.onClick = [this]
     {
-        label->setJustificationType (juce::Justification::centredRight);
-        label->setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
-        content.addAndMakeVisible (label);
-    }
-
-    setUpCountSlider (sourceCount,  params::kNumSourcesId);
-    setUpCountSlider (speakerCount, params::kNumSpeakersId);
-    content.addAndMakeVisible (sourceCount);
-    content.addAndMakeVisible (speakerCount);
-
-    infoLabel.setJustificationType (juce::Justification::centredRight);
-    infoLabel.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.6f));
-    infoLabel.setFont (juce::FontOptions (12.0f));
-    infoLabel.setMinimumHorizontalScale (0.6f); // long import/export messages are squeezed to fit
-    content.addAndMakeVisible (infoLabel);
-
-    // One menu per kind of position: "Edit" lets the user move them in this window, "View" locks them.
-    const auto setUpModeBox = [this] (juce::ComboBox& box, const juce::String& what, bool editable, std::function<void (bool)> apply)
-    {
-        box.addItem ("Edit", 1);
-        box.addItem ("View", 2);
-        box.setSelectedId (editable ? 1 : 2, juce::dontSendNotification);
-        box.setTooltip ("Edit: the " + what + " positions can be moved in this window. View: they are locked.");
-        box.onChange = [this, &box, apply]
-        {
-            apply (box.getSelectedId() == 1);
-            syncControls();
-        };
-        content.addAndMakeVisible (box);
+        auto menu = createShowMenu();
+        menu.setLookAndFeel (&getLookAndFeel());
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (showButton),
+                            [safe = juce::Component::SafePointer<SpatialEditor> (this)] (int item)
+                            {
+                                if (safe != nullptr && item > 0)
+                                    safe->chooseShowItem (item);
+                            });
     };
-    setUpModeBox (sourcesModeBox,  "source",  owner.canEditSources(),  [this] (bool e) { owner.setSourcesEditable (e); });
-    setUpModeBox (speakersModeBox, "speaker", owner.canEditSpeakers(), [this] (bool e) { owner.setSpeakersEditable (e); });
+    content.addAndMakeVisible (showButton);
 
-    settingsButton.setTooltip (owner.supportsVirtualSpeakers() ? "Open the settings: room size, level outside the speakers, virtual speakers, the plugin's own settings and OSC."
-                                                               : "Open the settings: the size of the pad, the plugin's own settings and OSC.");
-    settingsButton.onClick = [this] { toggleSettingsWindow(); };
-    content.addAndMakeVisible (settingsButton);
-
-    overlayButton.setButtonText (overlayToggleText);
-    overlayButton.setTooltip (overlayToggleTip);
-    overlayButton.setToggleState (true, juce::dontSendNotification);
-    overlayButton.onClick = [this] { field->setShowOverlay (overlayButton.getToggleState()); };
-    content.addAndMakeVisible (overlayButton);
-    overlayButton.setVisible (overlayToggleText.isNotEmpty());
-
-    showLinksButton.setTooltip ("Draw the lines from each source to the speakers it feeds. Turn off for a less cluttered pad.");
-    showLinksButton.setToggleState (true, juce::dontSendNotification);
-    showLinksButton.onClick = [this] { field->setShowLinks (showLinksButton.getToggleState()); };
-    content.addAndMakeVisible (showLinksButton);
-
-    showLevelsButton.setTooltip ("Draw a ring around each speaker (its output level) and each source (its input level), with a peak mark on the speakers.");
-    showLevelsButton.onClick = [this] { field->setShowLevels (showLevelsButton.getToggleState()); };
-    content.addAndMakeVisible (showLevelsButton);
-
-    resetButton.setTooltip ("Place the unlocked sources and speakers in use on rings");
-    resetButton.onClick = [this]
+    coordinates.addItem ("x, y", 1);
+    coordinates.addItem ("Polar", 2);
+    coordinates.setTooltip ("How positions are shown and typed: x and y in metres, or azimuth (counter-clockwise from the front) and distance");
+    coordinates.onChange = [this]
     {
-        owner.resetLayoutToRings (owner.canEditSources(), owner.canEditSpeakers());
+        owner.setCoordinateMode (coordinates.getSelectedId() == 2 ? SpatialProcessor::CoordinateMode::Polar
+                                                                  : SpatialProcessor::CoordinateMode::Cartesian);
+        field->refresh();
+        syncControls();
     };
-    content.addAndMakeVisible (resetButton);
+    content.addAndMakeVisible (coordinates);
+
+    groupButton.getProperties().set ("flat", true);
+    groupButton.setTooltip ("Group the selected sources, so that they move together (G)");
+    groupButton.onClick = [this] { field->groupSelection(); syncControls(); };
+    content.addAndMakeVisible (groupButton);
+
+    ungroupButton.getProperties().set ("flat", true);
+    ungroupButton.setTooltip ("Dissolve the groups of the selected sources (Cmd+Shift+G)");
+    ungroupButton.onClick = [this] { field->ungroupSelection(); syncControls(); };
+    content.addAndMakeVisible (ungroupButton);
 
     zoomInButton.setTooltip ("Zoom in on the area that contains the speakers");
     zoomInButton.onClick = [this] { field->zoomIn(); syncControls(); };
@@ -88,56 +77,149 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     zoomOutButton.onClick = [this] { field->zoomOut(); syncControls(); };
     content.addAndMakeVisible (zoomOutButton);
 
-    groupButton.setTooltip ("Group the selected sources, so that they move together (Cmd+G). Select with Shift-click or by dragging a rectangle on the pad.");
-    groupButton.onClick = [this] { field->groupSelection(); syncControls(); };
-    content.addAndMakeVisible (groupButton);
+    // The bar over the column.
+    channelLabel.setFont (uiFont (13.0f));
+    channelLabel.setColour (juce::Label::textColourId, colours::muted);
+    channelLabel.setTooltip ("The channels of the track");
+    content.addAndMakeVisible (channelLabel);
 
-    ungroupButton.setTooltip ("Dissolve the groups of the selected sources (Cmd+Shift+G)");
-    ungroupButton.onClick = [this] { field->ungroupSelection(); syncControls(); };
-    content.addAndMakeVisible (ungroupButton);
-
-    field->onSelectionChanged = [this] { syncControls(); };
-
-    const auto setUpFileButton = [this] (juce::TextButton& b, io::Kind kind, bool isExport, const juce::String& tip)
+    oscButton.setTooltip ("OSC: the lamp shows whether it is on. Opens its settings.");
+    oscButton.onClick = [this]
     {
-        b.setTooltip (tip);
-        b.onClick = [this, kind, isExport]
-        {
-            if (isExport)
-                chooseFileAndExport (kind);
-            else
-                chooseFileAndImport (kind);
-        };
-        content.addAndMakeVisible (b);
+        showSettingsWindow();
+        if (settingsContent.getTabCount() > 0)
+            settingsContent.setActiveTab (settingsContent.getTabCount() - 1);   // OSC is the last tab
     };
-    using io::Kind;
-    // What the plugin calls its outputs ("speaker", or for example "microphone").
-    const auto noun = p.getOutputNoun().toLowerCase();
-    speakersLabel.setText (p.getOutputNoun() + "s", juce::dontSendNotification);
-    exportSpeakersButton.setButtonText ("Export " + noun + "s...");
-    importSpeakersButton.setButtonText ("Import " + noun + "s...");
+    content.addAndMakeVisible (oscButton);
 
-    setUpFileButton (exportSourcesButton,  Kind::Sources,  true,  "Save the source positions in use to an XML file");
-    setUpFileButton (importSourcesButton,  Kind::Sources,  false, "Load source positions from an XML file");
-    setUpFileButton (exportSpeakersButton, Kind::Speakers, true,  "Save the " + noun + " positions in use to an XML file");
-    setUpFileButton (importSpeakersButton, Kind::Speakers, false, "Load " + noun + " positions from an XML file");
+    settingsButton.getProperties().set ("flat", true);
+    settingsButton.setTooltip ("Open or close the settings window");
+    settingsButton.onClick = [this] { toggleSettingsWindow(); };
+    content.addAndMakeVisible (settingsButton);
 
-    sourcesTableButton.setTooltip ("Open or close a table with the x, y and spread of every source, where the values can be typed in");
-    sourcesTableButton.onClick = [this] { toggleTableWindow (Kind::Sources); };
-    content.addAndMakeVisible (sourcesTableButton);
-
-    speakersTableButton.setTooltip (owner.supportsVirtualSpeakers() ? "Open or close a table with the x and y of every speaker (and of the manual virtual speakers), where the values can be typed in"
-                                                                    : "Open or close a table with the position and the other values of every " + noun + ", where they can be typed in");
-    speakersTableButton.onClick = [this] { toggleTableWindow (Kind::Speakers); };
-    content.addAndMakeVisible (speakersTableButton);
-
-    // Footer with links; small and quiet, as it is secondary to the plugin itself.
-    for (auto* link : { &authorLink, &helpLink, &institutionLink })
+    // The cards of the sources and the speakers: how many are in use, whether they can be moved, and a menu.
+    for (auto* menu : { &sourceCount, &speakerCount })
     {
-        link->setFont (juce::FontOptions (11.0f), false, juce::Justification::centred);
-        link->setColour (juce::HyperlinkButton::textColourId, juce::Colours::white.withAlpha (0.55f));
-        content.addAndMakeVisible (*link);
+        menu->onCountChanged = [this] { owner.refreshLayout(); syncControls(); };
+        content.addAndMakeVisible (menu);
     }
+    sourceCount.setTitle ("Number of sources");
+    speakerCount.setTitle ("Number of " + noun + "s");
+
+    const auto setUpMode = [this] (SegmentedSwitch& choice, const juce::String& what, std::function<void (bool)> apply)
+    {
+        choice.addItem ("Edit", 1);
+        choice.addItem ("View", 2);
+        choice.setTooltip ("Edit: the " + what + " positions can be moved in this window. View: they are locked.");
+        choice.onChange = [this, &choice, apply]
+        {
+            apply (choice.getSelectedId() == 1);
+            syncControls();
+        };
+        content.addAndMakeVisible (choice);
+    };
+    setUpMode (sourcesMode,  "source", [this] (bool e) { owner.setSourcesEditable (e); });
+    setUpMode (speakersMode, noun,     [this] (bool e) { owner.setSpeakersEditable (e); });
+
+    for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
+    {
+        const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
+        const struct { juce::TextButton& button; int item; juce::String tip; } buttons[]
+        {
+            { getTableButton (kind),  menuTable,  "Open or close the table of the " + what },
+            { getImportButton (kind), menuImport, "Import " + what + " from a file" },
+            { getExportButton (kind), menuExport, "Export " + what + " to a file" },
+        };
+        for (const auto& entry : buttons)
+        {
+            entry.button.getProperties().set ("flat", true);
+            if (entry.item == menuTable)
+                entry.button.getProperties().set ("latched", true);   // lit while the table window is open
+            entry.button.setTooltip (entry.tip);
+            entry.button.onClick = [this, kind, item = entry.item] { chooseCardItem (kind, item); };
+            content.addAndMakeVisible (entry.button);
+        }
+    }
+
+    // The Panning card. First the room: how far the pad reaches and where dragged sources and speakers stop (same for
+    // every plugin).
+    roomSlider.setRange (params::kMinRoomHalf, params::kMaxRoomHalf, 0.5);
+    roomSlider.setSkewFactorFromMidPoint (20.0);
+    roomSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " m"; };
+    roomSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+    roomSlider.setTooltip (owner.getPadSizeTooltip());
+    roomSlider.setValue (owner.getRoomHalfExtent(), juce::dontSendNotification);
+    roomSlider.onValueChange = [this]
+    {
+        if (! syncing)
+        {
+            owner.setRoomHalfExtent (roomSlider.getValue());
+            field->refresh();
+        }
+    };
+    addPanningDial (owner.getPadSizeCaption(), roomSlider);
+
+    if (owner.usesOutsideRolloff())
+    {
+        outsideSlider.setTooltip ("Outside rolloff: the level drop in dB for each doubling of (1 + the distance in metres outside the edge of "
+                                  "the speaker layout). 6 dB is the free-field value. 0 = the level stays constant outside the layout.");
+        addPanningDial ("Outside rolloff", outsideSlider);
+        if (auto* parameter = owner.getValueTreeState().getParameter (params::kOutsideRolloffId))
+        {
+            outsideAttachment = std::make_unique<juce::SliderParameterAttachment> (*parameter, outsideSlider, nullptr);
+            outsideSlider.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " dB"; };
+            outsideSlider.valueFromTextFunction = [] (const juce::String& text) { return text.getDoubleValue(); };
+            outsideSlider.updateText();
+        }
+    }
+
+    // Virtual (imaginary) speakers: Auto finds them from the speaker layout, Manual lets the user place them
+    // (double-click the pad to add or delete, drag to move; speakers must be set to Edit), Off uses the real speakers only.
+    virtualModeBox.addItem ("Auto", (int) VirtualMode::Auto);
+    virtualModeBox.addItem ("Manual", (int) VirtualMode::Manual);
+    virtualModeBox.addItem ("Off", (int) VirtualMode::Off);
+    virtualModeBox.setTitle ("Virtual speakers");
+    virtualModeBox.setTooltip ("Auto: imaginary speakers are added where the layout needs them (open gaps, ring centre). "
+                               "Manual: you place them (double-click the pad to add or delete, drag to move; speakers must be set to Edit). "
+                               "Off: real speakers only.");
+    virtualModeBox.onChange = [this]
+    {
+        if (! syncing)
+        {
+            owner.setVirtualMode ((VirtualMode) virtualModeBox.getSelectedId());
+            field->refresh();
+        }
+    };
+    virtualLabel.setFont (uiFont (11.0f));
+    virtualLabel.setColour (juce::Label::textColourId, colours::muted);
+    virtualLabel.setJustificationType (juce::Justification::centred);
+    virtualLabel.setBorderSize ({});
+    content.addAndMakeVisible (virtualModeBox);
+    content.addAndMakeVisible (virtualLabel);
+    virtualModeBox.setVisible (owner.supportsVirtualSpeakers());
+    virtualLabel.setVisible (owner.supportsVirtualSpeakers());
+
+    content.addAndMakeVisible (selectionPanel);
+    content.addAndMakeVisible (hints);          // over the pad, so after it
+    content.addAndMakeVisible (hintStrip);
+
+    hintsButton.setTooltip ("Show all the hints over the pad");
+    hintsButton.onClick = [this]
+    {
+        owner.setShowHints (! owner.getShowHints());
+        syncControls();
+    };
+    content.addAndMakeVisible (hintsButton);
+
+    authorLink.setFont (uiFont (11.0f), false, juce::Justification::centredLeft);
+    authorLink.setColour (juce::HyperlinkButton::textColourId, colours::muted);
+    content.addAndMakeVisible (authorLink);
+
+    selectionPanel.onFieldHover = [this] (bool inside) { overField = inside; updateHints(); };
+    field->onSelectionChanged = [this] { syncControls(); };
+    field->onHintChanged = [this] { updateHints(); };
+
+    sendLookAndFeelChange(); // controls that made their parts before they had a parent take the shared look now
 
     // Scalable GUI: the base size is the minimum, the aspect ratio is fixed.
     setResizable (true, true);
@@ -183,70 +265,106 @@ PositionTableWindow& SpatialEditor::showTableWindow (io::Kind kind)
     return *window;
 }
 
-void SpatialEditor::setUpCountSlider (juce::Slider& slider, const juce::String& parameterId)
+void SpatialEditor::addPanningDial (const juce::String& caption, juce::Slider& slider)
 {
-    slider.setSliderStyle (juce::Slider::IncDecButtons);
-    slider.setIncDecButtonsMode (juce::Slider::incDecButtonsDraggable_AutoDirection);
-    slider.setTextBoxStyle (juce::Slider::TextBoxLeft, false, 44, 24);
-    slider.setNumDecimalPlacesToDisplay (0);
-    slider.setRange (1.0, 2.0, 1.0); // real range is set by syncControls() from the channel count
-
-    auto* parameter = owner.getValueTreeState().getParameter (parameterId);
-    jassert (parameter != nullptr);
-
-    slider.onDragStart = [this, parameter] { dragging = true; parameter->beginChangeGesture(); };
-    slider.onDragEnd   = [this, parameter] { dragging = false; parameter->endChangeGesture(); };
-
-    slider.onValueChange = [this, &slider, parameter]
-    {
-        if (syncing)
-            return;
-
-        const auto set = [&] { parameter->setValueNotifyingHost (parameter->convertTo0to1 ((float) slider.getValue())); };
-
-        if (dragging)
-        {
-            set();
-        }
-        else // typed value or a click on a +/- button
-        {
-            parameter->beginChangeGesture();
-            set();
-            parameter->endChangeGesture();
-        }
-
-        owner.refreshLayout();
-    };
+    dials.push_back (std::make_unique<Dial> (slider, caption));
+    content.addAndMakeVisible (*dials.back());
+    layoutContent();
 }
 
-void SpatialEditor::syncCountSlider (juce::Slider& slider, int effectiveValue, int channels)
+void SpatialEditor::addPanningButton (juce::Button& button)
 {
-    const int maximum = std::max (channels, 1);
-    slider.setEnabled (channels > 1);
+    panningButton = &button;
+    content.addAndMakeVisible (button);
+    layoutContent();
+}
 
-    if (! juce::approximatelyEqual (slider.getMaximum(), (double) maximum))
-        slider.setRange (1.0, (double) maximum, 1.0);
+void SpatialEditor::addPanningControl (juce::Component& control)
+{
+    panningButton = &control;
+    content.addAndMakeVisible (control);
+    layoutContent();
+}
 
-    if (! juce::approximatelyEqual (slider.getValue(), (double) effectiveValue))
-        slider.setValue ((double) effectiveValue, juce::dontSendNotification);
+juce::PopupMenu SpatialEditor::createShowMenu() const
+{
+    juce::PopupMenu menu;
+    if (overlayName.isNotEmpty())
+        menu.addItem (showOverlay, overlayName, true, field->getShowOverlay());
+    menu.addItem (showLinks, "Links", true, field->getShowLinks());
+    menu.addSeparator();
+    menu.addItem (showSourceLevels, "Source levels", true, field->getShowSourceLevels());
+    menu.addItem (showSpeakerLevels, owner.getOutputNoun() + " levels", true, field->getShowSpeakerLevels());
+    return menu;
+}
+
+void SpatialEditor::chooseShowItem (int item)
+{
+    if (item == showOverlay)
+        field->setShowOverlay (! field->getShowOverlay());
+    else if (item == showLinks)
+        field->setShowLinks (! field->getShowLinks());
+    else if (item == showSpeakerLevels)
+        field->setShowSpeakerLevels (! field->getShowSpeakerLevels());
+    else if (item == showSourceLevels)
+        field->setShowSourceLevels (! field->getShowSourceLevels());
+}
+
+juce::PopupMenu SpatialEditor::createCardMenu (io::Kind kind)
+{
+    const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
+    const auto* window = getTableWindow (kind);
+
+    juce::PopupMenu menu;
+    menu.addItem (menuTable, juce::String (juce::CharPointer_UTF8 ("Table\xe2\x80\xa6")), true, window != nullptr && window->isVisible());
+    menu.addSeparator();
+    menu.addItem (menuImport, "Import " + what + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+    menu.addItem (menuExport, "Export " + what + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
+    return menu;
+}
+
+void SpatialEditor::chooseCardItem (io::Kind kind, int item)
+{
+    if (item == menuTable)
+        toggleTableWindow (kind);
+    else if (item == menuImport)
+        chooseFileAndImport (kind);
+    else if (item == menuExport)
+        chooseFileAndExport (kind);
 }
 
 void SpatialEditor::syncControls()
 {
     const juce::ScopedValueSetter<bool> guard (syncing, true);
 
+    for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
+    {
+        const auto* window = getTableWindow (kind);
+        getTableButton (kind).setToggleState (window != nullptr && window->isVisible(), juce::dontSendNotification);
+    }
+
     const int channelsIn  = std::min (owner.getTotalNumInputChannels(),  tlos::kMaxChannels);
     const int channelsOut = std::min (owner.getTotalNumOutputChannels(), tlos::kMaxChannels);
 
-    syncCountSlider (sourceCount,  owner.getActiveSources(),  channelsIn);
-    syncCountSlider (speakerCount, owner.getActiveSpeakers(), channelsOut);
+    sourceCount.sync (owner.getActiveSources(), channelsIn);
+    speakerCount.sync (owner.getActiveSpeakers(), channelsOut);
+    channelLabel.setText (juce::String (channelsIn) + " in " + juce::String (juce::CharPointer_UTF8 ("\xc2\xb7")) + " "
+                              + juce::String (channelsOut) + " out",
+                          juce::dontSendNotification);
 
     const bool editSources = owner.canEditSources(), editSpeakers = owner.canEditSpeakers();
-    if (sourcesModeBox.getSelectedId() != (editSources ? 1 : 2))
-        sourcesModeBox.setSelectedId (editSources ? 1 : 2, juce::dontSendNotification);
-    if (speakersModeBox.getSelectedId() != (editSpeakers ? 1 : 2))
-        speakersModeBox.setSelectedId (editSpeakers ? 1 : 2, juce::dontSendNotification);
-    resetButton.setEnabled (editSources || editSpeakers);
+    sourcesMode.setSelectedId (editSources ? 1 : 2, juce::dontSendNotification);
+    speakersMode.setSelectedId (editSpeakers ? 1 : 2, juce::dontSendNotification);
+    coordinates.setSelectedId (owner.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
+
+    if (! juce::approximatelyEqual (roomSlider.getValue(), owner.getRoomHalfExtent()) && ! roomSlider.isMouseButtonDown())
+        roomSlider.setValue (owner.getRoomHalfExtent(), juce::dontSendNotification);
+    if (virtualModeBox.getSelectedId() != (int) owner.getVirtualMode())
+        virtualModeBox.setSelectedId ((int) owner.getVirtualMode(), juce::dontSendNotification);
+
+    const auto osc = owner.getOscSettings();
+    oscButton.setLit (osc.receive || osc.send);
+
     settingsContent.refresh();
     zoomInButton.setEnabled (field->canZoomIn());
     zoomOutButton.setEnabled (field->canZoomOut());
@@ -254,9 +372,30 @@ void SpatialEditor::syncControls()
     ungroupButton.setEnabled (field->canUngroupSelection());
 
     const bool showingStatus = statusText.isNotEmpty() && juce::Time::getMillisecondCounter() < statusUntil;
-    infoLabel.setText (showingStatus ? statusText
-                                     : "track: " + juce::String (channelsIn) + " in, " + juce::String (channelsOut) + " out",
-                       juce::dontSendNotification);
+    hintStrip.setStatus (showingStatus ? statusText : juce::String());
+    hintsButton.setLit (owner.getShowHints());
+    selectionPanel.refresh();
+    updateHints();
+}
+
+void SpatialEditor::updateHints()
+{
+    auto hint = field->getHint();
+    if (overField) // the mouse is over a value of the Selection card
+    {
+        hint = {};
+        hint.heading = "Selection";
+        hint.groups.push_back ({ "Change a value", { { { "Drag" }, "Up or down to change the value" },
+                                                      { { "Shift", "Drag" }, "Finer steps" },
+                                                      { { "Double-click" }, "Type a value" } } });
+    }
+    hintStrip.setHint (hint);
+    hints.setHint (hint);
+    hints.setVisible (owner.getShowHints());
+
+    // The overlay sits in the lower left corner of the pad and is as tall as the hint needs.
+    const int height = std::min (hints.getPreferredHeight(), kPadSize - 20);
+    hints.setBounds (kMargin + 10, kMargin + kHeaderHeight + 12 + kPadSize - 10 - height, HintsPane::kWidth, height);
 }
 
 SettingsWindow& SpatialEditor::showSettingsWindow()
@@ -391,7 +530,33 @@ void SpatialEditor::chooseFileAndImport (io::Kind kind)
 
 void SpatialEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff23272e));
+    g.fillAll (colours::background);
+}
+
+void SpatialEditor::paintContent (juce::Graphics& g)
+{
+    g.setColour (colours::text);
+    g.setFont (uiFont (18.0f, true));
+    g.drawText (owner.getName(), juce::Rectangle<int> (kMargin, kMargin, 200, kHeaderHeight), juce::Justification::centredLeft);
+
+    // The surfaces behind the header groups and the bar over the column.
+    g.setColour (colours::inset);
+    for (auto area : { showButton.getBounds(), groupButton.getBounds().getUnion (ungroupButton.getBounds()),
+                       zoomOutButton.getBounds().getUnion (zoomInButton.getBounds()) })
+        g.fillRoundedRectangle (area.expanded (2).toFloat(), 8.0f);
+    g.fillRoundedRectangle (juce::Rectangle<int> (kColumnX, kMargin, kColumnWidth, kHeaderHeight).toFloat(), 8.0f);
+
+    const auto card = [&] (juce::Rectangle<int> area, const juce::String& title)
+    {
+        g.setColour (colours::panel);
+        g.fillRoundedRectangle (area.toFloat(), 12.0f);
+        g.setColour (colours::muted);
+        g.setFont (uiFont (12.0f).withExtraKerningFactor (0.12f));
+        g.drawText (title.toUpperCase(), area.reduced (12).removeFromTop (18), juce::Justification::centredLeft);
+    };
+    card (sourcesCard, "Sources");
+    card (speakersCard, owner.getOutputNoun() + "s");
+    card (panningCard, owner.usesOutsideRolloff() ? juce::String ("Panning") : owner.getDisplaySectionTitle());
 }
 
 void SpatialEditor::resized()
@@ -411,83 +576,66 @@ void SpatialEditor::resized()
 
 void SpatialEditor::layoutContent()
 {
-    auto area = content.getLocalBounds();
+    constexpr int padTop = kMargin + kHeaderHeight + 12;
+    field->setBounds (kMargin, padTop, kPadSize, kPadSize);
 
-    // The pad goes first, because the rows and the footer line up with its borders: nothing in the top rows sticks
-    // out beyond the pad on the left or on the right.
-    constexpr int rowHeight = 32, footerHeight = 28;
-    constexpr int rowCount = 4;
-    field->setBounds (area.withTrimmedTop (rowCount * rowHeight).withTrimmedBottom (footerHeight));
-    const auto plane = field->planeBounds().translated ((float) field->getX(), (float) field->getY()).toNearestInt();
-    const auto nextRow = [&] { return area.removeFromTop (rowHeight).withLeft (plane.getX()).withRight (plane.getRight()).reduced (0, 5); };
-
-    // One row per kind of position, with everything that belongs to it: how many are in use, whether
-    // they can be edited, and export / import of their positions. Both rows share the same columns.
-    const auto layoutRow = [&] (juce::Rectangle<int> row, juce::Label& label, juce::Slider& count, juce::ComboBox& menu,
-                                juce::TextButton& exportButton, juce::TextButton& importButton, juce::TextButton& tableButton)
+    // The header over the pad: groups of buttons that end at the pad's right edge.
+    auto header = juce::Rectangle<int> (kMargin, kMargin, kPadSize, kHeaderHeight);
+    const auto group = [&] (int width) { auto area = header.removeFromRight (width + 4).reduced (2); header.removeFromRight (12); return area; };
     {
-        label.setBounds (row.removeFromLeft (70));
-        count.setBounds (row.removeFromLeft (110));
-        row.removeFromLeft (8);
-        menu.setBounds (row.removeFromLeft (84));
-        row.removeFromLeft (16);
-        tableButton.setBounds (row.removeFromRight (80)); // at the right end of the row
-        row.removeFromRight (16);
-        const int buttonWidth = (row.getWidth() - 8) / 2;
-        exportButton.setBounds (row.removeFromLeft (buttonWidth));
-        row.removeFromLeft (8);
-        importButton.setBounds (row);
-    };
-
-    layoutRow (nextRow(), sourcesLabel, sourceCount, sourcesModeBox, exportSourcesButton, importSourcesButton, sourcesTableButton);
-    layoutRow (nextRow(), speakersLabel, speakerCount, speakersModeBox, exportSpeakersButton, importSpeakersButton, speakersTableButton);
-
-    // Third row: display options and zoom.
-    auto bar = nextRow();
-    if (overlayButton.isVisible())
-    {
-        // As wide as its text needs (the tick box and some space around it): "Show triangulation" fills 140 px, "Show hull" much less.
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText (juce::FontOptions (15.0f), overlayButton.getButtonText(), 0.0f, 0.0f);
-        const int textWidth = juce::roundToInt (std::ceil (glyphs.getBoundingBox (0, -1, true).getWidth()));
-        overlayButton.setBounds (bar.removeFromLeft (std::min (140, textWidth + 36)));
+        auto zoom = group (68);
+        zoomOutButton.setBounds (zoom.removeFromLeft (34));
+        zoomInButton.setBounds (zoom);
+        auto groups = group (134);
+        groupButton.setBounds (groups.removeFromLeft (60));
+        ungroupButton.setBounds (groups);
+        coordinates.setBounds (header.removeFromRight (120));
+        header.removeFromRight (12);
+        showButton.setBounds (group (76));
     }
-    showLinksButton.setBounds (bar.removeFromLeft (105));
-    showLevelsButton.setBounds (bar.removeFromLeft (105));
-    resetButton.setBounds (bar.removeFromLeft (90));
-    bar.removeFromLeft (8);
-    zoomInButton.setBounds (bar.removeFromLeft (34));
-    bar.removeFromLeft (4);
-    zoomOutButton.setBounds (bar.removeFromLeft (34));
-    bar.removeFromLeft (16);
-    groupButton.setBounds (bar.removeFromLeft (34));
-    bar.removeFromLeft (4);
-    ungroupButton.setBounds (bar.removeFromLeft (34));
 
-    // The buttons that open windows (Table..., Table..., Settings...) are in one column at the right end of the rows.
+    // The bar over the column.
+    auto bar = juce::Rectangle<int> (kColumnX, kMargin, kColumnWidth, kHeaderHeight).reduced (2);
     settingsButton.setBounds (bar.removeFromRight (80));
+    oscButton.setBounds (bar.removeFromRight (66));
+    channelLabel.setBounds (bar.withTrimmedLeft (6));
 
-    // Fourth row: the line of text (track channels, import/export results).
-    infoLabel.setBounds (nextRow());
-
-    // Footer: links at the left, in the centre and at the right, each only as wide as its text so that
-    // clicking the empty space between them does nothing.
-    constexpr int inset = 4; // see below
-    auto footer = area.removeFromBottom (28).withTrimmedBottom (8).withTrimmedTop (2);
-    // The text sits centred in its button, which is `inset` px wider than the text on each side. The outer links start
-    // `inset` px outside the pad's borders, so that their text lines up with them.
-    footer = footer.withLeft (plane.getX() - inset).withRight (plane.getRight() + inset);
-    const auto fitted = [] (const juce::HyperlinkButton& link)
+    // The cards.
+    auto column = juce::Rectangle<int> (kColumnX, padTop, kColumnWidth, kPadSize);
+    const auto takeCard = [&] (int height) { auto area = column.removeFromTop (height); column.removeFromTop (10); return area; };
+    const auto layoutKind = [] (juce::Rectangle<int> card, CardButtons& buttons, juce::Component& count, juce::Component& mode)
     {
-        juce::GlyphArrangement glyphs;
-        glyphs.addLineOfText (juce::FontOptions (11.0f), link.getButtonText(), 0.0f, 0.0f);
-        return juce::roundToInt (std::ceil (glyphs.getBoundingBox (0, -1, true).getWidth())) + 2 * inset;
+        auto header = juce::Rectangle<int> (card.getX() + 12, card.getY() + 9, card.getWidth() - 24, 24);   // right-aligned text buttons
+        buttons.table.setBounds (header.removeFromRight (50));
+        buttons.exporter.setBounds (header.removeFromRight (56));
+        buttons.import.setBounds (header.removeFromRight (56));
+        auto row = juce::Rectangle<int> (card.getX() + 12, card.getY() + 46, card.getWidth() - 24, SegmentedSwitch::kHeight);
+        count.setBounds (row.removeFromLeft (96));
+        mode.setBounds (row.removeFromRight (112));
     };
-    authorLink.setBounds (footer.removeFromLeft (fitted (authorLink)));
-    institutionLink.setBounds (footer.removeFromRight (fitted (institutionLink)));
-    // Centred on the window, not on the space left between the other two links (which differ in width),
-    // so that it lines up with "Back" above the pad.
-    helpLink.setBounds (juce::Rectangle<int> (fitted (helpLink), footer.getHeight()).withCentre ({ content.getWidth() / 2, footer.getCentreY() }));
+    sourcesCard = takeCard (90);
+    layoutKind (sourcesCard, sourcesButtons, sourceCount, sourcesMode);
+    speakersCard = takeCard (90);
+    layoutKind (speakersCard, speakersButtons, speakerCount, speakersMode);
 
+    panningCard = takeCard (12 + 18 + 8 + Dial::kHeight + 12 + (panningButton != nullptr ? 40 : 0));
+    auto row = juce::Rectangle<int> (panningCard.getX() + 12, panningCard.getY() + 38, panningCard.getWidth() - 24, Dial::kHeight);
+    for (auto& dial : dials)
+        dial->setBounds (row.removeFromLeft (Dial::kWidth));
+    auto menu = row.removeFromRight (std::min (104, row.getWidth()));
+    virtualModeBox.setBounds (menu.withSizeKeepingCentre (menu.getWidth(), 32).translated (0, -12));
+    virtualLabel.setBounds (menu.getX(), row.getBottom() - 15, menu.getWidth(), 14);
+    if (panningButton != nullptr)
+        panningButton->setBounds (panningCard.getX() + 12, row.getBottom() + 8, panningCard.getWidth() - 24, 32);
+
+    selectionPanel.setBounds (column);
+
+    // The bottom line: the author's link at the left, then the hint strip, and the Hints switch at the right.
+    constexpr int bottom = padTop + kPadSize + 6;
+    authorLink.setBounds (kMargin, bottom, 84, 20);
+    hintsButton.setBounds (kBaseWidth - kMargin - 72, bottom - 2, 72, 24);
+    hintStrip.setBounds (authorLink.getRight() + 16, bottom, hintsButton.getX() - 12 - authorLink.getRight() - 16, 20);
+    updateHints();
+    content.repaint();
 }
 }

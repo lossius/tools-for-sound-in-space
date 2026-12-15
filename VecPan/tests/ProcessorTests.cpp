@@ -134,7 +134,7 @@ static void testParameterOrder()
 {
     VecPanAudioProcessor p;
     const auto& parameters = p.getParameters();
-    const int total = 4 + 64 * 7 + 64 * 6;
+    const int total = 4 + 64 * 7 + 64 * 7;
 
     CHECK (parameters.size() == total);
 
@@ -146,8 +146,9 @@ static void testParameterOrder()
     const int speakers = 4 + 64 * 7;
     CHECK (idOf (speakers - 1) == tlos::params::sourceGroupId (63));
     CHECK (idOf (speakers) == tlos::params::speakerId (0, 'x'));
-    CHECK (idOf (speakers + 5) == tlos::params::speakerExcludeId (0) && idOf (speakers + 6) == tlos::params::speakerId (1, 'x'));
-    CHECK (idOf (total - 1) == tlos::params::speakerExcludeId (63));
+    CHECK (idOf (speakers + 5) == tlos::params::speakerExcludeId (0) && idOf (speakers + 6) == tlos::params::speakerGroupId (0)
+           && idOf (speakers + 7) == tlos::params::speakerId (1, 'x'));
+    CHECK (idOf (total - 1) == tlos::params::speakerGroupId (63));
 
     const auto& tree = p.getParameterTree();
     CHECK (tree.getSubgroups (false).size() == 3 && tree.getSubgroups (false).getFirst()->getName() == "Global");

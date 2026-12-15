@@ -108,7 +108,7 @@ static void testParameterOrder()
 {
     DistPanAudioProcessor p;
     const auto& parameters = p.getParameters();
-    const int total = 3 + 2 + 64 * 7 + 64 * 7;
+    const int total = 3 + 2 + 64 * 7 + 64 * 8;
 
     CHECK (parameters.size() == total);
 
@@ -120,8 +120,8 @@ static void testParameterOrder()
     const int speakers = 5 + 64 * 7;
     CHECK (idOf (speakers - 1) == tlos::params::sourceGroupId (63));
     CHECK (idOf (speakers) == tlos::params::speakerId (0, 'x'));
-    CHECK (idOf (speakers + 5) == tlos::params::speakerExcludeId (0) && idOf (speakers + 6) == distpan::params::speakerWeightId (0));
-    CHECK (parameters[speakers + 6]->getName (64) == "Speaker 1 Weight" && idOf (speakers + 7) == tlos::params::speakerId (1, 'x'));
+    CHECK (idOf (speakers + 5) == tlos::params::speakerExcludeId (0) && idOf (speakers + 6) == tlos::params::speakerGroupId (0) && idOf (speakers + 7) == distpan::params::speakerWeightId (0));
+    CHECK (parameters[speakers + 7]->getName (64) == "Speaker 1 Weight" && idOf (speakers + 8) == tlos::params::speakerId (1, 'x'));
     CHECK (idOf (total - 1) == distpan::params::speakerWeightId (63) && parameters[total - 1]->getName (64) == "Speaker 64 Weight");
 
     const auto& tree = p.getParameterTree();

@@ -7,7 +7,6 @@
 #include "PluginEditor.h"
 
 TriPanAudioProcessorEditor::TriPanAudioProcessorEditor (TriPanAudioProcessor& p)
-    : SpatialEditor (p, std::make_unique<TriPanField> (p), "Show triangulation",
-                     "Draw the Delaunay triangles of the speakers (and the virtual speakers) on the pad.")
+    : SpatialEditor (p, std::make_unique<TriPanField> (p), "Triangles")
 {
 }

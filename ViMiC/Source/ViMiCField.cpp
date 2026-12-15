@@ -5,6 +5,7 @@
     @brief The lobes and links of ViMiC's pad. */
 
 #include "ViMiCField.h"
+#include "tlos/LookAndFeel.h"
 #include "vimic/Directivity.h"
 
 #include <algorithm>
@@ -49,11 +50,33 @@ juce::Path ViMiCField::lobePath (double ratio, int power, bool restrictPolarity,
     return path;
 }
 
+double ViMiCField::overlayStateKey() const
+{
+    // Everything the lobes and arrows show, so that a change from the Selection card, a table or the host is drawn at once.
+    const auto room = vimicProcessor.getRoomSettings();
+    const auto settings = vimicProcessor.getPathSettings();
+    double key = room.room.width + 1000.0 * room.room.depth + 1.0e6 * (settings.restrictPolarity ? 1.0 : 0.0) + 2.0e6 * settings.micPower + 3.0e6 * settings.sourcePower;
+    const auto mix = [&key] (double v) { key = key * 1.000003 + v; };
+    for (const auto& mic : vimicProcessor.getMicrophones (includedSpeakers))
+    {
+        mix (mic.pattern);
+        mix (mic.yaw);
+        mix (mic.pitch);
+    }
+    for (int s = 0; s < vimicProcessor.getActiveSources(); ++s)
+    {
+        const auto source = vimicProcessor.getSource (s);
+        mix (source.pattern);
+        mix (source.yaw);
+        mix (source.pitch);
+    }
+    return key;
+}
+
 void ViMiCField::paintBackdrop (juce::Graphics& g)
 {
-    // The room, while the reflections are on: the same dashed outline and faint tint as the region without falloff in the other plugins.
+    // The room, always (it is the room of the reflections and the extent of the scene): the same dashed outline and faint tint as the region without falloff in the other plugins.
     const auto room = vimicProcessor.getRoomSettings();
-    if (room.order > 0)
     {
         const double w = 0.5 * room.room.width, d = 0.5 * room.room.depth;
         const std::vector<tlos::Vec2> corners { { -w, -d }, { w, -d }, { w, d }, { -w, d } };
@@ -63,16 +86,15 @@ void ViMiCField::paintBackdrop (juce::Graphics& g)
     const auto settings = vimicProcessor.getPathSettings();
     const auto mics = vimicProcessor.getMicrophones (includedSpeakers);
 
-    // The colour of the speaker lines of the other plugins: a faint tint with an outline.
-    const auto blue = juce::Colour (0xff7aa2c8);
+    // Neutral, as all speakers are: a faint tint with an outline.
     for (const auto& mic : mics)
     {
         const auto centre = toView (mic.position.x, mic.position.y);
         auto lobe = lobePath (mic.pattern, settings.micPower, settings.restrictPolarity, 34.0f * planScale (mic.pitch));
         lobe.applyTransform (juce::AffineTransform::rotation ((float) -mic.yaw).translated (centre.x, centre.y));
-        g.setColour (blue.withAlpha (0.14f));
+        g.setColour (tlos::colours::muted.withAlpha (0.08f));
         g.fillPath (lobe);
-        g.setColour (blue.withAlpha (0.65f));
+        g.setColour (tlos::colours::muted.withAlpha (0.55f));
         g.strokePath (lobe, juce::PathStrokeType (1.0f));
     }
 

@@ -10,6 +10,7 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <cstdio>
 
 /** Number of failed checks so far; the exit code of main(). */
@@ -28,6 +29,19 @@ static int failures = 0;
 static float value (TriPanAudioProcessor& p, const juce::String& id)
 {
     return p.getValueTreeState().getRawParameterValue (id)->load();
+}
+
+/** Where the picture of the level meters goes (`<plugin>-levels.png`), empty for none: set from the command line by main(). */
+static juce::String levelsPicturePath;
+
+/** @return Whether `menu` has the item `id`, enabled; with `ticked` set, also whether it is ticked like that. */
+static bool menuHas (const juce::PopupMenu& menu, int id, std::optional<bool> ticked = {})
+{
+    for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        if (it.getItem().itemID == id)
+            return it.getItem().isEnabled && (! ticked || it.getItem().isTicked == *ticked);
+
+    return false;
 }
 
 /** Sets a parameter to a real value. */
@@ -80,19 +94,40 @@ static void testGroups (const char* snapshotPath)
     int notifications = 0;
     field.onSelectionChanged = [&] { ++notifications; };
 
-    // Layout: nothing in the top rows reaches beyond the pad's left and right borders, and the rows end at them.
+    // Layout: the square pad at the left, its controls above it ending at its right edge, and the column of cards to the right.
     {
         const auto plane = field.planeBounds().translated ((float) field.getX(), (float) field.getY()).toNearestInt();
-        const juce::Component* controls[] { &editor->getSourceCountSlider(), &editor->getSpeakerCountSlider(), &editor->getSourcesModeBox(),
-                                            &editor->getSpeakersModeBox(), &editor->getVirtualModeBox(), &editor->getExportSourcesButton(),
-                                            &editor->getImportSourcesButton(), &editor->getExportSpeakersButton(), &editor->getImportSpeakersButton(),
-                                            &editor->getSourcesTableButton(), &editor->getSpeakersTableButton(), &editor->getShowLinksButton(), &editor->getShowLevelsButton(),
-                                            &editor->getResetButton(), &editor->getZoomInButton(), &editor->getZoomOutButton(),
-                                            &editor->getGroupButton(), &editor->getUngroupButton() };
-        for (const auto* c : controls)
-            CHECK (c->getX() >= plane.getX() && c->getRight() <= plane.getRight());
-        CHECK (editor->getSourcesTableButton().getRight() == plane.getRight() && editor->getSpeakersTableButton().getRight() == plane.getRight());
-        CHECK (editor->getSourceCountSlider().getX() > plane.getX());
+        CHECK (plane.getWidth() == plane.getHeight() && plane.getWidth() == TriPanAudioProcessorEditor::kPadSize);
+
+        const juce::Component* overPad[] { &editor->getShowButton(), &editor->getCoordinateSwitch(), &editor->getGroupButton(),
+                                           &editor->getUngroupButton(), &editor->getZoomOutButton(), &editor->getZoomInButton() };
+        int previousRight = plane.getX();
+        for (const auto* c : overPad)
+        {
+            CHECK (c->getX() >= previousRight && c->getRight() <= plane.getRight() && c->getBottom() <= plane.getY());
+            previousRight = c->getRight();
+        }
+        CHECK (editor->getZoomInButton().getRight() + 2 == plane.getRight());
+
+        const juce::Component* column[] { &editor->getSettingsButton(), &editor->getOscButton(), &editor->getSourceCountBox(), &editor->getSpeakerCountBox(),
+                                          &editor->getSourcesModeSwitch(), &editor->getSpeakersModeSwitch(), &editor->getVirtualModeBox(),
+                                          &editor->getTableButton (tlos::io::Kind::Sources), &editor->getImportButton (tlos::io::Kind::Sources), &editor->getExportButton (tlos::io::Kind::Sources),
+                                          &editor->getTableButton (tlos::io::Kind::Speakers), &editor->getImportButton (tlos::io::Kind::Speakers), &editor->getExportButton (tlos::io::Kind::Speakers),
+                                          &editor->getSelectionPanel() };
+        for (const auto* c : column)
+            CHECK (c->getX() > plane.getRight() && c->getRight() <= TriPanAudioProcessorEditor::kBaseWidth && c->getBottom() <= TriPanAudioProcessorEditor::kBaseHeight);
+        CHECK (editor->getSelectionPanel().getBottom() == plane.getBottom() && editor->getSelectionPanel().getHeight() >= 200);
+
+        // The bottom line: the hint strip, the Hints switch and the author's link, in that order, under the pad.
+        CHECK (editor->getHintStrip().getY() >= plane.getBottom() && editor->getHintStrip().getRight() <= editor->getHintsButton().getX() && editor->getHintStrip().getX() >= editor->getAuthorLink().getRight());
+        CHECK (editor->getAuthorLink().getX() == plane.getX() && editor->getHintsButton().getRight() <= TriPanAudioProcessorEditor::kBaseWidth && editor->getAuthorLink().getBottom() <= TriPanAudioProcessorEditor::kBaseHeight);
+        // The overlay is over the lower left corner of the pad (inside it), and the mouse passes through it.
+        CHECK (! editor->getHintsPane().isVisible());   // off until the user switches it on
+        editor->getHintsButton().onClick();
+        CHECK (editor->getHintsPane().isVisible() && editor->getHintsPane().getX() >= plane.getX() && editor->getHintsPane().getBottom() <= plane.getBottom());
+        bool clicks = true, childClicks = true;
+        editor->getHintsPane().getInterceptsMouseClicks (clicks, childClicks);
+        CHECK (! clicks && ! childClicks);
     }
 
     using Mode = tlos::FieldComponent::DragMode;
@@ -130,45 +165,79 @@ static void testGroups (const char* snapshotPath)
     field.release();
     CHECK (selected ({ 1, 2, 5 }));
 
-    // Show links: the toggle hides the source-to-speaker lines (on by default).
-    CHECK (field.getShowLinks() && editor->getShowLinksButton().getToggleState());
-    editor->getShowLinksButton().setToggleState (false, juce::sendNotificationSync);
-    CHECK (! field.getShowLinks());
-    editor->getShowLinksButton().setToggleState (true, juce::sendNotificationSync);
+    // Show menu: links are on by default and can be switched off.
+    using Show = TriPanAudioProcessorEditor;
+    CHECK (field.getShowLinks() && menuHas (editor->createShowMenu(), Show::showLinks, true));
+    editor->chooseShowItem (Show::showLinks);
+    CHECK (! field.getShowLinks() && menuHas (editor->createShowMenu(), Show::showLinks, false));
+    editor->chooseShowItem (Show::showLinks);
     CHECK (field.getShowLinks());
 
-    // Show levels: off by default; with it on, the pad reads the processor's peaks (a loud first source lights its ring and the speakers it feeds).
-    CHECK (! field.getShowLevels() && ! editor->getShowLevelsButton().getToggleState());
-    editor->getShowLevelsButton().setToggleState (true, juce::sendNotificationSync);
-    CHECK (field.getShowLevels());
+    // Levels: the speakers' and the sources' meters are separate Show items, both off by default; with one on, the pad reads
+    // the processor's peaks for that kind only (a loud first source lights its ring and the speakers it feeds).
+    CHECK (! field.getShowSpeakerLevels() && ! field.getShowSourceLevels());
+    CHECK (menuHas (editor->createShowMenu(), Show::showSpeakerLevels, false) && menuHas (editor->createShowMenu(), Show::showSourceLevels, false));
+    editor->chooseShowItem (Show::showSourceLevels);
+    CHECK (field.getShowSourceLevels() && ! field.getShowSpeakerLevels() && menuHas (editor->createShowMenu(), Show::showSourceLevels, true));
     {
         juce::AudioBuffer<float> block (std::max (p.getTotalNumInputChannels(), p.getTotalNumOutputChannels()), 256);
         juce::MidiBuffer midi;
-        for (int round = 0; round < 3; ++round)
+        const auto feed = [&] (int rounds)
         {
-            block.clear();
-            for (int i = 0; i < 256; ++i)
-                block.setSample (0, i, 0.5f);               // -6 dBFS on source 1
-            p.processBlock (block, midi);
-            field.refresh();
-        }
+            for (int round = 0; round < rounds; ++round)
+            {
+                block.clear();
+                for (int i = 0; i < 256; ++i)
+                    block.setSample (0, i, 0.5f);           // -6 dBFS on source 1
+                p.processBlock (block, midi);
+                field.refresh();
+            }
+        };
+        feed (3);
         CHECK (field.getSourceLevel (0) > 0.85f && field.getSourceLevel (0) < 0.95f);   // 0.5 = -6 dB = 0.9 on the -60..0 scale
         CHECK (field.getSourceLevel (1) < 0.01f);
+        // The ring shows the level after the trim: -12 dB of trim takes the -6 dBFS signal to -18 dB, 0.7 on the scale (and it is back after).
+        setParam (p, tlos::params::sourceTrimId (0), -12.0f);
+        feed (4);
+        CHECK (field.getSourceLevel (0) > 0.65f && field.getSourceLevel (0) < 0.75f);
+        setParam (p, tlos::params::sourceTrimId (0), 0.0f);
+        feed (4);
+        CHECK (field.getSourceLevel (0) > 0.85f);
         float loudest = 0.0f;
         for (int i = 0; i < 64; ++i)
             loudest = std::max (loudest, field.getSpeakerLevel (i));
+        CHECK (loudest == 0.0f);                                                          // the speakers' meters are off
+
+        editor->chooseShowItem (Show::showSpeakerLevels);
+        CHECK (field.getShowSpeakerLevels() && field.getShowSourceLevels());
+        feed (3);
+        for (int i = 0; i < 64; ++i)
+            loudest = std::max (loudest, field.getSpeakerLevel (i));
         CHECK (loudest > 0.5f);
+        if (levelsPicturePath.isNotEmpty()) // a picture with both kinds of meter
+        {
+            juce::File out (levelsPicturePath);
+            out.deleteFile();
+            juce::FileOutputStream stream (out);
+            juce::PNGImageFormat png;
+            CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
+        }
+
+        editor->chooseShowItem (Show::showSourceLevels);                                  // sources off: their meters clear, the speakers' stay
+        CHECK (! field.getShowSourceLevels() && field.getSourceLevel (0) == 0.0f && field.getShowSpeakerLevels());
         block.clear();
         for (int round = 0; round < 40; ++round)
         {
             p.processBlock (block, midi);
             field.refresh();
         }
-        CHECK (field.getSourceLevel (0) < 0.01f);                                          // decays to nothing
+        loudest = 0.0f;
+        for (int i = 0; i < 64; ++i)
+            loudest = std::max (loudest, field.getSpeakerLevel (i));
+        CHECK (loudest < 0.01f);                                                           // decays to nothing
     }
-    editor->getShowLevelsButton().setToggleState (false, juce::sendNotificationSync);
-    CHECK (! field.getShowLevels() && field.getSourceLevel (0) == 0.0f);
-    CHECK (editor->getShowLinksButton().getRight() <= editor->getShowLevelsButton().getX() && editor->getShowLevelsButton().getRight() <= editor->getResetButton().getX() && editor->getUngroupButton().getRight() < editor->getWidth());
+    editor->chooseShowItem (Show::showSpeakerLevels);
+    CHECK (! field.getShowSpeakerLevels() && field.getSpeakerLevel (0) == 0.0f);
 
     // Group them (the button and Cmd+G do the same).
     editor->syncControls();
@@ -184,6 +253,10 @@ static void testGroups (const char* snapshotPath)
     click (4, shift);
     CHECK (field.keyPressed (juce::KeyPress ('g', juce::ModifierKeys::commandModifier, 'g')));
     CHECK (p.getSourceGroups().groupOf (3) == 2 && p.getSourceGroups().groupOf (4) == 2 && p.getSourceGroups().groupOf (0) == 0);
+    // The plain keys do the same (a host such as Reaper keeps Cmd+G for itself): Shift+G ungroups, G groups again; Option+G does nothing.
+    CHECK (field.keyPressed (juce::KeyPress ('G', juce::ModifierKeys::shiftModifier, 'G')) && p.getSourceGroups().groupOf (3) == 0);
+    CHECK (! field.keyPressed (juce::KeyPress ('g', juce::ModifierKeys::altModifier, 'g')));
+    CHECK (field.keyPressed (juce::KeyPress ('g', juce::ModifierKeys::noModifiers, 'g')) && p.getSourceGroups().groupOf (3) == 2);
 
     // Colours: members of a group share the colour of the lowest-numbered member; others keep their own.
     {
@@ -197,7 +270,7 @@ static void testGroups (const char* snapshotPath)
     // Clicking one member selects the whole group.
     click (2, none);
     CHECK (selected ({ 1, 2, 5 }));
-    CHECK (field.getTooltip().contains ("Group 1 (3 sources)") || ! field.getTooltip().isEmpty());
+    CHECK (field.getHint().toText().contains ("Draw a box around sources"));   // nothing is under the mouse
 
     // Moving: the grabbed source follows the mouse, the rest of the group keeps its offsets.
     const double x1 = x (1), y1 = y (1), x2 = x (2), y2 = y (2), x5 = x (5), y5 = y (5);
@@ -426,14 +499,14 @@ static void testGroups (const char* snapshotPath)
 
     // Sources set to View: nothing can be selected, grouped or moved.
     {
-        editor->getSourcesModeBox().setSelectedId (2, juce::sendNotificationSync);
+        editor->getSourcesModeSwitch().setSelectedId (2, juce::sendNotificationSync);
         field.clearSelection();
         const double before = x (1);
         field.pressAt (at (1), none);
         field.dragTo (at (1) + juce::Point<float> (30.0f, 0.0f));
         field.release();
         CHECK (std::abs (x (1) - before) < 1e-6 && field.getSelection().empty() && ! field.groupSelection());
-        editor->getSourcesModeBox().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);
     }
 
     // Ungroup: dissolves the whole group of the selected source.
@@ -479,6 +552,274 @@ static void testGroups (const char* snapshotPath)
     }
 }
 
+/** The Selection card: it follows the pad's selection (a source, a group, speakers), shows the centre of gravity and a dash where members differ,
+    and changes the parameters by dragging a field up or down or by typing into it, in one change gesture per edit. */
+static void testSelectionPanel (const char* snapshotPath)
+{
+    TriPanAudioProcessor p;
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add  (juce::AudioChannelSet::discreteChannels (3));
+    layout.outputBuses.add (juce::AudioChannelSet::discreteChannels (4));
+    CHECK (p.setBusesLayout (layout));
+    p.setPlayConfigDetails (3, 4, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+    p.refreshLayout();
+    for (int i = 0; i < 3; ++i)
+    {
+        setParam (p, tlos::params::sourceId (i, 'x'), (float) (-4.0 + 2.0 * i));
+        setParam (p, tlos::params::sourceId (i, 'y'), (float) (1.0 + i));
+    }
+    setParam (p, tlos::params::spreadId (1), 2.0f);
+
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto* editor = dynamic_cast<TriPanAudioProcessorEditor*> (base.get());
+    CHECK (editor != nullptr);
+    editor->setSize (TriPanAudioProcessorEditor::kBaseWidth, TriPanAudioProcessorEditor::kBaseHeight);
+    auto& field = editor->getField();
+    auto& panel = editor->getSelectionPanel();
+    const auto text = [&] (const char* title) { auto* f = panel.findField (title); return f != nullptr ? f->getValueText() : juce::String ("none"); };
+
+    // Nothing selected: no fields.
+    editor->syncControls();
+    CHECK (panel.getFields().empty() && panel.getSubject() == "Nothing selected");
+
+    // One source: its own values; sources have X, Y, Spread and Trim.
+    field.setSelection ({ 1 });
+    editor->syncControls();
+    CHECK (panel.getSubject() == "Source 2" && panel.getFields().size() == 4);
+    CHECK (text ("X") == "-2.00 m" && text ("Y") == "2.00 m" && text ("Spread") == "2.00 m" && text ("Trim") == "0.0 dB");
+
+    // Dragging X up 20 px moves the source along x by 20 pad pixels; Shift makes the steps ten times finer.
+    auto* fieldX = panel.findField ("X");
+    CHECK (fieldX != nullptr && fieldX->onBegin && fieldX->onScrub && fieldX->onEnd);
+    const double metresPerPixel = 20.0 / 700.0;   // the default room is +-10 m on a 700 px pad
+    fieldX->onBegin();
+    fieldX->onScrub (20.0);
+    CHECK (std::abs (value (p, tlos::params::sourceId (1, 'x')) - (-2.0 + 20.0 * metresPerPixel)) < 0.01);
+    fieldX->onScrub (0.0);   // the drag reports the distance from the press, so back to 0 is back where it was
+    CHECK (std::abs (value (p, tlos::params::sourceId (1, 'x')) + 2.0) < 0.01);   // back where it was: no drift
+    fieldX->onEnd();
+
+    // Trim by dragging: 0.1 dB per pixel, limited to the range.
+    auto* fieldTrim = panel.findField ("Trim");
+    fieldTrim->onBegin();
+    fieldTrim->onScrub (-30.0);
+    CHECK (std::abs (value (p, tlos::params::sourceTrimId (1)) + 3.0) < 0.05);
+    fieldTrim->onScrub (-5000.0);
+    CHECK (value (p, tlos::params::sourceTrimId (1)) >= tlos::params::kMinTrimDb - 0.01);
+    fieldTrim->onEnd();
+    setParam (p, tlos::params::sourceTrimId (1), 0.0f);
+
+    // Typing sets the value; text that is not a number is ignored.
+    panel.findField ("Y")->onTyped ("3.5");
+    CHECK (std::abs (value (p, tlos::params::sourceId (1, 'y')) - 3.5) < 0.01);
+    panel.findField ("Y")->onTyped ("abc");
+    CHECK (std::abs (value (p, tlos::params::sourceId (1, 'y')) - 3.5) < 0.01);
+    panel.findField ("Y")->onTyped ("2");
+
+    // Three sources: X and Y show the centre of gravity, the spread shows a dash where members differ; the drag moves all of them as one.
+    field.setSelection ({ 0, 1, 2 });
+    editor->syncControls();
+    CHECK (panel.getSubject() == "3 sources" && text ("X") == "-2.00 m" && text ("Y") == "2.00 m");
+    CHECK (text ("Spread") == juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x93")) && text ("Trim") == "0.0 dB");
+    panel.findField ("X")->onTyped ("0");
+    CHECK (std::abs (value (p, tlos::params::sourceId (0, 'x')) + 2.0) < 0.01 && std::abs (value (p, tlos::params::sourceId (2, 'x')) - 2.0) < 0.01);   // the shape is kept
+    panel.findField ("Spread")->onTyped ("1");
+    CHECK (std::abs (value (p, tlos::params::spreadId (0)) - 1.0) < 0.01 && std::abs (value (p, tlos::params::spreadId (2)) - 1.0) < 0.01);   // typed = all the same
+
+    // A group is named as one.
+    field.setSelection ({ 0, 1 });
+    CHECK (field.groupSelection());
+    editor->syncControls();
+    CHECK (panel.getSubject() == "Group G1, 2 sources");
+
+    // Mute and Solo act on every selected one (one gesture each) and show whether all of them are on.
+    field.setSelection ({ 0, 1 });
+    editor->syncControls();
+    CHECK (panel.getMuteButton().isVisible() && ! panel.getMuteButton().getToggleState());
+    panel.getMuteButton().onClick();
+    CHECK (value (p, tlos::params::sourceMuteId (0)) > 0.5f && value (p, tlos::params::sourceMuteId (1)) > 0.5f && value (p, tlos::params::sourceMuteId (2)) < 0.5f);
+    CHECK (panel.getMuteButton().getToggleState());
+    panel.getMuteButton().onClick();
+    CHECK (value (p, tlos::params::sourceMuteId (0)) < 0.5f && ! panel.getMuteButton().getToggleState());
+    panel.getSoloButton().onClick();
+    CHECK (value (p, tlos::params::sourceSoloId (0)) > 0.5f && panel.getSoloButton().getToggleState());
+    panel.getSoloButton().onClick();
+
+    // Speakers: X, Y and Trim; no spread.
+    p.setSpeakersEditable (true);
+    field.setSpeakerSelection ({ 0 });
+    editor->syncControls();
+    CHECK (panel.getSubject() == "Speaker 1" && panel.getFields().size() == 3 && panel.findField ("Spread") == nullptr);
+
+    // Over a value of the card the strip explains how to use it (the card itself has no hints).
+    panel.findField ("X")->onHover (true);
+    CHECK (editor->getHintStrip().getHint().heading == "Selection" && editor->getHintStrip().getHint().toText().contains ("Type a value"));
+    panel.findField ("X")->onHover (false);
+    CHECK (editor->getHintStrip().getHint().heading != "Selection");
+
+    // The hint strip carries the gestures; the overlay can be switched off and the choice is kept in the state.
+    editor->syncControls();
+    CHECK (! editor->getHintStrip().getHint().heading.isEmpty());
+    CHECK (! p.getShowHints());   // off by default
+    p.setShowHints (true);
+    editor->syncControls();
+    CHECK (editor->getHintsPane().isVisible() && editor->getHintsButton().isLit());
+    juce::MemoryBlock saved;
+    p.getStateInformation (saved);
+    TriPanAudioProcessor q;
+    q.setStateInformation (saved.getData(), (int) saved.getSize());
+    CHECK (q.getShowHints());
+    p.setShowHints (false);
+
+    if (snapshotPath != nullptr)
+    {
+        field.setSelection ({ 0, 1 });
+        editor->syncControls();
+        auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+        juce::File out (snapshotPath);
+        out.deleteFile();
+        juce::FileOutputStream stream (out);
+        juce::PNGImageFormat png;
+        CHECK (stream.openedOk() && png.writeImageToStream (image, stream));
+        std::printf ("wrote %s\n", out.getFullPathName().toRawUTF8());
+    }
+}
+
+/** Speakers can be selected, grouped and moved, scaled and rotated like sources: the selection holds one kind, the groups are numbered on their own,
+    the rectangle takes the sources inside it or else the speakers, and the groups go through speaker files and the table. */
+static void testSpeakerGroups (const char* snapshotPath)
+{
+    TriPanAudioProcessor p;
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add  (juce::AudioChannelSet::discreteChannels (3));
+    layout.outputBuses.add (juce::AudioChannelSet::discreteChannels (6));
+    CHECK (p.setBusesLayout (layout));
+    p.setPlayConfigDetails (3, 6, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+
+    const double kx[] { -4.0, 4.0, 4.0, -4.0, 0.0, 0.0 }, ky[] { 4.0, 4.0, -4.0, -4.0, 7.0, -7.0 };
+    for (int i = 0; i < 6; ++i)
+    {
+        setParam (p, tlos::params::speakerId (i, 'x'), (float) kx[i]);
+        setParam (p, tlos::params::speakerId (i, 'y'), (float) ky[i]);
+    }
+    for (int i = 0; i < 3; ++i)
+    {
+        setParam (p, tlos::params::sourceId (i, 'x'), (float) (-9.0 + i));
+        setParam (p, tlos::params::sourceId (i, 'y'), -9.0f);
+    }
+    p.refreshLayout();
+    p.setSpeakersEditable (true);
+
+    std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
+    auto* editor = dynamic_cast<TriPanAudioProcessorEditor*> (base.get());
+    CHECK (editor != nullptr);
+    editor->setSize (TriPanAudioProcessorEditor::kBaseWidth, TriPanAudioProcessorEditor::kBaseHeight);
+    auto& field = editor->getField();
+
+    const auto x = [&] (int i) { return (double) value (p, tlos::params::speakerId (i, 'x')); };
+    const auto y = [&] (int i) { return (double) value (p, tlos::params::speakerId (i, 'y')); };
+    const auto at = [&] (int i) { return field.toView (x (i), y (i)); };
+    const juce::ModifierKeys none, shift (juce::ModifierKeys::shiftModifier), cmd (juce::ModifierKeys::commandModifier),
+                             cmdShift (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+    const auto click = [&] (int i, const juce::ModifierKeys& mods) { field.pressAt (at (i), mods); field.release(); };
+
+    // A click selects a speaker; the selection holds speakers, not sources.
+    click (0, none);
+    CHECK (field.getSelection() == std::vector<int> { 0 } && field.selectionHoldsSpeakers());
+    CHECK (! field.canGroupSelection() && ! field.canUngroupSelection());
+    click (1, shift);
+    CHECK (field.getSelection() == (std::vector<int> { 0, 1 }));
+
+    // Group them: the speaker groups are separate from the source groups.
+    editor->syncControls();
+    CHECK (editor->getGroupButton().isEnabled() && ! editor->getUngroupButton().isEnabled());
+    CHECK (field.groupSelection());
+    CHECK (p.getSpeakerGroups().groupOf (0) == 1 && p.getSpeakerGroups().groupOf (1) == 1 && p.getSpeakerGroups().groupOf (2) == 0);
+    CHECK (! p.getSourceGroups().any());
+    CHECK (field.canUngroupSelection() && ! field.canGroupSelection());
+    CHECK (field.getHint().toText().contains ("Draw a box"));
+
+    // Clicking one member selects the whole group; the group goes through the parameters, so it is host data.
+    click (2, none);
+    CHECK (field.getSelection() == std::vector<int> { 2 });
+    click (1, none);
+    CHECK (field.getSelection() == (std::vector<int> { 0, 1 }));
+
+    // Moving: the grabbed speaker follows the mouse, the other member keeps its offset.
+    const double x0 = x (0), y0 = y (0), x1 = x (1), y1 = y (1);
+    field.pressAt (at (0), none);
+    field.dragTo (field.toView (x0 - 1.0, y0 - 2.0));
+    field.release();
+    CHECK (std::abs (x (0) - (x0 - 1.0)) < 0.03 && std::abs (y (0) - (y0 - 2.0)) < 0.03);
+    CHECK (std::abs (x (1) - (x1 - 1.0)) < 0.03 && std::abs (y (1) - (y1 - 2.0)) < 0.03);
+    CHECK (std::abs (x (2) - 4.0) < 1e-3 && std::abs (y (2) + 4.0) < 1e-3);         // the others stay
+
+    // Cmd-drag moves one member alone.
+    field.pressAt (at (1), cmd);
+    field.dragTo (field.toView (6.0, 6.0));
+    field.release();
+    CHECK (std::abs (x (1) - 6.0) < 0.03 && std::abs (x (0) - (x0 - 1.0)) < 1e-3);
+    CHECK (p.getSpeakerGroups().groupOf (1) == 1);
+
+    // Rotate (Cmd+Shift, up = counter-clockwise): the distance between the members stays, the positions turn.
+    const double d0 = std::hypot (x (1) - x (0), y (1) - y (0)), ax = x (0), ay = y (0);
+    click (0, none);
+    field.pressAt (at (0), cmdShift);
+    field.dragTo (at (0) - juce::Point<float> (0.0f, 30.0f));
+    field.release();
+    CHECK (std::abs (std::hypot (x (1) - x (0), y (1) - y (0)) - d0) < 0.03);
+    CHECK (std::hypot (x (0) - ax, y (0) - ay) > 0.1);
+
+    // Ungroup.
+    click (0, none);
+    CHECK (field.ungroupSelection() && ! p.getSpeakerGroups().any());
+
+    // The rectangle takes the speakers when no source is inside it, and the sources when there are some.
+    p.setSourcesEditable (true);
+    {
+        field.pressAt (field.toView (-9.7, 9.7), none);
+        field.dragTo (field.toView (9.7, -8.0));
+        field.release();
+        CHECK (field.selectionHoldsSpeakers() && field.getSelection().size() >= 4);       // only speakers inside it
+        field.pressAt (field.toView (-9.7, -8.0), none);
+        field.dragTo (field.toView (-6.0, -9.9));
+        field.release();
+        CHECK (! field.selectionHoldsSpeakers() && field.getSelection() == (std::vector<int> { 0, 1, 2 }));   // the sources at the lower left
+    }
+    field.clearSelection();
+
+    // Speaker files carry the groups; an import restores them.
+    click (3, none);
+    click (4, shift);
+    CHECK (field.groupSelection());
+    const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("tripan-speaker-groups-test.xml");
+    CHECK (editor->exportPositionsTo (tlos::io::Kind::Speakers, file).wasOk());
+    CHECK (file.loadFileAsString().contains ("group=\"1\""));
+    p.setSpeakerGroups ({});
+    CHECK (! p.getSpeakerGroups().any());
+    CHECK (editor->importPositionsFrom (tlos::io::Kind::Speakers, file).wasOk());
+    CHECK (p.getSpeakerGroups().groupOf (3) == 1 && p.getSpeakerGroups().groupOf (4) == 1 && p.getSpeakerGroups().groupOf (5) == 0);
+    file.deleteFile();
+
+    // The table has a Group column for the speakers.
+    {
+        auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 8);
+    }
+
+    if (snapshotPath != nullptr)
+    {
+        click (3, none);
+        juce::File out (snapshotPath);
+        out.deleteFile();
+        juce::FileOutputStream stream (out);
+        juce::PNGImageFormat png;
+        CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
+    }
+}
+
 /** Trim, mute, solo and exclude in the tables and on the pad. */
 static void testCalibrationInterface (const char* snapshotPath)
 {
@@ -520,7 +861,7 @@ static void testCalibrationInterface (const char* snapshotPath)
         CHECK (std::abs (sources.getMainTable().getValue (0, Col::xColumn) - 90.0) < 1e-3);
         CHECK (std::abs (sources.getMainTable().getValue (0, Col::yColumn) - 3.0) < 1e-3);
         CHECK (sources.getMainTable().getTable().getHeader().getColumnName (Col::xColumn).startsWith ("Azimuth"));
-        CHECK (sources.getCoordinateBox().getSelectedId() == 2 && speakers.getCoordinateBox().getSelectedId() == 2);
+        CHECK (sources.getCoordinateSwitch().getSelectedId() == 2 && speakers.getCoordinateSwitch().getSelectedId() == 2);
 
         // The pad's tooltip and drag readout use the same mode.
         auto& pad = editor->getField();
@@ -531,9 +872,9 @@ static void testCalibrationInterface (const char* snapshotPath)
         p.setCoordinateMode (Mode::Cartesian);
         CHECK (pad.positionText (first) == "x -3.00 m, y 0.00 m");
         p.setCoordinateMode (Mode::Polar);
-        sources.getCoordinateBox().setSelectedId (1, juce::sendNotificationSync);          // the menu in the table window sets the mode
+        sources.getCoordinateSwitch().setSelectedId (1, juce::sendNotificationSync);          // the menu in the table window sets the mode
         CHECK (p.getCoordinateMode() == Mode::Cartesian);
-        sources.getCoordinateBox().setSelectedId (2, juce::sendNotificationSync);
+        sources.getCoordinateSwitch().setSelectedId (2, juce::sendNotificationSync);
         CHECK (p.getCoordinateMode() == Mode::Polar);
         CHECK (sources.getMainTable().getTable().getHeader().getColumnName (Col::yColumn) == "Distance (m)");
 
@@ -592,7 +933,7 @@ static void testCalibrationInterface (const char* snapshotPath)
 
     // The pad: the same switches through its own functions (what the right-click menu calls), whatever the Edit/View menus say.
     auto& field = editor->getField();
-    editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync); // View: speakers cannot be grabbed
+    editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync); // View: speakers cannot be grabbed
     field.refresh();
     const auto spkAt = field.toView (value (p, tlos::params::speakerId (3, 'x')), value (p, tlos::params::speakerId (3, 'y')));
     CHECK (! field.findHandleAt (spkAt).has_value());
@@ -735,7 +1076,7 @@ static void testRoomSize()
     editor.reset();
 }
 
-/** The settings window: room size, outside rolloff, virtual speakers and OSC with live feedback; the room size also in the two tables. */
+/** The settings window (reset of the layout, OSC with live feedback) and the panning controls of the main window. */
 static void testSettingsWindow (const char* snapshotPath)
 {
     TriPanAudioProcessor p;
@@ -749,9 +1090,8 @@ static void testSettingsWindow (const char* snapshotPath)
     std::unique_ptr<TriPanAudioProcessorEditor> editor (static_cast<TriPanAudioProcessorEditor*> (p.createEditor()));
     editor->setSize (TriPanAudioProcessorEditor::kBaseWidth, TriPanAudioProcessorEditor::kBaseHeight);
 
-    // The main window has the button and none of the moved controls; the window is created on first use and toggles.
+    // The main window has the button and the dials; the window is created on first use and toggles.
     CHECK (editor->getSettingsButton().isVisible() && editor->getSettingsWindow() == nullptr);
-    CHECK (! editor->getRoomSlider().isShowing() && ! editor->getOutsideSlider().isShowing() && ! editor->getVirtualModeBox().isShowing());
     auto& window = editor->showSettingsWindow();
     CHECK (window.isVisible() && window.getName() == "TriPan - Settings" && editor->getSettingsWindow() == &window);
     CHECK (window.getContentComponent()->isParentOf (&editor->getSettingsContent()));
@@ -761,41 +1101,19 @@ static void testSettingsWindow (const char* snapshotPath)
     CHECK (window.isVisible());
 
     auto& settings = editor->getSettingsContent();
-    CHECK (settings.getRoomSlider().isVisible() && settings.getOutsideSlider().isVisible() && settings.getVirtualModeBox().isVisible());
-    CHECK (std::abs (settings.getRoomSlider().getValue() - 10.0) < 1e-9);
+    CHECK (editor->getResetButton().isVisible() && editor->getResetButton().getParentComponent() == &settings);
 
-    // Room size: the same setting in the settings window and in both tables.
-    auto& sources = editor->showTableWindow (tlos::io::Kind::Sources).getContent();
-    auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
-    CHECK (std::abs (sources.getRoomSlider().getValue() - 10.0) < 1e-9 && std::abs (speakers.getRoomSlider().getValue() - 10.0) < 1e-9);
-    settings.getRoomSlider().setValue (30.0, juce::sendNotificationSync);
-    CHECK (std::abs (p.getRoomHalfExtent() - 30.0) < 1e-9);
-    sources.refresh();
-    speakers.refresh();
-    CHECK (std::abs (sources.getRoomSlider().getValue() - 30.0) < 1e-9 && std::abs (speakers.getRoomSlider().getValue() - 30.0) < 1e-9);
-    speakers.getRoomSlider().setValue (12.5, juce::sendNotificationSync);
-    settings.refresh();
-    sources.refresh();
-    CHECK (std::abs (p.getRoomHalfExtent() - 12.5) < 1e-9 && std::abs (settings.getRoomSlider().getValue() - 12.5) < 1e-9 && std::abs (sources.getRoomSlider().getValue() - 12.5) < 1e-9);
-    p.setRoomHalfExtent (20.0);                                      // a change from elsewhere (OSC, state) follows in all three
-    settings.refresh();
-    sources.refresh();
-    speakers.refresh();
-    CHECK (std::abs (settings.getRoomSlider().getValue() - 20.0) < 1e-9 && std::abs (speakers.getRoomSlider().getValue() - 20.0) < 1e-9);
-    CHECK (sources.getRoomSlider().isVisible() && sources.getRoomSlider().getRight() <= sources.getWidth());
-    CHECK (speakers.getRoomSlider().isVisible() && speakers.getRoomSlider().getRight() <= speakers.getWidth());
-    CHECK (sources.getPreferredWidth() >= sources.getRoomSlider().getRight());
-
-    // Outside rolloff and virtual speakers: here, working as they did in the main window.
-    settings.getOutsideSlider().setValue (9.0, juce::sendNotificationSync);
+    // Outside rolloff and virtual speakers are in the main window.
+    CHECK (editor->getOutsideSlider().isVisible() && editor->getRoomSlider().isVisible() && editor->getVirtualModeBox().isVisible());
+    editor->getOutsideSlider().setValue (9.0, juce::sendNotificationSync);
     CHECK (std::abs (value (p, tlos::params::kOutsideRolloffId) - 9.0f) < 1e-3f);
     setParam (p, tlos::params::kOutsideRolloffId, 3.0f);
-    CHECK (std::abs (settings.getOutsideSlider().getValue() - 3.0) < 1e-3);
-    settings.getVirtualModeBox().setSelectedId ((int) tlos::VirtualMode::Off, juce::sendNotificationSync);
+    CHECK (std::abs (editor->getOutsideSlider().getValue() - 3.0) < 1e-3);
+    editor->getVirtualModeBox().setSelectedId ((int) tlos::VirtualMode::Off, juce::sendNotificationSync);
     CHECK (p.getVirtualMode() == tlos::VirtualMode::Off);
     p.setVirtualMode (tlos::VirtualMode::Manual);
-    settings.refresh();
-    CHECK (settings.getVirtualModeBox().getSelectedId() == (int) tlos::VirtualMode::Manual);
+    editor->syncControls();
+    CHECK (editor->getVirtualModeBox().getSelectedId() == (int) tlos::VirtualMode::Manual);
     p.setVirtualMode (tlos::VirtualMode::Auto);
 
     // OSC: the settings and live feedback in the same window.
@@ -835,7 +1153,7 @@ static void testSettingsWindow (const char* snapshotPath)
 
     // The settings window is as tall as its content and not resizable.
     CHECK (window.getContentComponent()->getHeight() == settings.getPreferredHeight() && ! window.isResizable());
-    CHECK (settings.getPreferredHeight() > 300 && settings.getPreferredHeight() < 900);
+    CHECK (settings.getPreferredHeight() > 300 && settings.getPreferredHeight() < 600);
 
     if (snapshotPath != nullptr)
     {
@@ -854,6 +1172,8 @@ static void testSettingsWindow (const char* snapshotPath)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    if (argc > 1)
+        levelsPicturePath = juce::String (argv[1]).replace (".png", "-levels.png");
 
     TriPanAudioProcessor p;
     juce::AudioProcessor::BusesLayout layout;
@@ -887,35 +1207,35 @@ int main (int argc, char** argv)
     // Count controls: their range follows the track's channel counts, while the stored
     // parameter keeps its value (64) until the user changes it.
     {
-        auto& srcSlider = editor->getSourceCountSlider();
-        auto& spkSlider = editor->getSpeakerCountSlider();
-        CHECK (srcSlider.getMinimum() == 1.0 && srcSlider.getMaximum() == 3.0 && srcSlider.getValue() == 3.0);
-        CHECK (spkSlider.getMinimum() == 1.0 && spkSlider.getMaximum() == 7.0 && spkSlider.getValue() == 7.0);
+        auto& srcSlider = editor->getSourceCountBox();
+        auto& spkSlider = editor->getSpeakerCountBox();
+        CHECK (srcSlider.getItemId (0) == 1 && srcSlider.getNumItems() == 3 && srcSlider.getSelectedId() == 3);
+        CHECK (spkSlider.getItemId (0) == 1 && spkSlider.getNumItems() == 7 && spkSlider.getSelectedId() == 7);
         CHECK (std::abs (value (p, tlos::params::kNumSpeakersId) - 64.0f) < 1e-3f);
 
-        spkSlider.setValue (5.0, juce::sendNotificationSync); // as if the user changed it
+        spkSlider.setSelectedId (5, juce::sendNotificationSync); // as if the user changed it
         CHECK (std::abs (value (p, tlos::params::kNumSpeakersId) - 5.0f) < 1e-3f);
         CHECK (p.getActiveSpeakers() == 5);
 
         setParam (p, tlos::params::kNumSourcesId, 2.0f); // as if automation changed it
         editor->syncControls();
-        CHECK (srcSlider.getValue() == 2.0 && p.getActiveSources() == 2);
+        CHECK (srcSlider.getSelectedId() == 2 && p.getActiveSources() == 2);
 
         // Inactive channels cannot be grabbed.
         field.refresh();
         CHECK (! field.findHandleAt (field.toView (6.5, -1.0)).has_value() || field.findHandleAt (field.toView (6.5, -1.0))->index < 5);
 
         // Back to everything in use for the remaining checks.
-        spkSlider.setValue (7.0, juce::sendNotificationSync);
-        srcSlider.setValue (3.0, juce::sendNotificationSync);
+        spkSlider.setSelectedId (7, juce::sendNotificationSync);
+        srcSlider.setSelectedId (3, juce::sendNotificationSync);
         CHECK (p.getActiveSpeakers() == 7 && p.getActiveSources() == 3);
     }
 
     // Two menus, one per kind of position: "Edit" (id 1) or "View" (id 2). They decide what can be
     // grabbed, moved and reset.
     {
-        auto& srcBox = editor->getSourcesModeBox();
-        auto& spkBox = editor->getSpeakersModeBox();
+        auto& srcBox = editor->getSourcesModeSwitch();
+        auto& spkBox = editor->getSpeakersModeSwitch();
         CHECK (srcBox.getNumItems() == 2 && spkBox.getNumItems() == 2);
         CHECK (srcBox.getItemText (0) == "Edit" && srcBox.getItemText (1) == "View");
         CHECK (srcBox.getSelectedId() == 1 && spkBox.getSelectedId() == 2); // defaults: sources Edit, speakers View
@@ -1093,10 +1413,10 @@ int main (int argc, char** argv)
                                "<Speaker index=\"2\" x=\"3\" y=\"3\"/><Speaker index=\"3\" x=\"0\" y=\"-4\"/></TriPanSpeakers>");
         CHECK (editor->importPositionsFrom (Kind::Speakers, three).wasOk());
         CHECK (p.getActiveSpeakers() == 3);
-        CHECK (editor->getSpeakerCountSlider().getValue() == 3.0);
+        CHECK (editor->getSpeakerCountBox().getSelectedId() == 3);
         setParam (p, tlos::params::kNumSpeakersId, 7.0f); // back to all 7
         editor->syncControls();
-        CHECK (editor->getSpeakerCountSlider().getValue() == 7.0);
+        CHECK (editor->getSpeakerCountBox().getSelectedId() == 7);
 
         // The spread of a source is saved with it (optional attribute; entries without it leave the spread alone).
         {
@@ -1241,10 +1561,11 @@ int main (int argc, char** argv)
         for (int combination = 0; combination < 4; ++combination)
         {
             const bool editSources = (combination & 1) != 0, editSpeakers = (combination & 2) != 0;
-            editor->getSourcesModeBox().setSelectedId (editSources ? 1 : 2, juce::sendNotificationSync);
-            editor->getSpeakersModeBox().setSelectedId (editSpeakers ? 1 : 2, juce::sendNotificationSync);
-            CHECK (editor->getImportSourcesButton().isEnabled() && editor->getImportSpeakersButton().isEnabled());
-            CHECK (editor->getExportSourcesButton().isEnabled() && editor->getExportSpeakersButton().isEnabled());
+            editor->getSourcesModeSwitch().setSelectedId (editSources ? 1 : 2, juce::sendNotificationSync);
+            editor->getSpeakersModeSwitch().setSelectedId (editSpeakers ? 1 : 2, juce::sendNotificationSync);
+            for (const auto kind : { Kind::Sources, Kind::Speakers })
+                CHECK (menuHas (editor->createCardMenu (kind), TriPanAudioProcessorEditor::menuImport)
+                       && menuHas (editor->createCardMenu (kind), TriPanAudioProcessorEditor::menuExport));
 
             // Importing really changes the positions, even for a kind that is set to View.
             setParam (p, tlos::params::sourceId (0, 'x'), -9.0f);
@@ -1254,8 +1575,8 @@ int main (int argc, char** argv)
             CHECK (std::abs (value (p, tlos::params::sourceId (0, 'x')) - srcX[0]) < 1e-3f);
             CHECK (std::abs (value (p, tlos::params::speakerId (0, 'x')) - spkX[0]) < 1e-3f);
         }
-        editor->getSourcesModeBox().setSelectedId (1, juce::sendNotificationSync);
-        editor->getSpeakersModeBox().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSpeakersModeSwitch().setSelectedId (1, juce::sendNotificationSync);
 
         dir.deleteRecursively();
     }
@@ -1391,7 +1712,7 @@ int main (int argc, char** argv)
     // Virtual speakers: Auto / Manual / Off menu, and adding, moving and deleting manual ones on the pad.
     {
         auto& box = editor->getVirtualModeBox();
-        auto& spkBox = editor->getSpeakersModeBox();
+        auto& spkBox = editor->getSpeakersModeSwitch();
         CHECK (box.getNumItems() == 3 && box.getItemText (0) == "Auto" && box.getItemText (1) == "Manual" && box.getItemText (2) == "Off");
         CHECK (box.getSelectedId() == 1 && p.getVirtualMode() == tlos::VirtualMode::Auto); // default
 
@@ -1447,7 +1768,7 @@ int main (int argc, char** argv)
 
     // Spread: an outer circle per source. Only the inner circle is a mouse target; Option or Cmd + drag sets the spread.
     {
-        editor->getSourcesModeBox().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);
         const float ppm = field.toView (1.0, 0.0).x - field.toView (0.0, 0.0).x; // pixels per metre
         const auto p0 = field.toView (0.5, 1.0);                                  // source 1
         const auto spread = [&] (int i) { return value (p, tlos::params::spreadId (i)); };
@@ -1534,14 +1855,14 @@ int main (int argc, char** argv)
         CHECK (spread (0) < 1e-6f);
 
         // A source whose position is set to View cannot get a new spread.
-        editor->getSourcesModeBox().setSelectedId (2, juce::sendNotificationSync);
+        editor->getSourcesModeSwitch().setSelectedId (2, juce::sendNotificationSync);
         field.pressAt (p0, alt);
         field.dragTo (p0 + up (3.0));
         field.release();
         CHECK (spread (0) < 1e-6f);
         field.setSpread (0, 3.0);
         CHECK (spread (0) < 1e-6f);
-        editor->getSourcesModeBox().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);
         field.setSpread (0, 3.0);                                               // allowed again, and limited to the range
         CHECK (std::abs (spread (0) - 3.0f) < 1e-3f);
         field.setSpread (0, 99.0);
@@ -1549,8 +1870,10 @@ int main (int argc, char** argv)
         field.setSpread (0, -4.0);
         CHECK (spread (0) < 1e-6f);
 
-        // The pad has a tooltip that explains the gesture.
-        CHECK (field.getTooltip().containsIgnoreCase ("spread"));
+        // The hints for a source explain the gesture.
+        field.pressAt (p0, alt);
+        CHECK (field.getHint().toText().containsIgnoreCase ("spread") && field.getHint().heading == "Source 1");
+        field.release();
 
         // Zoomed in: the circle and the gesture follow the view (metres, not pixels).
         field.zoomIn();
@@ -1609,17 +1932,23 @@ int main (int argc, char** argv)
         using Col = tlos::PositionTable::Column;
         CHECK (editor->getTableWindow (Kind::Sources) == nullptr && editor->getTableWindow (Kind::Speakers) == nullptr);
 
-        // The buttons sit at the right end of their rows.
-        CHECK (editor->getSourcesTableButton().getRight() > editor->getImportSourcesButton().getRight());
-        CHECK (editor->getSpeakersTableButton().getRight() > editor->getImportSpeakersButton().getRight());
-
-        editor->getSourcesTableButton().onClick();
-        editor->getSpeakersTableButton().onClick();
+        editor->chooseCardItem (Kind::Sources, TriPanAudioProcessorEditor::menuTable);
+        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
         auto* sourcesWindow = editor->getTableWindow (Kind::Sources);
         auto* speakersWindow = editor->getTableWindow (Kind::Speakers);
         CHECK (sourcesWindow != nullptr && speakersWindow != nullptr && sourcesWindow != speakersWindow);
         CHECK (sourcesWindow->isVisible() && speakersWindow->isVisible());
         CHECK (sourcesWindow->isAlwaysOnTop() && speakersWindow->isAlwaysOnTop()); // in front of the (floating) plug-in window
+
+        // The Table button is lit while its window is open, and a click on it closes the window again.
+        editor->syncControls();
+        CHECK (editor->getTableButton (Kind::Sources).getToggleState() && editor->getTableButton (Kind::Speakers).getToggleState());
+        editor->getTableButton (Kind::Sources).onClick();
+        editor->syncControls();
+        CHECK (! sourcesWindow->isVisible() && ! editor->getTableButton (Kind::Sources).getToggleState() && editor->getTableButton (Kind::Speakers).getToggleState());
+        editor->getTableButton (Kind::Sources).onClick();
+        editor->syncControls();
+        CHECK (sourcesWindow->isVisible() && editor->getTableButton (Kind::Sources).getToggleState());
 
         auto& sources = sourcesWindow->getContent();
         auto& speakers = speakersWindow->getContent();
@@ -1630,7 +1959,7 @@ int main (int argc, char** argv)
         CHECK (std::abs (sources.getMainTable().getValue (1, Col::yColumn) - value (p, tlos::params::sourceId (1, 'y'))) < 1e-4);
         CHECK (std::abs (speakers.getMainTable().getValue (2, Col::xColumn) - value (p, tlos::params::speakerId (2, 'x'))) < 1e-4);
         CHECK (sources.getMainTable().getTable().getHeader().getNumColumns (true) == 8); // #, X, Y, Spread, Group, Trim, Mute, Solo
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 7); // #, X, Y, Trim, Mute, Solo, Excl.
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 8); // #, X, Y, Trim, Mute, Solo, Excl., Group
 
         // Editing: typed text goes to the parameters, limited to the range; rubbish is rejected.
         CHECK (sources.getMainTable().setValueFromText (1, Col::xColumn, "2.5") == "2.500");
@@ -1657,16 +1986,16 @@ int main (int argc, char** argv)
         setParam (p, tlos::params::sourceId (2, 'y'), -3.5f);
 
         // The number of sources / speakers can be changed in the window, and the table follows.
-        sources.getCountSlider().setValue (2.0, juce::sendNotificationSync);
+        sources.getCountBox().setSelectedId (2, juce::sendNotificationSync);
         CHECK (p.getActiveSources() == 2 && sources.getMainTable().getRowCount() == 2);
-        speakers.getCountSlider().setValue (5.0, juce::sendNotificationSync);
+        speakers.getCountBox().setSelectedId (5, juce::sendNotificationSync);
         CHECK (p.getActiveSpeakers() == 5 && speakers.getMainTable().getRowCount() == 5);
-        CHECK (sources.getCountSlider().getMaximum() == 3.0 && speakers.getCountSlider().getMaximum() == 7.0);
+        CHECK (sources.getCountBox().getNumItems() == 3 && speakers.getCountBox().getNumItems() == 7);
         setParam (p, tlos::params::kNumSourcesId, 3.0f);  // as if automation changed it
         setParam (p, tlos::params::kNumSpeakersId, 7.0f);
         sources.refresh();
         speakers.refresh();
-        CHECK (sources.getCountSlider().getValue() == 3.0 && speakers.getCountSlider().getValue() == 7.0);
+        CHECK (sources.getCountBox().getSelectedId() == 3 && speakers.getCountBox().getSelectedId() == 7);
         CHECK (sources.getMainTable().getRowCount() == 3 && speakers.getMainTable().getRowCount() == 7);
 
         // The virtual speaker menu is in the speakers window only.
@@ -1677,10 +2006,10 @@ int main (int argc, char** argv)
         const int narrow = speakersWindow->getWidth();
         CHECK (narrow == speakers.getPreferredWidth() && sources.getPreferredWidth() > 0);
         editor->getVirtualModeBox().setSelectedId ((int) tlos::VirtualMode::Manual, juce::sendNotificationSync);
-        editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync);          // View: no virtual table
+        editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync);          // View: no virtual table
         speakers.refresh();
         CHECK (speakers.getVirtualTable() == nullptr);
-        editor->getSpeakersModeBox().setSelectedId (1, juce::sendNotificationSync);          // Edit
+        editor->getSpeakersModeSwitch().setSelectedId (1, juce::sendNotificationSync);          // Edit
         speakers.refresh();
         CHECK (speakers.getVirtualTable() != nullptr);
         CHECK (speakersWindow->getWidth() > narrow && speakersWindow->getWidth() == speakers.getPreferredWidth());
@@ -1744,20 +2073,20 @@ int main (int argc, char** argv)
         // Closing only hides; the button brings the same window back, and closes it when it is open.
         speakersWindow->closeButtonPressed();
         CHECK (! speakersWindow->isVisible());
-        editor->getSpeakersTableButton().onClick();
+        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
         CHECK (speakersWindow->isVisible() && editor->getTableWindow (Kind::Speakers) == speakersWindow);
-        editor->getSpeakersTableButton().onClick();
+        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
         CHECK (! speakersWindow->isVisible() && editor->getTableWindow (Kind::Speakers) == speakersWindow);
         CHECK (sourcesWindow->isVisible()); // the other window is not affected
-        editor->getSpeakersTableButton().onClick();
+        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
         CHECK (speakersWindow->isVisible());
-        editor->getSourcesTableButton().onClick();
+        editor->chooseCardItem (Kind::Sources, TriPanAudioProcessorEditor::menuTable);
         CHECK (! sourcesWindow->isVisible() && speakersWindow->isVisible());
-        editor->getSourcesTableButton().onClick();
+        editor->chooseCardItem (Kind::Sources, TriPanAudioProcessorEditor::menuTable);
         CHECK (sourcesWindow->isVisible());
 
         editor->getVirtualModeBox().setSelectedId ((int) tlos::VirtualMode::Auto, juce::sendNotificationSync);
-        editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync);
+        editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync);
         p.setManualVirtualSpeakers ({});
     }
 
@@ -1804,8 +2133,39 @@ int main (int argc, char** argv)
     p.refreshLayout();
     editor->syncControls();
 
-    editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync); // defaults for the picture: speakers View
+    editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync); // defaults for the picture: speakers View
     editor->setSize (TriPanAudioProcessorEditor::kBaseWidth, TriPanAudioProcessorEditor::kBaseHeight);
+
+    // Sources and speakers set to View recede: drawn clearly fainter than the same ones set to Edit (the difference must be
+    // plain to see: measured as how far the picture of the handle is from the bare pad).
+    {
+        field.refresh();
+        const auto contrast = [&] (bool source, int index)
+        {
+            const auto image = field.createComponentSnapshot (field.getLocalBounds(), true, 1.0f);
+            const auto luma = [&image] (int x, int y) { return image.getPixelAt (x, y).getPerceivedBrightness(); };
+            const float background = luma (image.getWidth() - 12, image.getHeight() / 2);
+            const auto xs = source ? tlos::params::sourceId (index, 'x') : tlos::params::speakerId (index, 'x');
+            const auto ys = source ? tlos::params::sourceId (index, 'y') : tlos::params::speakerId (index, 'y');
+            const auto c = field.toView ((double) value (p, xs), (double) value (p, ys));
+            float sum = 0.0f;
+            int count = 0;
+            for (int dy = -9; dy <= 9; ++dy)
+                for (int dx = -9; dx <= 9; ++dx, ++count)
+                    sum += std::abs (luma ((int) c.x + dx, (int) c.y + dy) - background);
+            return sum / (float) count;
+        };
+
+        editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSpeakersModeSwitch().setSelectedId (1, juce::sendNotificationSync);
+        const float sourceEdit = contrast (true, 0), speakerEdit = contrast (false, 0);
+        editor->getSourcesModeSwitch().setSelectedId (2, juce::sendNotificationSync);
+        editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync);
+        const float sourceView = contrast (true, 0), speakerView = contrast (false, 0);
+        CHECK (sourceEdit > 0.2f && sourceView < 0.7f * sourceEdit);        // brightness is 0..1: a source is plain, a speaker mostly empty inside
+        CHECK (speakerEdit > 0.03f && speakerView < 0.75f * speakerEdit);
+        editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);       // defaults for the picture: sources Edit, speakers View
+    }
 
     if (argc > 2) // optional: a speaker file for the snapshot
     {
@@ -1813,7 +2173,7 @@ int main (int argc, char** argv)
         CHECK (editor->importPositionsFrom (tlos::io::Kind::Speakers, juce::File (argv[2])).wasOk());
         setParam (p, tlos::params::sourceId (0, 'x'), 0.0f);
         setParam (p, tlos::params::sourceId (0, 'y'), 0.0f);
-        editor->getSpeakersModeBox().setSelectedId (2, juce::sendNotificationSync);
+        editor->getSpeakersModeSwitch().setSelectedId (2, juce::sendNotificationSync);
         editor->setSize (TriPanAudioProcessorEditor::kBaseWidth, TriPanAudioProcessorEditor::kBaseHeight);
         editor->getZoomOutButton().onClick();
         while (editor->getZoomOutButton().isEnabled()) editor->getZoomOutButton().onClick();
@@ -1836,7 +2196,7 @@ int main (int argc, char** argv)
 
         // Pictures of the table windows as well: <name>-sources.png and <name>-speakers.png (with virtual speakers by hand).
         editor->getVirtualModeBox().setSelectedId ((int) tlos::VirtualMode::Manual, juce::sendNotificationSync);
-        editor->getSpeakersModeBox().setSelectedId (1, juce::sendNotificationSync);
+        editor->getSpeakersModeSwitch().setSelectedId (1, juce::sendNotificationSync);
         p.setManualVirtualSpeakers ({ { 0.0, 0.0 }, { 0.0, -6.0 } });
         for (auto kind : { tlos::io::Kind::Sources, tlos::io::Kind::Speakers })
         {
@@ -1859,6 +2219,8 @@ int main (int argc, char** argv)
     testSettingsWindow (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-calibration.png").getFullPathName().toRawUTF8() : nullptr);
     testCalibrationInterface (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-calibration.png").getFullPathName().toRawUTF8() : nullptr);
     testGroups (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-groups.png").getFullPathName().toRawUTF8() : nullptr);
+    testSpeakerGroups (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-speaker-groups.png").getFullPathName().toRawUTF8() : nullptr);
+    testSelectionPanel (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-selection.png").getFullPathName().toRawUTF8() : nullptr);
 
     if (failures == 0)
         std::printf ("All editor tests passed\n");

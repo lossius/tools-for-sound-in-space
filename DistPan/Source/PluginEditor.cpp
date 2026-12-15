@@ -25,10 +25,8 @@ void DistPanAudioProcessorEditor::setUpSlider (juce::Slider& slider, const juce:
                                                std::unique_ptr<juce::SliderParameterAttachment>& attachment,
                                                const juce::String& parameterId)
 {
-    slider.setSliderStyle (juce::Slider::LinearHorizontal);
-    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 64, 22);
     slider.setTooltip (tooltip);
-    addSettingsRow (caption, slider);
+    addPanningDial (caption, slider);
 
     auto* parameter = dbapProcessor.getValueTreeState().getParameter (parameterId);
     jassert (parameter != nullptr);

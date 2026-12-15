@@ -67,6 +67,9 @@ inline juce::String speakerMuteId (int index) { return "spk" + juce::String (ind
 inline juce::String speakerSoloId (int index) { return "spk" + juce::String (index + 1) + "solo"; }
 /** @return The parameter ID of the group number (0 = none, 1 to 32) of source `index` (zero-based), for example "src1group". */
 inline juce::String sourceGroupId (int index) { return "src" + juce::String (index + 1) + "group"; }
+
+/** @return The parameter ID of the group number (0 = none, 1 to 32) of speaker `index` (zero-based), for example "spk1group". */
+inline juce::String speakerGroupId (int index) { return "spk" + juce::String (index + 1) + "group"; }
 /** @return The parameter ID of the "excluded from the panning" switch of speaker `index` (zero-based), for example "spk1exclude". */
 inline juce::String speakerExcludeId (int index) { return "spk" + juce::String (index + 1) + "exclude"; }
 
@@ -105,8 +108,8 @@ struct PluginParameters
     @param extra                The plugin's own parameters.
     @return All host parameters, in the order a host lists them, and in groups for the hosts that show a tree (VST3 units, AU clumps):
     **Global** first (the number of sources and speakers, the outside rolloff, with virtual speakers their mode and number, then the plugin's own
-    global parameters), then **Sources** (per source x, y, spread, trim, mute, solo, group), **Speakers** (per speaker x, y, trim, mute, solo,
-    exclude, then the plugin's own per-speaker values) and, with virtual speakers, **Virtual Speakers** (x and y of each). Everything a user can
+    global parameters), then **Sources** (per source x, y, spread, trim, mute, solo, group), **Speakers** (per speaker x, y, trim, mute, solo, exclude, group,
+    then the plugin's own per-speaker values) and, with virtual speakers, **Virtual Speakers** (x and y of each). Everything a user can
     change is a parameter, so that the host's undo covers it. The IDs are part of the saved sessions: never change them. */
 inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout (bool withVirtualSpeakers = false, PluginParameters extra = {})
 {
@@ -198,6 +201,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout (bool wi
             speaker->addChild (makeSwitch (speakerMuteId (i), name + " Mute"));
             speaker->addChild (makeSwitch (speakerSoloId (i), name + " Solo"));
             speaker->addChild (makeSwitch (speakerExcludeId (i), name + " Exclude"));
+            speaker->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { speakerGroupId (i), 1 }, name + " Group", 0, kMaxChannels / 2, 0));
             for (size_t k = 0; k < perSpeaker; ++k)
                 speaker->addChild (std::move (extra.perSpeaker[(size_t) i * perSpeaker + k]));
             speakers->addChild (std::move (speaker));

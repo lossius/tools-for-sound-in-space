@@ -5,6 +5,7 @@
     @brief The speaker pairs and links of VecPan's pad. */
 
 #include "VecPanField.h"
+#include "tlos/LookAndFeel.h"
 
 VecPanField::VecPanField (VecPanAudioProcessor& p)
     : FieldComponent (p), vbapProcessor (p)
@@ -18,8 +19,24 @@ void VecPanField::updateOverlay (const tlos::IncludedSpeakers& speakers, const s
     layout = vecpan::Layout (speakers.positions);
 }
 
+double VecPanField::overlayStateKey() const
+{
+    return vbapProcessor.getSettings().centreRadius;
+}
+
 void VecPanField::paintBackdrop (juce::Graphics& g)
 {
+    // The centre radius: inside it a source is blended towards an even share over all speakers, fully at the middle and not at all at the edge,
+    // so a disc that is a little lighter at the middle and fades out shows where it reaches.
+    if (const double centreRadius = vbapProcessor.getSettings().centreRadius; centreRadius > 0.0)
+    {
+        const auto centre = toView (0.0, 0.0);
+        const float r = std::abs (toView (centreRadius, 0.0).x - centre.x);
+        juce::ColourGradient fade (tlos::colours::muted.withAlpha (0.13f), centre, tlos::colours::muted.withAlpha (0.0f), centre.translated (r, 0.0f), true);
+        g.setGradientFill (fade);
+        g.fillEllipse (centre.x - r, centre.y - r, 2.0f * r, 2.0f * r);
+    }
+
     // The reference circle, where the level of a source starts to fall off (only if the speakers surround an area, as the falloff needs).
     if (layout.hull().hasArea())
         paintFalloffCircle (g, layout.referenceRadius());
@@ -30,9 +47,9 @@ void VecPanField::paintOverlay (juce::Graphics& g)
     const auto& entries = layout.entries();
     const auto& pairs = layout.pairs();
 
-    // Thin lines in the colour of TriPan's triangulation. A single speaker has no pair; a wide gap (180 degrees or more)
+    // Thin lines, as TriPan's triangulation. A single speaker has no pair; a wide gap (180 degrees or more)
     // has no vector base, so it gets no line.
-    g.setColour (juce::Colour (0xff7aa2c8).withAlpha (0.55f));
+    g.setColour (tlos::colours::geometry);
     if (entries.size() < 2)
         return;
 

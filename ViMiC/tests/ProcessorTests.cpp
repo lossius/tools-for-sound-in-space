@@ -161,7 +161,7 @@ static void testParameterOrder()
 {
     ViMiCAudioProcessor p;
     const auto& parameters = p.getParameters();
-    const int total = 3 + (int) vimic::params::GlobalCount + 64 * 11 + 64 * 10;
+    const int total = 3 + (int) vimic::params::GlobalCount + 64 * 11 + 64 * 11;
 
     CHECK (parameters.size() == total);
 
@@ -179,10 +179,11 @@ static void testParameterOrder()
     CHECK (parameters[globalsEnd + 8]->getName (64) == "Source 1 Yaw" && std::abs (getParam (p, vimic::params::srcPatternId (3)) - 1.0f) < 1e-4f);
     const int speakers = globalsEnd + 64 * 11;
     CHECK (idOf (speakers) == tlos::params::speakerId (0, 'x'));
-    CHECK (idOf (speakers + 6) == vimic::params::micHeightId (0) && idOf (speakers + 7) == vimic::params::micYawId (0) && idOf (speakers + 8) == vimic::params::micPitchId (0)
-           && idOf (speakers + 9) == vimic::params::micPatternId (0));
-    CHECK (parameters[speakers + 7]->getName (64) == "Microphone 1 Yaw" && parameters[speakers]->getName (64) == "Microphone 1 X");
-    CHECK (idOf (speakers + 10) == tlos::params::speakerId (1, 'x'));
+    CHECK (idOf (speakers + 6) == tlos::params::speakerGroupId (0) && parameters[speakers + 6]->getName (64) == "Microphone 1 Group");
+    CHECK (idOf (speakers + 7) == vimic::params::micHeightId (0) && idOf (speakers + 8) == vimic::params::micYawId (0) && idOf (speakers + 9) == vimic::params::micPitchId (0)
+           && idOf (speakers + 10) == vimic::params::micPatternId (0));
+    CHECK (parameters[speakers + 8]->getName (64) == "Microphone 1 Yaw" && parameters[speakers]->getName (64) == "Microphone 1 X");
+    CHECK (idOf (speakers + 11) == tlos::params::speakerId (1, 'x'));
     CHECK (idOf (total - 1) == vimic::params::micPatternId (63));
 
     const auto& tree = p.getParameterTree();
@@ -201,7 +202,7 @@ static void testParameterOrder()
     CHECK (p.getSpeakerColumns().size() == 4 && p.getSpeakerColumns()[0].attribute == "z" && p.getSpeakerColumns()[1].attribute == "yaw"
            && p.getSpeakerColumns()[2].attribute == "pitch" && p.getSpeakerColumns()[3].attribute == "pattern");
     CHECK (p.getCoordinateMode() == tlos::SpatialProcessor::CoordinateMode::Cartesian);          // like the other plugins
-    CHECK (p.getPadSizeCaption() == "Pad size" && p.getDisplaySectionTitle() == "Pad");
+    CHECK (p.getPadSizeCaption() == "Pad size" && p.getDisplaySectionTitle() == "Room" && std::abs (p.getRoomHalfExtent() - 6.0) < 1e-9);
     CHECK (p.getSourceColumns().size() == 4 && p.getSourceColumns()[0].attribute == "z" && p.getSourceColumns()[1].attribute == "yaw" && p.getSourceColumns()[2].attribute == "pitch"
            && p.getSourceColumns()[3].attribute == "pattern" && p.getSourceColumns()[3].defaultValue == 1.0);
     CHECK (p.getLatencySamples() == 2 && p.getOscParameters().size() == vimic::params::GlobalCount);
@@ -1183,9 +1184,14 @@ static void testMicrophoneSetups (const juce::File& dir)
             CHECK (report.fileCount == 12 && std::abs (getParam (p, vimic::params::micPitchId (8)) - 45.0f) < 0.01f && std::abs (getParam (p, vimic::params::micHeightId (8)) - 2.207f) < 1e-3f
                    && std::abs (getParam (p, vimic::params::micPitchId (0))) < 0.01f && std::abs (getParam (p, vimic::params::micHeightId (0)) - 1.5f) < 1e-3f
                    && getParam (p, tlos::params::speakerExcludeId (3)) > 0.5f);
+
+        // The 2L cube: eleven omnis (pattern 1) in a cube, the height layer a metre above the base layer, nothing excluded.
+        if (file.getFileName() == "2L-cube-7.0.4-omni.xml")
+            CHECK (report.fileCount == 11 && std::abs (getParam (p, vimic::params::micPatternId (0)) - 1.0f) < 1e-3f && std::abs (getParam (p, vimic::params::micPatternId (10)) - 1.0f) < 1e-3f
+                   && std::abs (getParam (p, vimic::params::micHeightId (7)) - getParam (p, vimic::params::micHeightId (0)) - 1.0f) < 1e-3f && getParam (p, tlos::params::speakerExcludeId (2)) < 0.5f);
     }
 
-    CHECK (count >= 8);
+    CHECK (count >= 9);
     std::printf ("microphone setups: %d files\n", count);
 }
 

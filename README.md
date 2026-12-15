@@ -48,12 +48,12 @@ distance from it, g_i = k / d_i^a, with k chosen so that the total power is cons
 
 Unlike TriPan, DistPan needs no triangulation and has no virtual speakers; it works with any number of speakers (1 to 64),
 also collinear or irregular layouts, and sources outside the speakers. On the pad, links are drawn to the speakers that get
-a share within 20 dB of the strongest one. The pad always marks the convex hull of the speakers that take part in the panning (a dashed outline with a faint tint inside, the same in every plugin): the edge of
+a share within 20 dB of the strongest one, for the source you hover, drag or select. The pad always marks the convex hull of the speakers that take part in the panning (a dashed outline with a faint tint inside, the same in every plugin): the edge of
 the layout, where the level starts to fall off for a source outside it (see *Level outside the speakers*).
 
 ## Level outside the speakers
 
-Both plugins have the host parameter **Outside rolloff** (0-24 dB, default 6, one slider in the settings window). A source outside
+Both plugins have the host parameter **Outside rolloff** (0-24 dB, default 6, one dial in the window, under Panning). A source outside
 the speaker layout is lowered by `(1 + d)^(-r/6.02)`, where d is the distance in metres from the source to the edge of the
 layout (the convex hull of the speakers) and r the rolloff: each doubling of 1 + d costs r dB, so 6 dB gives -6 dB one
 metre outside and -12 dB three metres outside. Inside the layout and on its edge nothing changes, and the level falls
@@ -84,11 +84,11 @@ from one speaker pair to another. 0 switches the blend off. Positions are shown 
   Inside it the distance of a source does not matter; beyond it the level falls off by the **Outside rolloff** (the distance counted from
   the circle, not from the polygon of the speakers as in the other plugins), so you can see where gain reduction starts. As in the other
   plugins, a layout with no area (a stereo pair, speakers on one line) has no falloff. Differing speaker distances are best corrected with
-  level and delay compensation (not part of this plugin). **Place speakers on circle** (Settings window, Panning) moves every speaker that
+  level and delay compensation (not part of this plugin). **Place speakers on circle** (in the Panning card) moves every speaker that
   takes part (in use and not excluded) to the reference radius, keeping its direction; it is one undo step and works whatever the Edit/View
   menu says.
-- The pad can draw a line between every two neighbouring speakers that VBAP pans between (**Show pairs**), and links from each source to the
-  one or two speakers it feeds.
+- The pad can draw a line between every two neighbouring speakers that VBAP pans between (**Speaker pairs** in the **Show** menu), and links from a source to the
+  one or two speakers it feeds (for the source you hover, drag or select, faintly for the others).
 
 ## ViMiC
 
@@ -107,13 +107,13 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   - **Absolute, cross-fade**: the true delays, held and faded to in steps: good for sources that move a little or jump. A source that moves all the time gives a series of fades, and on average its pitch still follows the Doppler shift.
 
   The two fade settings are only enabled in the cross-fade modes. Switching the mode may click. The plugin reports a latency of 2 samples (the shortest delay of the interpolation).
-- **Direct sound gain** and **Output gain** (dB) set the levels. All of this is in the settings window, which has tabs (Pad, Sound, Delay, Room, Walls and OSC), and is host parameters, so it can be automated.
+- **Direct sound gain** and **Output gain** (dB) set the levels. All of this is in the settings window, which has three tabs (Sound, Room, and Layout and OSC), each divided into titled groups, and is host parameters, so it can be automated.
 - **Source directivity**: every source has a **Yaw** and a **Pattern** too (1 = omni, the default; 0.5 = cardioid, 0 = figure-8), set in the source table, in the source files (`yaw`, `pattern`) or as host parameters. A source that radiates more in one direction is louder in the microphones it faces: its gain is
   `(a + (1 - a) cos φ)^w`, where φ is the angle between the source's yaw and the direction to the microphone and `w` the **Source exponent**; a source never radiates in anti-phase (negative values are 0). The default layout turns every source to face the centre.
   On the pad such a source shows its radiation lobe and an arrow along its yaw. (The manual's "center" and "follow" orientation modes and a free-hand directivity curve are not done.)
 - The pad draws the pickup lobe of every microphone, turned by its yaw. In the microphone table (and in the files, as `yaw` and `pattern`) every microphone has its **Yaw** and **Pattern**. The default
   layout points the microphones outwards. The spread of the sources and the outside rolloff are not used by ViMiC and are hidden.
-- `microphone setups/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross and rings of 4, 5 and 8 microphones, which can be imported in the microphone table.
+- `microphone setups/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 7.1.4 and 5.1.4 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
 - **Early reflections** (the room): with **Reflections** set to 1st or 2nd order the shoebox room adds, for every source and microphone, the paths of the images of the source in the walls: 6 reflections of the first order and 18 of the second (so up to 25 paths for each pair, counting the direct sound). Every reflection has its own delay and its own gain (the distance law, the
   microphone's pattern for the direction it arrives from, the source's pattern for the direction it left in, and the **1st / 2nd order gain**), and is coloured by the **absorption of the walls** it hits: every wall has an absorption in percent of the energy in a low, a middle and a high band (the crossovers are settings) and a surface preset (concrete, glass, wood, carpet, drywall, audience, ...), with "Apply to all". The reflections also go
   through the damping of the air (**Air absorption**, a low-pass). The room is centred on the listener and drawn on the pad while the reflections are on; its size is set in metres, the height too (sources and microphones are at their own heights). A source or microphone outside the walls fades its reflections out over half a metre. **Render threshold** leaves out the weakest reflections to save processing time. Needs memory for the filtered
@@ -125,10 +125,10 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
 ## Coordinates: Cartesian or polar
 
 The host parameters, the position files and the pad always use x and y in metres. How the tables and the pad's readouts show positions is a
-setting (**Coordinates** in the settings window, also in the table windows): **Cartesian** (x, y) or **Polar** (azimuth in degrees,
+setting (the **x, y / Polar** switch above the pad, also in the table windows): **Cartesian** (x, y) or **Polar** (azimuth in degrees,
 counter-clockwise from the front, so +90 is on the left; and distance in metres). In polar mode the table columns are Azimuth and Distance, typing
 one keeps the other, a source at the centre keeps its last azimuth, the pad draws distance rings and azimuth spokes instead of the grid,
-and the tooltip and the label that follows a dragged source give azimuth and distance. TriPan, DistPan and ViMiC start in Cartesian, VecPan in Polar.
+and the hint strip and the label that follows a dragged source give azimuth and distance. TriPan, DistPan and ViMiC start in Cartesian, VecPan in Polar.
 Position files may give `az` and `dist` instead of `x` and `y` for an entry (`x` and `y` win if both are there); exports always write x and y.
 
 ## Undo
@@ -142,7 +142,7 @@ settings that are not edits of the sound stay with the session only: the Edit/Vi
 ## Parameters in the host
 The host lists the global parameters first: the number of sources and speakers, the outside rolloff, the virtual speaker mode and number (TriPan) or
 the rolloff and blur (DistPan) or the centre radius (VecPan). After them come the parameters of each source (x, y, spread, trim, mute, solo, group), of each speaker (x, y, trim, mute,
-solo, exclude, and DistPan's weight) and, in TriPan, the positions of the manual virtual speakers. Hosts that show parameters as a tree (VST3 and AU hosts such as
+solo, exclude, group, and DistPan's weight) and, in TriPan, the positions of the manual virtual speakers. Hosts that show parameters as a tree (VST3 and AU hosts such as
 Cubase, Studio One, Bitwig and Logic) get the same structure as folders: Global, Sources, Speakers and Virtual Speakers, with one folder per source and per speaker.
 
 ## Trim, mute, solo and exclude
@@ -163,21 +163,37 @@ a menu with Mute, Solo and Exclude from panning. Muted or silenced sources and s
 (soloed) badge; excluded speakers are hollow and struck through. The position files carry the settings too (see
 *Saving and loading positions*). Note that the plugins now have a lot of host parameters (about 970 in TriPan, 900 in DistPan), which some hosts list slowly.
 
+## The window
+
+The window is landscape: a large square pad at the left and a column of cards at the right.
+
+- **Above the pad:** the **Show** menu (the plugin's own drawing, links and levels), **x, y / Polar**, **Group** / **Ungroup** and the zoom buttons.
+  Over the column: the channels of the track, **OSC** (its lamp shows whether it is on) and **Settings**.
+- **Sources** and **Speakers** cards: how many are in use, **Edit / View**, and the buttons **Import**, **Export** and **Table**.
+- **Panning** card: the dials of the plugin (room size, outside rolloff; DistPan: **DBAP rolloff** and **DBAP blur**; VecPan: **Centre radius** and
+  **Place speakers on circle**) and, in TriPan, the virtual speakers menu.
+- **Selection** card: the values of the selected sources or speakers (a group or a selection shows the centre of gravity and a dash where values differ):
+  X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern). Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
+  In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it.
+- **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern has a menu of the common microphone characteristics; the microphone table has the global "Restrict polarity" switch at the top.
+- **Hint strip** along the bottom: what is under the mouse with its position and the first gestures for it. The **Hints** switch next to it shows the whole list over the pad.
+
+The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
+its links and the share on each speaker it feeds. Sources are round and speakers square; sources or speakers set to **View** are drawn fainter.
+
 ## Settings window
 
-The **Settings...** button, at the right end of the third row below the two **Table...** buttons, opens a window with what is set once and then left alone, so that the plugin
-window stays uncluttered:
+The **Settings** button at the top right opens a window with what is set once and then left alone:
 
-- **Room**: the room size.
-- **Panning**: the outside rolloff, the virtual speakers menu (TriPan), DistPan's own **DBAP rolloff** and **DBAP blur**, and VecPan's **Centre radius**.
-- **OSC**: the settings and a live view of the traffic (see *OSC control*).
+- **Reset layout**.
+- **OSC**: see below.
+- ViMiC has its model here as well, in tabs.
 
-The window opens beside the plugin window, stays in front of it, and closing it only hides it. The room size is also in the top
-row of the two table windows.
+The window opens beside the plugin window, stays in front of it, and closing it only hides it.
 
 ## Room size
 
-The **Room size** slider (2 to 100 m, default 10; in the settings window and in the sources and speakers tables) sets the half-width of the room: the pad shows that much on each side of the
+The **Room size** dial (2 to 100 m, default 10; in the Panning card) sets the half-width of the room: the pad shows that much on each side of the
 listener, with a grid that follows, and sources and speakers stop at its edge when you drag them. It is saved with the session. Positions
 outside the room are still possible, typed in the tables, loaded from files, or automated by the host, and sound as usual: the room
 only limits the pad. The position parameters reach +-100 m, so the host shows real metres. A new room size shows the whole room again,
@@ -212,7 +228,7 @@ floats or ints; address patterns with wildcards are not supported.
 **ADM-OSC** objects work as well, for sources: `/adm/obj/N/xyz` (three floats from -1 to 1, x right, y front, z is accepted
 and ignored), `x`, `y`, `z`, `aed` (azimuth in degrees counter-clockwise from the front, elevation in degrees, distance 0 to 1),
 `azim`, `elev`, `dist`, `gain` (linear) and `mute`. Normalised positions and distances are fractions of the room half-width (the
-Room size slider); the elevation only shortens the distance, because the plane is flat.
+Room size dial); the elevation only shortens the distance, because the plane is flat.
 
 When sending is on, everything is sent once, then only what changes, at most 30 times a second. **Send as** chooses the own
 addresses, ADM-OSC (positions, gain and mute of the sources) or both. A controller that sends back what it receives does no harm: only
@@ -256,7 +272,7 @@ and the source itself keeps its solid inner circle.
 * **Moving** works as before: drag the inner circle without a modifier.
 * **Only the inner circle takes the mouse.** The spread circle is display only, so a source with a large spread
   never gets in the way of other sources inside it. Sources must be set to Edit.
-* Hover over the pad for a tooltip that reminds you of the gesture.
+* The hint strip at the bottom reminds you of the gestures; the Hints switch shows them all.
 
 How it sounds: the source is panned not from one point but from its position plus 8 points evenly spaced on
 the circle (the idea of MDAP, multiple-direction amplitude panning), and the squared gains are averaged, so the
@@ -278,7 +294,7 @@ automation or table edits of one source do not need the group.
 * **Select:** click a source (the whole group is selected if it is in one); **Shift-click** adds or removes a
   source (with its group); **drag a rectangle** on empty space to select what is inside it (Shift adds to the
   current selection); click empty space to clear. Selected sources have a white ring.
-* **Group / Ungroup:** the buttons in the third row, or **Cmd+G** and **Cmd+Shift+G** (Ctrl on Windows) while
+* **Group / Ungroup:** the buttons above the pad, or **G** and **Shift+G** (also **Cmd+G** and **Cmd+Shift+G**; Reaper keeps those for itself) while
   the pad has the keyboard focus. Grouping a selection that contains members of existing groups merges those
   groups whole. Ungrouping dissolves the whole group of every selected source. A group of one source does not exist.
 * **Moving and shaping a group:** the modifiers are read when you press the mouse button and apply to the whole drag.
@@ -297,12 +313,18 @@ automation or table edits of one source do not need the group.
   least two sources (a group or a selection) and show a readout and the centre of gravity while you drag.
   Double-clicking with Option resets the spread of the group (Option+Cmd: of one source).
 * **Look:** all members of a group take the colour of the member with the lowest number (and get their own colours back when ungrouped); a ring marks the members and a soft band surrounds their outline, with a
-  number "G1", "G2", ... above it. Hovering a grouped source names its group in the tooltip. The table window for
+  number "G1", "G2", ... above it. Hovering a grouped source names its group in the hint strip. The table window for
   sources has a Group column.
 * Groups need sources set to **Edit**. If you lower the number of sources, hidden members keep their group
   but do not move.
 * The source XML files get an optional `group` attribute per source (1 to 32, 0 or missing = none). An import
   where any source has it replaces the groups; a file without it leaves them alone.
+
+### Speaker groups (microphone groups in ViMiC)
+Speakers can be grouped in the same way, for example to move a whole multi-microphone setup in one go. Everything above holds for speakers too, with these
+differences: set **Speakers** to Edit (the sources may stay on View); the groups have a numbering of their own ("Speaker N Group" in the host, a Group column in the speaker table and an optional `group`
+attribute in the speaker files); a selection holds either sources or speakers, never both (a rectangle on the pad takes the sources inside it, or else the speakers); the speakers have no colours of their own, so their groups are drawn in neutral grey
+with the same "G1" tag; there is no spread. **Rotating** a group (Cmd+Shift) in ViMiC also turns the **yaw** of every member by the same angle, so the setup keeps its directions.
 
 ## Virtual (imaginary) speakers
 Speakers that lie on a circle around the listener (5.1, quad, hexagon, octagon, ...) have no unique
@@ -311,7 +333,7 @@ layout a source at the origin used to favour the right front speaker and the sur
 speakers fix this. They take part in the triangulation but are not outputs: the gain a source sends
 to a virtual speaker is shared (at constant power) between the real speakers around it, in inverse
 proportion to their distance from the virtual speaker, so nearer speakers get more. The
-menu on the fourth row selects where they come from:
+menu in the Panning card selects where they come from:
 
 * **Auto** (default): found from the speaker layout. A virtual speaker is added at the listener
   (the origin) when the speakers form a ring around it, and in the middle of angular gaps wider than
@@ -344,26 +366,26 @@ Off if you prefer that. The mode, the number of manual virtual speakers and thei
 XML file records the setting and, for Manual, the virtual speakers (see below).
 
 ## Level meters
-Tick **Show levels** in the third row to see the signal on the pad: a ring around each speaker shows its output level, with a small dot that holds the
-peak for a second, and a thinner ring around each source shows its input level. The scale is -60 to 0 dBFS; the ring is green, amber above -12 dB and red above -3 dB.
+Choose **Speaker levels** and/or **Source levels** in the **Show** menu to see the signal on the pad: a ring around each speaker shows its output level, with a small dot that holds the
+peak for a second, and a thinner ring around each source shows its input level. The scale is -60 to 0 dBFS for sources and -36 to 0 dBFS for speakers (so that small differences between speakers show); speaker rings are green and source rings azure, both turning amber above -12 dB and red above -3 dB.
 It is peak metering, it rises at once and falls in about a second, and the setting is not saved with the session. It costs one pass over the buffers
 and nothing when the toggle is off (the audio thread always records the peaks, the pad only reads them while the toggle is on).
 
 ## Zooming
-The two magnifying-glass buttons, **Zoom In** (+) and **Zoom Out** (-), in the third row change the visible area of the pad. Each press of Zoom In
+The two magnifying-glass buttons, **Zoom In** (+) and **Zoom Out** (-), above the pad change the visible area of the pad. Each press of Zoom In
 zooms a step towards the area that contains all speakers in use and stops when they just fill the pad;
 Zoom Out zooms back in steps until the entire room is shown again, as at start. The view stays
 where it is while you drag speakers, so press Zoom In again after moving them if you want it refitted.
 The grid labels follow the zoom. The zoom is not saved with the session.
 
 ## Edit and View
-In the top rows of the window, one row for sources and one for speakers, a menu switches each kind of
-position between **Edit** (can be dragged in the window) and **View** (locked against dragging and "Reset layout"; importing and exporting still work). By default sources
+In the Sources and Speakers cards a switch sets each kind of
+position to **Edit** (can be dragged in the window) and **View** (locked against dragging and "Reset layout"; importing and exporting still work). By default sources
 are set to Edit and speakers to View. The choice is saved with the session. It only affects the
 window: automation from the host can still move everything.
 
 ## Saving and loading positions
-The export and import buttons on the sources and speakers rows save and load source and speaker positions as XML files, with a
+**Import** and **Export** with the buttons in the headers of the Sources and Speakers cards save and load source and speaker positions as XML files, with a
 file dialog each time. Sources and speakers are separate files:
 ```xml
 <TriPanSpeakers version="1" count="3" virtual="manual">
@@ -394,7 +416,7 @@ kind is set to Edit or View.
 
 ## Speaker presets
 The `speaker layouts/` folder has ready-made speaker layouts in the same XML format. Load one with
-"Import speakers...". Number of Speakers is adjusted to
+"Import speakers…" (Import button). Number of Speakers is adjusted to
 the preset automatically when the track has enough outputs. Angles are azimuths clockwise from the front and speakers are on a 5 m circle. The 5.1 and 7.1
 presets have the usual channel order (L, R, C, LFE, Ls, Rs ...); the LFE is placed halfway between you and the centre speaker
 and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker table, or

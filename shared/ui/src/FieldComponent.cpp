@@ -5,6 +5,7 @@
     @brief Drawing, hit-testing, dragging, spread editing, virtual speaker editing and zoom of the XY pad. */
 
 #include "tlos/FieldComponent.h"
+#include "tlos/LookAndFeel.h"
 #include "tlos/Parameters.h"
 
 #include "tlos/Groups.h"
@@ -32,9 +33,9 @@ constexpr double kZoomStep = 1.5;
 /// Never zoom in closer than +-2 m (or the whole room, if that is smaller).
 constexpr double kMinHalf = 2.0;
 /// Mouse grab distance in pixels for speakers and virtual speakers (sources use FieldComponent::kSourceRadius).
-constexpr float kGrabRadius = 13.0f;
-/// Space in pixels around the plane for the axis labels.
-constexpr float kMargin = 22.0f;
+constexpr float kGrabRadius = 14.0f;
+/// Space in pixels around the plane (the labels are drawn inside it).
+constexpr float kMargin = 0.0f;
 
 /** Own colour of source `index`: hues spaced by the golden ratio, so neighbours are easy to tell apart. */
 juce::Colour individualColour (int index)
@@ -62,15 +63,6 @@ FieldComponent::FieldComponent (SpatialProcessor& p)
         spkSoloRaw[(size_t) i] = apvts.getRawParameterValue (params::speakerSoloId (i));
     }
 
-    baseTooltip = "Drag a source (its inner circle) to move it with the rest of its group or selection. "
-                  "Shift-click adds to the selection; drag on empty space to select several. "
-                  "Cmd+G groups the selection, Cmd+Shift+G ungroups it.\n"
-                  "Cmd-drag: move one source alone.\n"
-                  "Option-drag up/down: spread of the group (+Cmd: of one source). Option-double-click resets it.\n"
-                  "Option+Shift-drag up/down: move the group's sources apart / together.\n"
-                  "Cmd+Shift-drag up/down: rotate the group counter-clockwise / clockwise.\n"
-                  "Right-click a source or speaker: mute, solo, exclude from panning (speakers).";
-    setTooltip (baseTooltip);
     setWantsKeyboardFocus (true);
 
     viewHalf = lastRoomHalf = roomHalf();
@@ -97,17 +89,16 @@ void FieldComponent::paintBackdrop (juce::Graphics&) {}
 
 namespace
 {
-/** Tints a region and draws its outline dashed, in the colour of the speaker lines (TriPan's triangulation, VecPan's pairs). */
+/** Tints a region faintly and draws its outline dashed, in a neutral grey. */
 void paintRegion (juce::Graphics& g, const juce::Path& region)
 {
-    const auto blue = juce::Colour (0xff7aa2c8);
-    g.setColour (blue.withAlpha (0.06f));
+    g.setColour (colours::muted.withAlpha (0.04f));
     g.fillPath (region);
 
     juce::Path dashed;
     const float dashes[] { 5.0f, 4.0f };
     juce::PathStrokeType (1.2f).createDashedStroke (dashed, region, dashes, 2);
-    g.setColour (blue.withAlpha (0.65f));
+    g.setColour (colours::muted.withAlpha (0.25f));
     g.fillPath (dashed);
 }
 }
@@ -146,12 +137,18 @@ void FieldComponent::paintFalloffCircle (juce::Graphics& g, double radius) const
 
 SourceGains FieldComponent::getLinkGains (int, Vec2, double) const { return {}; }
 
-void FieldComponent::setShowLevels (bool shouldShow)
+void FieldComponent::setShowSpeakerLevels (bool shouldShow)
 {
-    showLevels = shouldShow;
-    sourceLevels.fill (0.0f);
+    showSpeakerLevels = shouldShow;
     speakerLevels.fill (0.0f);
     speakerHold.fill (0.0f);
+    repaint();
+}
+
+void FieldComponent::setShowSourceLevels (bool shouldShow)
+{
+    showSourceLevels = shouldShow;
+    sourceLevels.fill (0.0f);
     repaint();
 }
 
@@ -294,35 +291,73 @@ void FieldComponent::notifySelectionChanged()
         onSelectionChanged();
 }
 
-void FieldComponent::setSelection (std::vector<int> sources)
+bool FieldComponent::canEdit (bool ofSources) const
 {
-    const int n = activeSources();
-    sources.erase (std::remove_if (sources.begin(), sources.end(), [n] (int s) { return s < 0 || s >= n; }), sources.end());
-    std::sort (sources.begin(), sources.end());
-    sources.erase (std::unique (sources.begin(), sources.end()), sources.end());
+    return ofSources ? processor.canEditSources() : processor.canEditSpeakers();
+}
 
-    if (sources == selection)
+int FieldComponent::activeCount (bool ofSources) const
+{
+    return ofSources ? activeSources() : activeSpeakers();
+}
+
+bool FieldComponent::isSelected (bool ofSources, int index) const
+{
+    return selectionIsSpeakers == ! ofSources && std::binary_search (selection.begin(), selection.end(), index);
+}
+
+void FieldComponent::setSelectionOf (bool ofSources, std::vector<int> indices)
+{
+    const int n = activeCount (ofSources);
+    indices.erase (std::remove_if (indices.begin(), indices.end(), [n] (int s) { return s < 0 || s >= n; }), indices.end());
+    std::sort (indices.begin(), indices.end());
+    indices.erase (std::unique (indices.begin(), indices.end()), indices.end());
+
+    const bool speakers = ! ofSources && ! indices.empty();   // an empty selection holds sources
+    if (indices == selection && speakers == selectionIsSpeakers)
         return;
 
-    selection = std::move (sources);
+    selection = std::move (indices);
+    selectionIsSpeakers = speakers;
     repaint();
     notifySelectionChanged();
 }
 
-std::vector<int> FieldComponent::movingSet (int source) const
+void FieldComponent::setSelection (std::vector<int> sources)
 {
-    if (std::binary_search (selection.begin(), selection.end(), source))
+    setSelectionOf (true, std::move (sources));
+}
+
+void FieldComponent::setSpeakerSelection (std::vector<int> speakers)
+{
+    setSelectionOf (false, std::move (speakers));
+}
+
+std::vector<int> FieldComponent::movingSetFor (bool ofSources, int index) const
+{
+    if (isSelected (ofSources, index))
         return selection;
 
-    return processor.getSourceGroups().membersOf (source, activeSources());
+    return (ofSources ? processor.getSourceGroups() : processor.getSpeakerGroups()).membersOf (index, activeCount (ofSources));
+}
+
+std::vector<int> FieldComponent::movingSet (int source) const
+{
+    return movingSetFor (true, source);
+}
+
+std::vector<int> FieldComponent::movingSpeakerSet (int speaker) const
+{
+    return movingSetFor (false, speaker);
 }
 
 bool FieldComponent::canGroupSelection() const
 {
-    if (! processor.canEditSources() || selection.size() < 2)
+    const bool ofSources = ! selectionIsSpeakers;
+    if (! canEdit (ofSources) || selection.size() < 2)
         return false;
 
-    auto g = processor.getSourceGroups();
+    auto g = ofSources ? processor.getSourceGroups() : processor.getSpeakerGroups();
     const auto before = g;
     g.group (selection);
     return ! (g == before);
@@ -330,10 +365,11 @@ bool FieldComponent::canGroupSelection() const
 
 bool FieldComponent::canUngroupSelection() const
 {
-    if (! processor.canEditSources())
+    const bool ofSources = ! selectionIsSpeakers;
+    if (! canEdit (ofSources))
         return false;
 
-    const auto g = processor.getSourceGroups();
+    const auto g = ofSources ? processor.getSourceGroups() : processor.getSpeakerGroups();
     return std::any_of (selection.begin(), selection.end(), [&] (int s) { return g.groupOf (s) > 0; });
 }
 
@@ -342,11 +378,12 @@ bool FieldComponent::groupSelection()
     if (! canGroupSelection())
         return false;
 
-    auto g = processor.getSourceGroups();
+    const bool ofSources = ! selectionIsSpeakers;
+    auto g = ofSources ? processor.getSourceGroups() : processor.getSpeakerGroups();
     g.group (selection);
-    processor.setSourceGroups (g);
-    groups = g;
-    setSelection (g.membersOf (selection.front(), activeSources())); // the selection grows to the merged group
+    if (ofSources) { processor.setSourceGroups (g); groups = g; }
+    else           { processor.setSpeakerGroups (g); speakerGroups = g; }
+    setSelectionOf (ofSources, g.membersOf (selection.front(), activeCount (ofSources))); // the selection grows to the merged group
     repaint();
     notifySelectionChanged();
     return true;
@@ -357,10 +394,11 @@ bool FieldComponent::ungroupSelection()
     if (! canUngroupSelection())
         return false;
 
-    auto g = processor.getSourceGroups();
+    const bool ofSources = ! selectionIsSpeakers;
+    auto g = ofSources ? processor.getSourceGroups() : processor.getSpeakerGroups();
     g.ungroup (selection);
-    processor.setSourceGroups (g);
-    groups = g;
+    if (ofSources) { processor.setSourceGroups (g); groups = g; }
+    else           { processor.setSpeakerGroups (g); speakerGroups = g; }
     repaint();
     notifySelectionChanged();
     return true;
@@ -368,8 +406,11 @@ bool FieldComponent::ungroupSelection()
 
 bool FieldComponent::keyPressed (const juce::KeyPress& key)
 {
-    if (key.getModifiers().isCommandDown() && juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode()) == 'G')
-        return key.getModifiers().isShiftDown() ? ungroupSelection() : groupSelection();
+    // G / Shift+G, and Cmd+G / Cmd+Shift+G. A host may keep the Cmd combinations for itself (Reaper does: Cmd+G is its own group command), so the
+    // plain keys are the ones that always arrive; with Option or Ctrl (Windows: Ctrl is the Cmd key) held it is some other shortcut.
+    const auto mods = key.getModifiers();
+    if (juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode()) == 'G' && ! mods.isAltDown() && (mods.isCommandDown() || ! mods.isCtrlDown()))
+        return mods.isShiftDown() ? ungroupSelection() : groupSelection();
 
     if (key == juce::KeyPress::escapeKey && ! selection.empty())
     {
@@ -400,23 +441,96 @@ juce::String FieldComponent::positionText (const Handle& h) const
     return "x " + juce::String (clean (p.x), 2) + " m, y " + juce::String (clean (p.y), 2) + " m";
 }
 
-juce::String FieldComponent::getTooltip()
+Hint FieldComponent::getHint() const
 {
-    if (hovered)
+   #if JUCE_MAC
+    const juce::String cmd ("Cmd"), option ("Option");
+   #else
+    const juce::String cmd ("Ctrl"), option ("Alt");
+   #endif
+    const juce::String shift ("Shift"), drag ("Drag"), click ("Click"), doubleClick ("Double-click"), rightClick ("Right-click");
+
+    Hint hint;
+    const auto subject = dragging ? dragging : hovered;
+
+    if (subject)
     {
-        auto text = nameOf (*hovered) + ": " + positionText (*hovered) + "\n";
-
-        if (hovered->isSource)
-        {
-            const int id = groups.groupOf (hovered->index);
-            if (id > 0)
-                text += "Group " + juce::String (id) + " (" + juce::String (groups.sizeOf (id, activeSources())) + " sources)\n";
-        }
-
-        return text + baseTooltip;
+        hint.heading = nameOf (*subject);
+        hint.position = positionText (*subject);
     }
 
-    return baseTooltip;
+    if (subject && subject->isSource)
+    {
+        const auto current = processor.getSourceGroups();
+        hint.colour = sourceColour (subject->index, current);
+        if (const int id = current.groupOf (subject->index); id > 0)
+            hint.group = "Group " + juce::String (id) + " (" + juce::String (current.sizeOf (id, activeSources())) + " sources)";
+
+        if (! processor.canEditSources())
+        {
+            hint.groups = { { "Move", { { { drag }, "Set Sources to Edit first" } } },
+                            { "More", { { { rightClick }, "Mute or solo" } } } };
+            return hint;
+        }
+
+        hint.groups.push_back ({ "Move", { { { drag }, "Move it (and its group)" },
+                                           { { cmd, drag }, "Move this one only" } } });
+
+        HintGroup shape { juce::String (juce::CharPointer_UTF8 ("Shape \xc2\xb7 drag up or down")), {} };
+        HintGroup more { "More", {} };
+        if (processor.usesSpread())
+        {
+            shape.rows.push_back ({ { option, drag }, "Spread wider / narrower" });
+            more.rows.push_back ({ { option, doubleClick }, "Reset spread" });
+        }
+        shape.rows.push_back ({ { option, shift, drag }, "Group apart / together" });
+        shape.rows.push_back ({ { cmd, shift, drag }, "Rotate the group" });
+        more.rows.push_back ({ { rightClick }, "Mute or solo" });
+        hint.groups.push_back (std::move (shape));
+        hint.groups.push_back (std::move (more));
+    }
+    else if (subject && subject->isVirtual)
+    {
+        hint.groups = { { "Move", { { { drag }, "Move it" } } },
+                        { "More", { { { doubleClick }, "Remove it" } } } };
+    }
+    else if (subject)
+    {
+        const auto noun = processor.getOutputNoun();
+        const auto current = processor.getSpeakerGroups();
+        if (const int id = current.groupOf (subject->index); id > 0)
+            hint.group = "Group " + juce::String (id) + " (" + juce::String (current.sizeOf (id, activeSpeakers())) + " " + noun.toLowerCase() + "s)";
+
+        if (! processor.canEditSpeakers())
+        {
+            hint.groups = { { "Move", { { { drag }, "Set " + noun + "s to Edit first" } } },
+                            { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
+            return hint;
+        }
+
+        hint.groups = { { "Move", { { { drag }, "Move it (and its group)" },
+                                    { { cmd, drag }, "Move this one only" } } },
+                        { juce::String (juce::CharPointer_UTF8 ("Shape \xc2\xb7 drag up or down")), { { { option, shift, drag }, "Group apart / together" },
+                                                                                                       { { cmd, shift, drag }, "Rotate the group" } } },
+                        { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
+    }
+    else
+    {
+        hint.heading = "Pad";
+
+        if (processor.canEditSources() || processor.canEditSpeakers())
+            hint.groups = { { "Select", { { { drag }, "Draw a box around sources or " + processor.getOutputNoun().toLowerCase() + "s" },
+                                          { { shift, click }, "Add or remove one" } } },
+                            { "Group the selection", { { { "G" }, "Group (or Cmd G)" },
+                                                       { { shift, "G" }, "Ungroup" } } } };
+        else
+            hint.groups = { { "Everything is locked", { { { click }, "Set Sources or " + processor.getOutputNoun() + "s to Edit to move them" } } } };
+
+        if (canEditVirtualSpeakers())
+            hint.groups.push_back ({ "Virtual speakers", { { { doubleClick }, "Add one here" } } });
+    }
+
+    return hint;
 }
 
 void FieldComponent::writeDragPositions (const std::vector<Vec2>& positions)
@@ -427,19 +541,20 @@ void FieldComponent::writeDragPositions (const std::vector<Vec2>& positions)
         prm->setValueNotifyingHost (prm->convertTo0to1 (clamped));
     };
 
+    const bool ofSources = ! dragging || dragging->isSource;
     for (size_t i = 0; i < dragSources.size() && i < positions.size(); ++i)
     {
-        set (srcXp[(size_t) dragSources[i]], positions[i].x);
-        set (srcYp[(size_t) dragSources[i]], positions[i].y);
+        set (parameter ({ ofSources, dragSources[i] }, 'x'), positions[i].x);
+        set (parameter ({ ofSources, dragSources[i] }, 'y'), positions[i].y);
     }
 }
 
 void FieldComponent::moveSelectionTo (juce::Point<float> p)
 {
-    if (dragSources.empty() || ! processor.canEditSources())
+    if (dragSources.empty() || ! dragging || ! canEdit (dragging->isSource))
         return;
 
-    // The grabbed source goes to the pointer and the others keep their offsets to it; the movement is
+    // The grabbed handle goes to the pointer and the others keep their offsets to it; the movement is
     // limited as a whole, so that the shape never changes when a member would leave the pad.
     const auto pos = fromView (p);
     const auto delta = tlos::clampTranslation (dragStart, { pos.x - dragGrabStart.x, pos.y - dragGrabStart.y },
@@ -459,16 +574,44 @@ void FieldComponent::updateMarqueeSelection()
     if (! marquee)
         return;
 
-    std::vector<int> picked = marqueeBase;
     const auto inside = marquee->expanded (0.0f);
-    for (int s = 0; s < activeSources(); ++s)
+    const auto pick = [&] (bool ofSources)
     {
-        const auto pos = position ({ true, s });
-        if (inside.contains (toView (pos.x, pos.y)))
-            for (const int member : groups.membersOf (s, activeSources()))
-                picked.push_back (member);
+        std::vector<int> picked;
+        if (! canEdit (ofSources))
+            return picked;
+
+        const auto& g = groupsOf (ofSources);
+        for (int s = 0; s < activeCount (ofSources); ++s)
+        {
+            const auto pos = position ({ ofSources, s });
+            if (inside.contains (toView (pos.x, pos.y)))
+                for (const int member : g.membersOf (s, activeCount (ofSources)))
+                    picked.push_back (member);
+        }
+        return picked;
+    };
+
+    // The rectangle extends a selection of the kind it holds; otherwise it takes the sources, or the speakers if no source is inside.
+    bool ofSources = true;
+    std::vector<int> picked;
+    if (! marqueeBase.empty())
+    {
+        ofSources = ! marqueeBaseIsSpeakers;
+        picked = marqueeBase;
+        const auto more = pick (ofSources);
+        picked.insert (picked.end(), more.begin(), more.end());
     }
-    setSelection (std::move (picked));
+    else
+    {
+        picked = pick (true);
+        if (picked.empty())
+        {
+            picked = pick (false);
+            ofSources = false;
+        }
+    }
+    setSelectionOf (ofSources, std::move (picked));
 }
 
 bool FieldComponent::canEditVirtualSpeakers() const
@@ -607,6 +750,9 @@ void FieldComponent::timerCallback()
     }
     mix (lastRoomHalf);
     mix (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 1.0 : 0.0);   // the grid follows the mode
+    mix (processor.canEditSources() ? 1.0 : 0.0);                                                // a kind on View recedes
+    mix (processor.canEditSpeakers() ? 2.0 : 0.0);
+    mix (overlayStateKey());
 
     excludedSpeakers = processor.getExcludedSpeakers();
 
@@ -635,14 +781,23 @@ void FieldComponent::timerCallback()
     }
     for (int i = 0; i < n; ++i)
         mix ((double) groups.groupOf (i));
+
+    const auto currentSpeakerGroups = processor.getSpeakerGroups();
+    if (! (currentSpeakerGroups == speakerGroups))
+    {
+        speakerGroups = currentSpeakerGroups;
+        notifySelectionChanged();
+    }
+    for (int i = 0; i < m; ++i)
+        mix (5000.0 + (double) speakerGroups.groupOf (i));
     for (const int s : selection)
-        mix (1000.0 + s);
+        mix ((selectionIsSpeakers ? 3000.0 : 1000.0) + s);
     if (marquee)
         mix (marquee->getWidth() + marquee->getHeight());
 
-    // Sources that are no longer in use can not stay selected.
-    if (! selection.empty() && selection.back() >= n)
-        setSelection (selection);
+    // Sources or speakers that are no longer in use can not stay selected.
+    if (! selection.empty() && selection.back() >= activeCount (! selectionIsSpeakers))
+        setSelectionOf (! selectionIsSpeakers, selection);
 
     virtualSpeakers = processor.getVirtualSpeakers();
     mix ((double) processor.getVirtualMode());
@@ -655,19 +810,19 @@ void FieldComponent::timerCallback()
 
     updateOverlay (processor.getIncludedSpeakers(), virtualSpeakers);
 
-    if (showLevels)
+    if (showSourceLevels || showSpeakerLevels)
     {
-        // Peak levels on a -60..0 dB scale: they rise at once and fall by 0.05 per tick (about 1.2 s for the whole scale at 30 Hz);
-        // a speaker's hold mark stays for 1 s and then falls with the level.
-        const auto toScale = [] (float peak) { return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -60.0f) + 60.0f) / 60.0f); };
-        for (int s = 0; s < kMaxChannels; ++s)
+        // Peak levels on a -60..0 dB scale for sources and a -48..0 dB scale for speakers: they rise at once and fall by 0.05 of the
+        // scale per tick; a speaker's hold mark stays for 1 s and then falls with the level.
+        const auto toScale = [] (float peak, float rangeDb) { return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -rangeDb) + rangeDb) / rangeDb); };
+        for (int s = 0; showSourceLevels && s < kMaxChannels; ++s)
         {
             const float peak = processor.takeInputPeak (s);
-            sourceLevels[(size_t) s] = s < n ? std::max (toScale (peak), sourceLevels[(size_t) s] - 0.05f) : 0.0f;
+            sourceLevels[(size_t) s] = s < n ? std::max (toScale (peak, kSourceMeterRangeDb), sourceLevels[(size_t) s] - 0.05f) : 0.0f;
         }
-        for (int i = 0; i < kMaxChannels; ++i)
+        for (int i = 0; showSpeakerLevels && i < kMaxChannels; ++i)
         {
-            const float level = toScale (processor.takeOutputPeak (i));
+            const float level = toScale (processor.takeOutputPeak (i), kSpeakerMeterRangeDb);
             auto& shown = speakerLevels[(size_t) i];
             shown = i < m ? std::max (level, shown - 0.05f) : 0.0f;
             if (shown >= speakerHold[(size_t) i])
@@ -699,134 +854,108 @@ void FieldComponent::paint (juce::Graphics& g)
 {
     const auto plane = planeBounds();
 
-    g.setColour (juce::Colour (0xff15181d));
-    g.fillRoundedRectangle (plane, 6.0f);
+    g.setColour (colours::panel);
+    g.fillRoundedRectangle (plane, 12.0f);
 
-    // Grid. The spacing follows the zoom: minor lines every 1 / 0.5 / 0.25 m, stronger major lines
-    // every 5 / 2 / 1 m, and the axes (x = 0, y = 0) strongest. Major lines are labelled at the edges.
-    const double minorStep = niceStepBelow (viewHalf / 6.0);   // 1 m for the default room, 10 m for a 100 m room
-    const double majorStep = 5.0 * minorStep;
-
+    // The grid follows the coordinate mode: straight x, y lines, or range rings around the listener with a spoke every
+    // 30 degrees. The spacing follows the zoom: 2 m for the default room.
+    const double ringStep = niceStepBelow (viewHalf / 4.0);
+    const bool polar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
     const auto formatMetres = [] (double v) { return juce::String (v, juce::approximatelyEqual (std::fmod (std::abs (v), 1.0), 0.0) ? 0 : 1) + " m"; };
 
     g.saveState();
-    g.reduceClipRegion (plane.toNearestInt());
-
-    const auto drawLines = [&] (bool vertical)
     {
-        const double centre = vertical ? viewCentre.x : viewCentre.y;
-        const long first = (long) std::ceil ((centre - viewHalf) / minorStep - 1e-9);
-        const long last  = (long) std::floor ((centre + viewHalf) / minorStep + 1e-9);
+        juce::Path clip;
+        clip.addRoundedRectangle (plane, 12.0f);
+        g.reduceClipRegion (clip);
+    }
 
-        for (long n = first; n <= last; ++n)
-        {
-            const double v = (double) n * minorStep;
-            const bool axis = n == 0;
-            const bool major = std::abs (std::remainder (v, majorStep)) < 1e-9;
+    const auto origin = toView (0.0, 0.0);
+    const double pixelsPerMetreOfView = (double) plane.getWidth() / (2.0 * viewHalf);
+    const double reach = std::hypot (std::abs (viewCentre.x) + viewHalf, std::abs (viewCentre.y) + viewHalf);   // farthest visible distance
 
-            g.setColour (juce::Colours::white.withAlpha (axis ? 0.35f : major ? 0.16f : 0.06f));
-            const auto a = vertical ? toView (v, viewCentre.y - viewHalf) : toView (viewCentre.x - viewHalf, v);
-            const auto b = vertical ? toView (v, viewCentre.y + viewHalf) : toView (viewCentre.x + viewHalf, v);
-            g.drawLine (a.x, a.y, b.x, b.y, axis ? 1.5f : 1.0f);
+    g.setFont (uiFont (11.0f));
 
-            // Labels sit at the edges; skip lines right at an edge so that labels never collide in the corners.
-            const bool nearEdge = vertical ? (a.x < plane.getX() + 26.0f || a.x > plane.getRight() - 26.0f)
-                                           : (a.y < plane.getY() + 16.0f || a.y > plane.getBottom() - 20.0f);
-            if (major && ! nearEdge)
-            {
-                g.setColour (juce::Colours::white.withAlpha (0.45f));
-                g.setFont (juce::FontOptions (11.0f));
-                if (vertical)
-                    g.drawText (formatMetres (v), juce::Rectangle<float> (a.x - 25.0f, plane.getBottom() - 15.0f, 50.0f, 13.0f), juce::Justification::centred);
-                else
-                    g.drawText (formatMetres (v), juce::Rectangle<float> (plane.getX() + 4.0f, a.y - 14.0f, 50.0f, 13.0f), juce::Justification::left);
-            }
-        }
-    };
-    // Polar mode: rings of equal distance and spokes of equal azimuth around the listener instead of the x / y lines.
-    const auto drawPolarGrid = [&]
+    if (! polar)
     {
-        const auto origin = toView (0.0, 0.0);
-        const double scale = (double) plane.getWidth() / (2.0 * viewHalf);              // pixels per metre
-        const double reach = std::hypot (std::abs (viewCentre.x) + viewHalf, std::abs (viewCentre.y) + viewHalf);   // farthest visible distance
-
-        // Rings, labelled in metres.
-        for (long n = 1; (double) n * minorStep <= reach + 1e-9; ++n)
+        // Lines of constant x, labelled along the bottom edge, and of constant y, labelled along the left one.
+        // The two axes through the listener are a little stronger.
+        const auto label = [&] (double metres, juce::Rectangle<float> box, juce::Justification just)
         {
-            const double r = (double) n * minorStep;
-            const bool major = std::abs (std::remainder (r, majorStep)) < 1e-9;
-            g.setColour (juce::Colours::white.withAlpha (major ? 0.16f : 0.06f));
-            const float radius = (float) (r * scale);
-            g.drawEllipse (origin.x - radius, origin.y - radius, 2.0f * radius, 2.0f * radius, 1.0f);
+            g.setColour (colours::muted.withAlpha (0.8f));
+            g.drawText (formatMetres (metres), box, just);
+        };
 
-            // Labelled on the 45 degree diagonal to the front right: speakers and sources often sit on the axes.
-            const auto label = toView (r * 0.70710678, r * 0.70710678);
-            if (major && plane.contains (label) && label.x < plane.getRight() - 50.0f && label.y > plane.getY() + 16.0f)
-            {
-                g.setColour (juce::Colours::white.withAlpha (0.45f));
-                g.setFont (juce::FontOptions (11.0f));
-                g.drawText (formatMetres (r), juce::Rectangle<float> (label.x + 3.0f, label.y - 14.0f, 50.0f, 13.0f), juce::Justification::left);
-            }
+        for (long k = (long) std::ceil ((viewCentre.x - viewHalf) / ringStep); (double) k * ringStep <= viewCentre.x + viewHalf; ++k)
+        {
+            const float x = toView ((double) k * ringStep, 0.0).x;
+            g.setColour (k == 0 ? colours::line.brighter (0.12f) : colours::grid);
+            g.drawLine (x, plane.getY(), x, plane.getBottom(), 1.0f);
+            if (x > plane.getX() + 40.0f && x < plane.getRight() - 24.0f)   // clear of the y labels
+                label ((double) k * ringStep, { x + 4.0f, plane.getBottom() - 17.0f, 50.0f, 13.0f }, juce::Justification::left);
         }
 
-        // Spokes every 15 degrees, stronger every 30, strongest on the axes. Azimuth is counter-clockwise from the front.
-        for (int deg = 0; deg < 360; deg += 15)
+        for (long k = (long) std::ceil ((viewCentre.y - viewHalf) / ringStep); (double) k * ringStep <= viewCentre.y + viewHalf; ++k)
         {
-            const bool axis = deg % 90 == 0, major = deg % 30 == 0;
-            const double a = deg * juce::MathConstants<double>::pi / 180.0;
-            const double dx = -std::sin (a), dy = std::cos (a);   // plane direction (x right, y front)
-            const auto end = toView (dx * reach, dy * reach);
-            g.setColour (juce::Colours::white.withAlpha (axis ? 0.35f : major ? 0.16f : 0.06f));
-            g.drawLine (origin.x, origin.y, end.x, end.y, axis ? 1.5f : 1.0f);
-
-            // Label where the spoke leaves the visible plane (slab method on the view rectangle).
-            if (major)
-            {
-                const double vx = dx, vy = -dy;   // view direction (y grows downwards)
-                double tMax = 1e9;
-                if (std::abs (vx) > 1e-9)
-                    tMax = std::min (tMax, std::max (((double) plane.getX() - origin.x) / vx, ((double) plane.getRight() - origin.x) / vx));
-                if (std::abs (vy) > 1e-9)
-                    tMax = std::min (tMax, std::max (((double) plane.getY() - origin.y) / vy, ((double) plane.getBottom() - origin.y) / vy));
-
-                if (tMax > 0.0 && tMax < 1e8)
-                {
-                    const double t = tMax - 16.0;
-                    const juce::Point<float> at ((float) (origin.x + vx * t), (float) (origin.y + vy * t));
-                    if (plane.contains (at))
-                    {
-                        const int shown = (int) wrapAzimuth ((double) deg);
-                        g.setColour (juce::Colours::white.withAlpha (0.45f));
-                        g.setFont (juce::FontOptions (11.0f));
-                        g.drawText (juce::String (shown) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0")),
-                                    juce::Rectangle<float> (34.0f, 13.0f).withCentre (at), juce::Justification::centred);
-                    }
-                }
-            }
+            const float y = toView (0.0, (double) k * ringStep).y;
+            g.setColour (k == 0 ? colours::line.brighter (0.12f) : colours::grid);
+            g.drawLine (plane.getX(), y, plane.getRight(), y, 1.0f);
+            if (y > plane.getY() + 24.0f && y < plane.getBottom() - 24.0f)
+                label ((double) k * ringStep, { plane.getX() + 6.0f, y - 15.0f, 50.0f, 13.0f }, juce::Justification::left);
         }
-    };
-
-    if (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
-    {
-        drawPolarGrid();
     }
     else
     {
-        drawLines (true);
-        drawLines (false);
+        for (long n = 1; (double) n * ringStep <= reach + 1e-9; ++n)
+        {
+            const double r = (double) n * ringStep;
+            const float radius = (float) (r * pixelsPerMetreOfView);
+            g.setColour (colours::grid);
+            g.drawEllipse (origin.x - radius, origin.y - radius, 2.0f * radius, 2.0f * radius, 1.0f);
+
+            // Labelled on the 45 degree diagonal to the front right: speakers and sources often sit on the axes.
+            const auto at = toView (r * 0.70710678, r * 0.70710678);
+            if (plane.reduced (8.0f, 24.0f).contains (at))
+            {
+                g.setColour (colours::muted.withAlpha (0.8f));
+                g.drawText (formatMetres (r), juce::Rectangle<float> (at.x + 4.0f, at.y - 15.0f, 50.0f, 13.0f), juce::Justification::left);
+            }
+        }
+
+        // Spokes. Azimuth is counter-clockwise from the front.
+        for (int deg = 0; deg < 360; deg += 30)
+        {
+            const double a = deg * juce::MathConstants<double>::pi / 180.0;
+            const double dx = -std::sin (a), dy = std::cos (a);   // plane direction (x right, y front)
+            const auto end = toView (dx * reach, dy * reach);
+            g.setColour (colours::grid);
+            g.drawLine (origin.x, origin.y, end.x, end.y, 1.0f);
+
+            // Label where the spoke leaves the visible plane (slab method on the view rectangle).
+            const double vx = dx, vy = -dy;   // view direction (y grows downwards)
+            double tMax = 1e9;
+            if (std::abs (vx) > 1e-9)
+                tMax = std::min (tMax, std::max (((double) plane.getX() - origin.x) / vx, ((double) plane.getRight() - origin.x) / vx));
+            if (std::abs (vy) > 1e-9)
+                tMax = std::min (tMax, std::max (((double) plane.getY() - origin.y) / vy, ((double) plane.getBottom() - origin.y) / vy));
+
+            if (deg != 0 && tMax > 0.0 && tMax < 1e8)   // "FRONT" stands at 0
+            {
+                const double t = tMax - 18.0;
+                const juce::Point<float> at ((float) (origin.x + vx * t), (float) (origin.y + vy * t));
+                if (plane.contains (at))
+                {
+                    g.setColour (colours::muted.withAlpha (0.8f));
+                    g.drawText (juce::String ((int) wrapAzimuth ((double) deg)) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0")),
+                                juce::Rectangle<float> (34.0f, 13.0f).withCentre (at), juce::Justification::centred);
+                }
+            }
+        }
     }
 
-    g.restoreState();
-
-    g.setColour (juce::Colours::white.withAlpha (0.45f));
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("Front", juce::Rectangle<float> (plane.getCentreX() - 30.0f, plane.getY() - 18.0f, 60.0f, 16.0f),
-                juce::Justification::centred);
-    g.drawText ("Back", juce::Rectangle<float> (plane.getCentreX() - 30.0f, plane.getBottom() + 2.0f, 60.0f, 16.0f),
-                juce::Justification::centred);
-
-    g.saveState();
-    g.reduceClipRegion (plane.toNearestInt());
+    g.setColour (colours::muted);
+    g.setFont (uiFont (11.0f).withExtraKerningFactor (0.12f));
+    g.drawText ("FRONT", juce::Rectangle<float> (plane.getCentreX() - 30.0f, plane.getY() + 7.0f, 60.0f, 14.0f), juce::Justification::centred);
 
     const int n = activeSources(), m = activeSpeakers();
 
@@ -836,48 +965,53 @@ void FieldComponent::paint (juce::Graphics& g)
         paintOverlay (g);
 
     // Groups: a soft band around the members of each group (the outline of the convex hull, widened), in the
-    // group's colour, with its number above the top member.
-    for (int id = 1; id <= tlos::SourceGroups::kMaxGroupId; ++id)
+    // group's colour, with its number above the top member. Speaker groups are drawn the same way in a neutral colour (speakers have none of their own).
+    for (const bool ofSources : { true, false })
     {
-        if (groups.sizeOf (id, n) < 2)
-            continue;
+        const auto& kindGroups = groupsOf (ofSources);
+        const int count = ofSources ? n : m;
+        for (int id = 1; id <= tlos::SourceGroups::kMaxGroupId; ++id)
+        {
+            if (kindGroups.sizeOf (id, count) < 2)
+                continue;
 
-        std::vector<Vec2> pts;
-        std::vector<int> members;
-        for (int s = 0; s < n; ++s)
-            if (groups.groupOf (s) == id)
+            std::vector<Vec2> pts;
+            std::vector<int> members;
+            for (int s = 0; s < count; ++s)
+                if (kindGroups.groupOf (s) == id)
+                {
+                    const auto pos = position ({ ofSources, s });
+                    pts.push_back ({ pos.x, pos.y });
+                    members.push_back (s);
+                }
+
+            const auto groupTint = ofSources ? sourceColour (members.front(), groups) : colours::output;
+            const auto hull = tlos::convexHull (pts);
+            juce::Path path;
+            for (size_t i = 0; i < hull.size(); ++i)
             {
-                const auto pos = position ({ true, s });
-                pts.push_back ({ pos.x, pos.y });
-                members.push_back (s);
+                const auto v = toView (hull[i].x, hull[i].y);
+                if (i == 0) path.startNewSubPath (v); else path.lineTo (v);
             }
+            if (hull.size() >= 3)
+            {
+                path.closeSubPath();
+                g.setColour (groupTint.withAlpha (ofSources ? 0.08f : 0.05f));
+                g.fillPath (path);
+            }
+            g.setColour (groupTint.withAlpha (ofSources ? 0.2f : 0.1f));
+            g.strokePath (path, juce::PathStrokeType (30.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
-        const auto groupTint = sourceColour (members.front(), groups);
-        const auto hull = tlos::convexHull (pts);
-        juce::Path path;
-        for (size_t i = 0; i < hull.size(); ++i)
-        {
-            const auto v = toView (hull[i].x, hull[i].y);
-            if (i == 0) path.startNewSubPath (v); else path.lineTo (v);
+            auto top = toView (hull.front().x, hull.front().y);
+            for (const auto& h : hull)
+            {
+                const auto v = toView (h.x, h.y);
+                if (v.y < top.y) top = v;
+            }
+            g.setColour (groupTint.withAlpha (ofSources ? 0.95f : 0.7f));
+            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.drawText ("G" + juce::String (id), juce::Rectangle<float> (30.0f, 12.0f).withCentre ({ top.x, top.y - 27.0f }), juce::Justification::centred);
         }
-        if (hull.size() >= 3)
-        {
-            path.closeSubPath();
-            g.setColour (groupTint.withAlpha (0.08f));
-            g.fillPath (path);
-        }
-        g.setColour (groupTint.withAlpha (0.2f));
-        g.strokePath (path, juce::PathStrokeType (30.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-
-        auto top = toView (hull.front().x, hull.front().y);
-        for (const auto& h : hull)
-        {
-            const auto v = toView (h.x, h.y);
-            if (v.y < top.y) top = v;
-        }
-        g.setColour (groupTint.withAlpha (0.95f));
-        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.drawText ("G" + juce::String (id), juce::Rectangle<float> (30.0f, 12.0f).withCentre ({ top.x, top.y - 27.0f }), juce::Justification::centred);
     }
 
     // Spread: a semi-transparent circle around each source whose radius is its spread (in metres).
@@ -894,9 +1028,9 @@ void FieldComponent::paint (juce::Graphics& g)
             const auto c = toView (pos.x, pos.y);
             const float radius = (float) spread * pixelsPerMetre;
             const auto circle = juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (c);
-            g.setColour (sourceColour (s, groups).withAlpha (0.16f));
+            g.setColour (sourceColour (s, groups).withAlpha (0.08f));
             g.fillEllipse (circle);
-            g.setColour (sourceColour (s, groups).withAlpha (0.6f));
+            g.setColour (sourceColour (s, groups).withAlpha (0.45f));
             g.drawEllipse (circle, 1.2f);
         }
     }
@@ -905,155 +1039,243 @@ void FieldComponent::paint (juce::Graphics& g)
     ChannelGains channelGains;
     processor.getChannelGains (channelGains);
 
-    // Links from each source to the speakers it currently feeds, weighted by gain (and by trim, mute and solo).
-    if (showLinks)
+    // Focus: what the mouse is on decides what is drawn in full, for as long as it is there (a selection does not keep
+    // it). A source (hovered or dragged, with its group) shows its links and, on every speaker it feeds, its share arc; a hovered or dragged speaker shows every
+    // source that feeds it. Everything else stays quiet: faint links at rest, where the plugin has them (showsLinksAtRest).
+    std::vector<bool> focused ((size_t) n, false);
+    const auto focusSource = [&] (int source)
     {
-        for (int s = 0; s < n; ++s)
-        {
-            const auto sp = position ({ true, s });
-            const auto gains = getLinkGains (s, { sp.x, sp.y }, getSpread (s));
-            const auto from = toView (sp.x, sp.y);
-            for (int i = 0; i < gains.count; ++i)
-            {
-                const int channel = gains.speaker[(size_t) i];
-                const float gain = std::min (gains.gain[(size_t) i] * channelGains.sources[(size_t) s] * channelGains.speakers[(size_t) channel], 1.0f);
-                if (gain < 0.002f)
-                    continue;
+        for (int member : movingSet (source))
+            if (member >= 0 && member < n)
+                focused[(size_t) member] = true;
+    };
+    int focusSpeaker = -1;
+    if (dragging && dragging->isSource)
+        focusSource (dragging->index);
+    else if (! dragging && hovered && hovered->isSource)
+        focusSource (hovered->index);
+    if (const auto& speakerHandle = dragging ? dragging : hovered; speakerHandle && ! speakerHandle->isSource && ! speakerHandle->isVirtual)
+        focusSpeaker = speakerHandle->index;
+    const bool anyFocus = focusSpeaker >= 0 || std::find (focused.begin(), focused.end(), true) != focused.end();
 
-                const auto spk = position ({ false, channel });
-                const auto to = toView (spk.x, spk.y);
-                g.setColour (sourceColour (s, groups).withAlpha (0.15f + 0.75f * gain));
-                g.drawLine (from.x, from.y, to.x, to.y, 0.8f + 2.4f * gain);
-            }
+    // What each source feeds. `feeds` collects the share on each speaker (for the arcs); the links are drawn faint first, then the ones in focus on top.
+    std::vector<std::vector<std::pair<juce::Colour, float>>> feeds ((size_t) m);
+    struct Link { int source; int channel; float gain; float level; bool inFocus; };   // level: how much of the source is heard at all (below 1 outside the layout)
+    std::vector<Link> links;
+    for (int s = 0; s < n; ++s)
+    {
+        const auto sp = position ({ true, s });
+        const auto gains = getLinkGains (s, { sp.x, sp.y }, getSpread (s));
+        const auto firstLink = links.size();
+        float power = 0.0f;
+
+        for (int i = 0; i < gains.count; ++i)
+        {
+            const int channel = gains.speaker[(size_t) i];
+            const float gain = std::min (gains.gain[(size_t) i] * channelGains.sources[(size_t) s] * channelGains.speakers[(size_t) channel], 1.0f);
+            if (gain < 0.002f)
+                continue;
+
+            power += gain * gain;
+            const bool inFocus = focusSpeaker >= 0 ? channel == focusSpeaker : focused[(size_t) s];
+            if (inFocus && channel < m)
+                feeds[(size_t) channel].push_back ({ sourceColour (s, groups), gain });
+            links.push_back ({ s, channel, gain, 1.0f, inFocus });
         }
+
+        const float level = std::min (1.0f, std::sqrt (power));   // 1 inside the layout, less outside it (and with trim or mute)
+        for (auto k = firstLink; k < links.size(); ++k)
+            links[k].level = level;
     }
 
-    // Level rings: an arc from the top, clockwise, as long as the level (-60..0 dB): green, amber above -12 dB, red above -3 dB.
-    const auto levelColour = [] (float level)
+    if (showLinks)
+        for (const bool pass : { false, true })
+            for (const auto& l : links)
+            {
+                if (l.inFocus != pass || (! pass && ! showsLinksAtRest()))
+                    continue;
+
+                const auto from = position ({ true, l.source }), to = position ({ false, l.channel });
+                juce::Path link;
+                link.startNewSubPath (toView (from.x, from.y));
+                link.lineTo (toView (to.x, to.y));
+                const auto colour = sourceColour (l.source, groups);
+                const float strength = 0.15f + 0.85f * l.level;   // a source that is heard less (outside the layout) has fainter links
+                if (pass)
+                {
+                    g.setColour (colour.withAlpha (0.85f * strength));
+                    g.strokePath (link, juce::PathStrokeType (0.8f + 6.0f * l.gain * l.gain, juce::PathStrokeType::mitered, juce::PathStrokeType::rounded));
+                }
+                else
+                {
+                    g.setColour (colour.withAlpha ((anyFocus ? 0.10f : 0.22f) * strength));
+                    g.strokePath (link, juce::PathStrokeType (0.8f));
+                }
+            }
+
+    // Level meters: an arc from the top, clockwise, as long as the level (-60..0 dB for sources, -48..0 dB for speakers). The colour is the
+    // meter's own below -12 dB (green for speakers, azure for sources, so the two can be told apart), amber above -12 dB, red above -3 dB.
+    const auto levelColour = [] (float level, float rangeDb, juce::Colour base)
     {
-        return level > 0.95f ? juce::Colour (0xffff5a5a) : level > 0.8f ? juce::Colour (0xffe6b450) : juce::Colour (0xff5fd38d);
+        return level > 1.0f - 3.0f / rangeDb ? juce::Colour (0xffff5a5a) : level > 1.0f - 12.0f / rangeDb ? juce::Colour (0xffe6b450) : base;
     };
-    const auto drawRing = [&] (juce::Point<float> c, float radius, float level, float hold, float thickness)
+    const auto drawRing = [&] (juce::Point<float> c, float radius, float level, float hold, float thickness, float rangeDb, juce::Colour base)
     {
-        g.setColour (juce::Colours::white.withAlpha (0.08f));
+        g.setColour (colours::line);
         g.drawEllipse (juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (c), thickness);
         if (level > 0.004f)
         {
             juce::Path arc;
             arc.addCentredArc (c.x, c.y, radius, radius, 0.0f, 0.0f, level * juce::MathConstants<float>::twoPi, true);
-            g.setColour (levelColour (level).withAlpha (0.95f));
+            g.setColour (levelColour (level, rangeDb, base));
             g.strokePath (arc, juce::PathStrokeType (thickness));
         }
         if (hold > 0.02f)
         {
             const float angle = hold * juce::MathConstants<float>::twoPi;
             const auto tip = c.getPointOnCircumference (radius, angle);
-            g.setColour (levelColour (hold));
+            g.setColour (levelColour (hold, rangeDb, base));
             g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (tip));
         }
     };
-    if (showLevels)
+
+    for (int i = 0; showSpeakerLevels && i < m; ++i)
     {
-        for (int i = 0; i < m; ++i)
-        {
-            const auto pos = position ({ false, i });
-            drawRing (toView (pos.x, pos.y), 12.0f, speakerLevels[(size_t) i], speakerHold[(size_t) i], 3.0f);
-        }
-        for (int s = 0; s < n; ++s)
-        {
-            const auto pos = position ({ true, s });
-            drawRing (toView (pos.x, pos.y), 15.0f, sourceLevels[(size_t) s], 0.0f, 2.0f);
-        }
+        const auto pos = position ({ false, i });
+        drawRing (toView (pos.x, pos.y), 23.0f, speakerLevels[(size_t) i], speakerHold[(size_t) i], 3.0f, kSpeakerMeterRangeDb, juce::Colour (0xff5fd38d));
+    }
+    for (int s = 0; showSourceLevels && s < n; ++s)
+    {
+        const auto pos = position ({ true, s });
+        drawRing (toView (pos.x, pos.y), 21.0f, sourceLevels[(size_t) s], 0.0f, 2.0f, kSourceMeterRangeDb, juce::Colour (0xff49b6ff));
     }
 
-    // Speakers
+    // A mute or solo badge at the upper right of a disc.
+    const auto drawBadge = [&] (juce::Point<float> c, bool muted)
+    {
+        const auto badge = juce::Rectangle<float> (12.0f, 12.0f).withCentre (c.translated (11.0f, -11.0f));
+        g.setColour (colours::output);
+        g.fillRoundedRectangle (badge, 3.0f);
+        g.setColour (colours::background);
+        g.setFont (uiFont (9.0f, true));
+        g.drawText (muted ? "M" : "S", badge, juce::Justification::centred);
+    };
+
+    // Speakers: numbered squares (sharp corners) in greys, so that only sources carry a colour and the shape alone tells them from the
+    // round sources. Speakers set to View recede; one that a source in focus feeds is a little lighter.
     for (int i = 0; i < m; ++i)
     {
         const auto pos = position ({ false, i });
         const auto c = toView (pos.x, pos.y);
-        const bool hot = (hovered && ! hovered->isSource && hovered->index == i) || (dragging && ! dragging->isSource && dragging->index == i);
-        const auto r = juce::Rectangle<float> (14.0f, 14.0f).withCentre (c);
+        const bool locked = ! processor.canEditSpeakers();
+        const bool hot = ! locked && ((hovered && ! hovered->isSource && ! hovered->isVirtual && hovered->index == i)
+                                      || (dragging && ! dragging->isSource && ! dragging->isVirtual && dragging->index == i));
+        const auto box = juce::Rectangle<float> (kSpeakerSide, kSpeakerSide).withCentre (c);
+        if (isSelected (false, i)) // selected
+        {
+            g.setColour (colours::text);
+            g.drawRect (box.expanded (5.0f), 1.5f);
+        }
         const bool excluded = excludedSpeakers[(size_t) i];
         const bool muted = spkMuteRaw[(size_t) i]->load() >= 0.5f, soloed = spkSoloRaw[(size_t) i]->load() >= 0.5f;
-        const float alpha = ! excluded && channelGains.speakers[(size_t) i] <= 0.0f ? 0.35f : 1.0f; // silenced: dimmed
+        const float alpha = (! excluded && channelGains.speakers[(size_t) i] <= 0.0f ? 0.35f : 1.0f) * (locked ? kLockedSpeakerAlpha : 1.0f); // silenced or locked: dimmed
 
-        if (excluded) // not part of the panning: hollow and grey, struck through
+        const auto& share = feeds[(size_t) i];
+        float power = 0.0f;
+        for (const auto& [colour, gain] : share)
+            power += gain * gain;
+
+        // The share arcs: 270 degrees are a full signal, split between the sources by their part of the power.
+        constexpr float sweep = juce::MathConstants<float>::pi * 1.5f;
+        float angle = -juce::MathConstants<float>::pi * 0.75f;
+        for (const auto& [colour, gain] : share)
         {
-            g.setColour (juce::Colour (0xff8a93a0).withAlpha (hot ? 1.0f : 0.8f));
-            g.drawRoundedRectangle (r, 2.0f, 1.5f);
-            g.drawLine (r.getX(), r.getBottom(), r.getRight(), r.getY(), 1.2f);
+            const float span = sweep * gain * gain / std::max (1.0f, power) * std::min (1.0f, std::sqrt (power));
+            if (span > 0.05f)
+            {
+                juce::Path arc;
+                arc.addCentredArc (c.x, c.y, 17.0f, 17.0f, 0.0f, angle, angle + span, true);
+                g.setColour (colour);
+                g.strokePath (arc, juce::PathStrokeType (4.0f));
+            }
+            angle += span;
+        }
+
+        if (excluded) // not part of the panning: hollow, struck through
+        {
+            g.setColour (colours::panel);
+            g.fillRect (box);
+            g.setColour ((hot ? colours::text : colours::muted).withAlpha (alpha));
+            g.drawRect (box, 1.5f);
+            g.drawLine (box.getX() + 4.0f, box.getBottom() - 4.0f, box.getRight() - 4.0f, box.getY() + 4.0f, 1.5f);
         }
         else
         {
-            g.setColour ((hot ? juce::Colours::white : juce::Colour (0xffdfe6ee)).withAlpha (alpha));
-            g.fillRoundedRectangle (r, 2.0f);
-            g.setColour (juce::Colour (0xff15181d));
-            g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (juce::String (i + 1), r, juce::Justification::centred);
+            const bool lit = highlightsFedSpeakers() && ! share.empty();
+            g.setColour ((lit ? colours::speakerFed : colours::panel).withAlpha (alpha));
+            g.fillRect (box);
+            g.setColour (hot ? colours::text : (lit ? colours::muted : colours::speakerRim).withAlpha (alpha));
+            g.drawRect (box, 1.5f);
+            g.setColour ((lit ? colours::text : colours::muted).withAlpha (alpha));
+            g.setFont (uiFont (10.5f, true));
+            g.drawText (juce::String (i + 1), box, juce::Justification::centred);
         }
 
-        if (soloed || muted) // badge: S (solo) or M (mute) at the upper right
-        {
-            g.setColour (soloed && ! muted ? juce::Colour (0xffe6b450) : juce::Colour (0xffff7a7a));
-            g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-            g.drawText (muted ? "M" : "S", juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ r.getRight() + 4.0f, r.getY() - 3.0f }), juce::Justification::centred);
-        }
+        if (soloed || muted)
+            drawBadge (c, muted);
     }
 
-    // Virtual speakers: hollow squares. They are not outputs; their gain goes to the real speakers around them.
+    // Virtual speakers: dashed rings. They are not outputs; their gain goes to the real speakers around them.
     for (int i = 0; i < (int) virtualSpeakers.size(); ++i)
     {
         // Automatic virtual speakers fade in and out with their strength; manual ones are always solid.
         const float strength = (float) juce::jlimit (0.15, 1.0, virtualSpeakers[(size_t) i].strength);
         const auto c = toView (virtualSpeakers[(size_t) i].position.x, virtualSpeakers[(size_t) i].position.y);
         const bool hot = (hovered && hovered->isVirtual && hovered->index == i) || (dragging && dragging->isVirtual && dragging->index == i);
-        const auto r = juce::Rectangle<float> (14.0f, 14.0f).withCentre (c);
-        g.setColour (juce::Colour (0xff15181d).withAlpha (0.85f * strength));
-        g.fillRoundedRectangle (r, 2.0f);
-        g.setColour ((hot ? juce::Colours::white : juce::Colour (0xffe6b450)).withAlpha (strength));
-        g.drawRoundedRectangle (r, 2.0f, hot ? 2.0f : 1.5f);
-        g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-        g.drawText ("v" + juce::String (i + 1), r, juce::Justification::centred);
+        const auto disc = juce::Rectangle<float> (20.0f, 20.0f).withCentre (c);
+        g.setColour (colours::panel.withAlpha (0.85f * strength));
+        g.fillEllipse (disc);
+
+        juce::Path ring, dashed;
+        ring.addEllipse (disc);
+        const float dashes[] { 3.0f, 2.5f };
+        juce::PathStrokeType (hot ? 2.0f : 1.3f).createDashedStroke (dashed, ring, dashes, 2);
+        g.setColour ((hot ? colours::text : colours::muted).withAlpha (strength));
+        g.fillPath (dashed);
+        g.setFont (uiFont (9.0f, true));
+        g.drawText ("v" + juce::String (i + 1), disc, juce::Justification::centred);
     }
 
-    // Sources
+    // Sources: numbered discs in their colour.
     for (int s = 0; s < n; ++s)
     {
         const auto pos = position ({ true, s });
         const auto c = toView (pos.x, pos.y);
         const bool hot = (hovered && hovered->isSource && hovered->index == s) || (dragging && dragging->isSource && dragging->index == s);
-        const auto r = juce::Rectangle<float> (18.0f, 18.0f).withCentre (c);
-        if (const int id = groups.groupOf (s); id > 0) // ring in the colour of the group
+        const auto disc = juce::Rectangle<float> (2.0f * kSourceRadius, 2.0f * kSourceRadius).withCentre (c);
+        if (isSelected (true, s)) // selected
         {
-            g.setColour (sourceColour (s, groups));
-            g.drawEllipse (r.expanded (3.0f), 2.0f);
-        }
-        if (std::binary_search (selection.begin(), selection.end(), s)) // selected
-        {
-            g.setColour (juce::Colours::white.withAlpha (0.9f));
-            g.drawEllipse (r.expanded (7.0f), 1.5f);
+            g.setColour (colours::text);
+            g.drawEllipse (disc.expanded (5.0f), 1.5f);
         }
         const bool muted = srcMuteRaw[(size_t) s]->load() >= 0.5f, soloed = srcSoloRaw[(size_t) s]->load() >= 0.5f;
-        const float alpha = channelGains.sources[(size_t) s] <= 0.0f ? 0.35f : 1.0f; // silenced: dimmed
+        const bool locked = ! processor.canEditSources();                  // sources on View recede, a little
+        const float alpha = (channelGains.sources[(size_t) s] <= 0.0f ? 0.35f : 1.0f) * (locked ? kLockedSourceAlpha : 1.0f); // silenced or locked: dimmed
         g.setColour (sourceColour (s, groups).withAlpha (alpha));
-        g.fillEllipse (r);
-        g.setColour ((hot ? juce::Colours::white : juce::Colours::black.withAlpha (0.6f)).withMultipliedAlpha (alpha));
-        g.drawEllipse (r, hot ? 2.0f : 1.0f);
-        g.setColour (juce::Colours::black.withAlpha (alpha));
-        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.drawText (juce::String (s + 1), r, juce::Justification::centred);
+        g.fillEllipse (disc);
+        g.setColour (hot && ! locked ? colours::text : colours::background);
+        g.drawEllipse (disc, 2.0f);
+        g.setColour (colours::background.withAlpha (alpha));
+        g.setFont (uiFont (12.0f, true));
+        g.drawText (juce::String (s + 1), disc, juce::Justification::centred);
 
-        if (soloed || muted) // badge: S (solo) or M (mute) at the upper right
-        {
-            g.setColour (soloed && ! muted ? juce::Colour (0xffe6b450) : juce::Colour (0xffff7a7a));
-            g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-            g.drawText (muted ? "M" : "S", juce::Rectangle<float> (10.0f, 10.0f).withCentre ({ r.getRight() + 3.0f, r.getY() - 2.0f }), juce::Justification::centred);
-        }
+        if (soloed || muted)
+            drawBadge (c, muted);
     }
 
     // While a vertical drag is going on, show its value: next to the circle for spread, at the centre of gravity
     // of the group for scale and rotation.
-    if (dragging && dragging->isSource && dragMode != DragMode::Move && dragMode != DragMode::MoveOne)
+    if (dragging && ! dragging->isVirtual && dragMode != DragMode::Move && dragMode != DragMode::MoveOne)
     {
         juce::String text;
         juce::Point<float> c;
@@ -1076,7 +1298,7 @@ void FieldComponent::paint (juce::Graphics& g)
         }
 
         const auto label = juce::Rectangle<float> (90.0f, 16.0f).withCentre (c);
-        g.setColour (juce::Colour (0xff15181d).withAlpha (0.8f));
+        g.setColour (colours::knob.withAlpha (0.95f));
         g.fillRoundedRectangle (label, 3.0f);
         g.setColour (juce::Colours::white);
         g.setFont (juce::FontOptions (11.0f));
@@ -1089,7 +1311,7 @@ void FieldComponent::paint (juce::Graphics& g)
         const auto pos = position (*dragging);
         const auto c = toView (pos.x, pos.y) + juce::Point<float> (0.0f, 26.0f);
         const auto label = juce::Rectangle<float> (200.0f, 16.0f).withCentre (c);
-        g.setColour (juce::Colour (0xff15181d).withAlpha (0.8f));
+        g.setColour (colours::knob.withAlpha (0.95f));
         g.fillRoundedRectangle (label, 3.0f);
         g.setColour (juce::Colours::white);
         g.setFont (juce::FontOptions (11.0f));
@@ -1105,9 +1327,6 @@ void FieldComponent::paint (juce::Graphics& g)
     }
 
     g.restoreState();
-
-    g.setColour (juce::Colours::white.withAlpha (0.35f));
-    g.drawRoundedRectangle (plane, 6.0f, 1.0f);
 }
 
 void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mods)
@@ -1116,17 +1335,20 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
     draggingSpread = false;
     dragSources.clear();
     dragStart.clear();
+    dragAngles.clear();
     marquee.reset();
     groups = processor.getSourceGroups();
+    speakerGroups = processor.getSpeakerGroups();
     if (isShowing())
         grabKeyboardFocus();
 
     if (! dragging)
     {
-        // Empty space: start a selection rectangle (sources must be editable). Shift extends the selection.
-        if (processor.canEditSources() && planeBounds().contains (p))
+        // Empty space: start a selection rectangle (sources or speakers must be editable). Shift extends the selection.
+        if ((processor.canEditSources() || processor.canEditSpeakers()) && planeBounds().contains (p))
         {
             marqueeBase = mods.isShiftDown() ? selection : std::vector<int>();
+            marqueeBaseIsSpeakers = mods.isShiftDown() && selectionIsSpeakers;
             marqueeOrigin = p;
             marquee = juce::Rectangle<float> (p, p);
             if (! mods.isShiftDown())
@@ -1135,13 +1357,14 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
         return;
     }
 
-    if (dragging->isSource)
+    if (! dragging->isVirtual)
     {
+        const bool ofSources = dragging->isSource;
         const int s = dragging->index;
         dragMode = dragModeFor (mods);
         draggingSpread = dragMode == DragMode::SpreadGroup || dragMode == DragMode::SpreadOne;
 
-        if (draggingSpread && ! processor.usesSpread())   // the plugin has no use for the spread: nothing to drag
+        if (draggingSpread && (! ofSources || ! processor.usesSpread()))   // only sources have a spread, and the plugin may have no use for it
         {
             draggingSpread = false;
             dragging.reset();
@@ -1150,25 +1373,25 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
 
         if (dragMode == DragMode::Move)
         {
-            const auto members = groups.membersOf (s, activeSources());
-            if (mods.isShiftDown()) // add or remove the source together with its group
+            const auto members = groupsOf (ofSources).membersOf (s, activeCount (ofSources));
+            if (mods.isShiftDown()) // add or remove the handle together with its group
             {
-                auto next = selection;
-                if (std::binary_search (selection.begin(), selection.end(), s))
+                auto next = selectionIsSpeakers == ! ofSources ? selection : std::vector<int>();   // a selection holds one kind
+                if (isSelected (ofSources, s))
                     next.erase (std::remove_if (next.begin(), next.end(), [&] (int v) { return std::find (members.begin(), members.end(), v) != members.end(); }), next.end());
                 else
                     next.insert (next.end(), members.begin(), members.end());
-                setSelection (std::move (next));
+                setSelectionOf (ofSources, std::move (next));
 
-                if (! std::binary_search (selection.begin(), selection.end(), s))
+                if (! isSelected (ofSources, s))
                 {
                     dragging.reset(); // removed from the selection: nothing to drag
                     return;
                 }
             }
-            else if (! std::binary_search (selection.begin(), selection.end(), s))
+            else if (! isSelected (ofSources, s))
             {
-                setSelection (members);
+                setSelectionOf (ofSources, members);
             }
         }
 
@@ -1184,11 +1407,11 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
             return;
         }
 
-        dragSources = dragMode == DragMode::MoveOne ? std::vector<int> { s } : movingSet (s);
+        dragSources = dragMode == DragMode::MoveOne ? std::vector<int> { s } : movingSetFor (ofSources, s);
 
         if ((dragMode == DragMode::Scale || dragMode == DragMode::Rotate) && dragSources.size() < 2)
         {
-            // Nothing to scale or rotate: a single source has no shape.
+            // Nothing to scale or rotate: a single handle has no shape.
             dragging.reset();
             dragSources.clear();
             dragMode = DragMode::Move;
@@ -1197,10 +1420,10 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
 
         for (const int member : dragSources)
         {
-            const auto pos = position ({ true, member });
+            const auto pos = position ({ ofSources, member });
             dragStart.push_back ({ pos.x, pos.y });
-            srcXp[(size_t) member]->beginChangeGesture();
-            srcYp[(size_t) member]->beginChangeGesture();
+            parameter ({ ofSources, member }, 'x')->beginChangeGesture();
+            parameter ({ ofSources, member }, 'y')->beginChangeGesture();
         }
 
         if (dragMode == DragMode::Scale || dragMode == DragMode::Rotate)
@@ -1209,6 +1432,16 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
             dragScale = 1.0;
             dragAngle = 0.0;
             lastSpreadDragY = p.y;
+
+            if (dragMode == DragMode::Rotate) // orientations (a microphone's yaw) turn with the group
+                for (const auto& column : ofSources ? processor.getSourceColumns() : processor.getSpeakerColumns())
+                    if (column.isAngle)
+                        for (const int member : dragSources)
+                            if (auto* prm = processor.getValueTreeState().getParameter (column.idFor (member)))
+                            {
+                                dragAngles.push_back ({ prm, (double) prm->convertFrom0to1 (prm->getValue()), column.minimum, column.maximum });
+                                prm->beginChangeGesture();
+                            }
             setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
             repaint();
             return;
@@ -1221,15 +1454,7 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
         return;
     }
 
-    if (dragging->isVirtual)
-    {
-        processor.beginVirtualSpeakerGesture (dragging->index);
-    }
-    else
-    {
-        parameter (*dragging, 'x')->beginChangeGesture();
-        parameter (*dragging, 'y')->beginChangeGesture();
-    }
+    processor.beginVirtualSpeakerGesture (dragging->index);
     moveHandle (*dragging, p);
     repaint();
 }
@@ -1265,7 +1490,7 @@ void FieldComponent::dragTo (juce::Point<float> p)
         for (size_t i = 0; i < dragSources.size(); ++i)
             setSpread (dragSources[i], current[i] + change);
     }
-    else if (dragging->isSource && (dragMode == DragMode::Scale || dragMode == DragMode::Rotate))
+    else if (! dragging->isVirtual && (dragMode == DragMode::Scale || dragMode == DragMode::Rotate))
     {
         // Vertical drags, relative to the press and limited at every step (no dead zone at the limits).
         const double up = (double) (lastSpreadDragY - p.y);
@@ -1288,13 +1513,22 @@ void FieldComponent::dragTo (juce::Point<float> p)
             dragAngle = tlos::clampRotation (dragStart, dragCentre, dragAngle, dragAngle + up * kRotationPerPixel, limit);
             for (auto& q : result)
                 q = tlos::rotateAbout (q, dragCentre, dragAngle);
+
+            for (const auto& a : dragAngles)
+            {
+                double degrees = a.start + dragAngle * 180.0 / juce::MathConstants<double>::pi;
+                const double turn = a.maximum - a.minimum;       // a full turn: 360 degrees
+                while (degrees > a.maximum) degrees -= turn;
+                while (degrees < a.minimum) degrees += turn;
+                a.parameter->setValueNotifyingHost (a.parameter->convertTo0to1 ((float) degrees));
+            }
         }
 
-        if (processor.canEditSources())
+        if (canEdit (dragging->isSource))
             writeDragPositions (result);
         repaint();
     }
-    else if (dragging->isSource)
+    else if (! dragging->isVirtual)
     {
         moveSelectionTo (p);
     }
@@ -1321,23 +1555,22 @@ void FieldComponent::release()
         for (const int member : dragSources)
             srcSpreadP[(size_t) member]->endChangeGesture();
     }
-    else if (dragging->isSource)
+    else if (! dragging->isVirtual)
     {
         for (const int member : dragSources)
         {
-            srcXp[(size_t) member]->endChangeGesture();
-            srcYp[(size_t) member]->endChangeGesture();
+            parameter ({ dragging->isSource, member }, 'x')->endChangeGesture();
+            parameter ({ dragging->isSource, member }, 'y')->endChangeGesture();
         }
-    }
-    else if (dragging->isVirtual)
-    {
-        processor.endVirtualSpeakerGesture (dragging->index);
     }
     else
     {
-        parameter (*dragging, 'x')->endChangeGesture();
-        parameter (*dragging, 'y')->endChangeGesture();
+        processor.endVirtualSpeakerGesture (dragging->index);
     }
+
+    for (const auto& a : dragAngles)
+        a.parameter->endChangeGesture();
+    dragAngles.clear();
 
     dragging.reset();
     draggingSpread = false;
@@ -1438,6 +1671,17 @@ void FieldComponent::showHandleMenu (const Handle& h)
     });
 }
 
+void FieldComponent::mouseExit (const juce::MouseEvent&)
+{
+    if (hovered && ! dragging)
+    {
+        hovered.reset();
+        repaint();
+        if (onHintChanged)
+            onHintChanged();
+    }
+}
+
 void FieldComponent::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) // right-click: the menu of the source or speaker under the mouse, never a drag
@@ -1449,7 +1693,12 @@ void FieldComponent::mouseDown (const juce::MouseEvent& e)
 
     pressAt (e.position, e.mods);
 }
-void FieldComponent::mouseDrag (const juce::MouseEvent& e)       { dragTo (e.position); }
+void FieldComponent::mouseDrag (const juce::MouseEvent& e)
+{
+    dragTo (e.position);
+    if (onHintChanged)
+        onHintChanged(); // the position in the heading follows the drag
+}
 void FieldComponent::mouseUp (const juce::MouseEvent&)           { release(); }
 void FieldComponent::mouseDoubleClick (const juce::MouseEvent& e) { doubleClickAt (e.position, e.mods); }
 
@@ -1459,6 +1708,8 @@ void FieldComponent::mouseMove (const juce::MouseEvent& e)
     const bool changed = h.has_value() != hovered.has_value()
                       || (h && hovered && (h->isSource != hovered->isSource || h->isVirtual != hovered->isVirtual || h->index != hovered->index));
     hovered = h;
+    if (changed && onHintChanged)
+        onHintChanged();
     const auto mode = dragModeFor (e.mods);
     const bool spreading = h && h->isSource && mode != DragMode::Move && mode != DragMode::MoveOne; // vertical drags
     setMouseCursor (spreading ? juce::MouseCursor::UpDownResizeCursor
