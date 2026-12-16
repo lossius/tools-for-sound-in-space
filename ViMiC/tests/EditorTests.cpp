@@ -98,7 +98,14 @@ int main (int argc, char** argv)
 
         // The settings are in tabs, one for each theme, and the window is as tall as the tallest one: no scrolling, and far shorter than the old single column.
         CHECK (content.getTabCount() == 3 && content.getTabTitle (0) == "Sound" && content.getTabTitle (1) == "Room" && content.getTabTitle (2) == "Layout and OSC");
-        CHECK (content.getActiveTab() == 0 && content.getPreferredHeight() < 700 && ! window.isScrolling());
+        CHECK (content.getActiveTab() == 0 && content.getPreferredHeight() < 700);
+        {
+            // Whether it scrolls depends on the screen (the displays of the CI runners are low): it must, exactly when the content is taller than what fits.
+            int fits = 100000;
+            if (const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay())
+                fits = std::max (300, juce::roundToInt (display->userBounds.getHeight()) - 110);
+            CHECK (window.isScrolling() == (content.getPreferredHeight() > fits));
+        }
         CHECK (content.tabOf (&editor->getDistanceLawBox()) == 0 && content.tabOf (&editor->getDelayReferenceSwitch()) == 0 && content.tabOf (&editor->getDelayChangeSwitch()) == 0
                && content.tabOf (&editor->getDelayModeBox()) < 0 && content.tabOf (&editor->getAbsorptionPanel()) == 1
                && content.tabOf (&editor->getReflectionBox()) < 0 && content.tabOf (&editor->getResetButton()) == 2 && content.tabOf (&content.getOscPanel()) == 2);
