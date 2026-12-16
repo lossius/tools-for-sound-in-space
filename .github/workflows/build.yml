@@ -21,7 +21,7 @@ jobs:
     env:
       HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -90,7 +90,7 @@ jobs:
             ditto -c -k --keepParent "$art/Standalone/$plugin.app" "dist/$plugin-macOS-Standalone.zip"
           done
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macOS
           path: dist/*.zip
@@ -98,7 +98,7 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -135,7 +135,7 @@ jobs:
             Compress-Archive -Path "$art/Standalone/$plugin.exe" -DestinationPath "dist/$plugin-Windows-Standalone.zip"
           }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Windows
           path: dist/*.zip
@@ -150,10 +150,10 @@ jobs:
     steps:
       # Only the Windows files: the signed and notarized macOS zips are made on the maintainer's Mac by scripts/release.sh, which creates the
       # release (with those zips) before this job adds the Windows ones to it. The unsigned macOS zips stay available as build artifacts.
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: Windows
           path: dist
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*.zip
