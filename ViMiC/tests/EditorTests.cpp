@@ -74,8 +74,9 @@ int main (int argc, char** argv)
     editor->setSize (tlos::SpatialEditor::kBaseWidth, tlos::SpatialEditor::kBaseHeight);
     editor->syncControls();
 
-    // The shared controls are there, the overlay toggle is not (the lobes are always drawn), and the outputs are called microphones.
-    CHECK (editor->createShowMenu().getNumItems() == 3);                  // links and two kinds of levels
+    // The shared controls are there, the overlay toggle is for the microphone patterns, and the outputs are called microphones.
+    CHECK (editor->createShowMenu().getNumItems() == 4);                  // microphone patterns (on), links and two kinds of levels
+    CHECK (editor->getField().getShowOverlay());
     CHECK (editor->getSettingsButton().isVisible());   // (the reset button is in the last settings tab)
     {
         juce::StringArray items;
@@ -385,6 +386,7 @@ int main (int argc, char** argv)
     // The Selection card of a microphone offers the global polarity switch (named as global); for a source it does not. The pattern field changes the pattern.
     {
         auto& panel = editor->getSelectionPanel();
+        p.setSpeakersEditable (true);
         field.setSpeakerSelection ({ 0 });
         editor->syncControls();
         CHECK (panel.getToggles().size() == 1 && panel.getToggles()[0]->getButtonText().containsIgnoreCase ("(global)") && panel.getToggles()[0]->getToggleState());
@@ -409,6 +411,41 @@ int main (int argc, char** argv)
         field.setSelection ({ 0 });
         editor->syncControls();
         CHECK (panel.getToggles().empty());
+
+        // Microphones on View: the card still shows them, but nothing can be changed.
+        p.setSpeakersEditable (false);
+        field.setSpeakerSelection ({ 0 });
+        editor->syncControls();
+        CHECK (panel.isReadOnly() && panel.hasPicture() && ! panel.findField ("Pattern")->isEnabled() && ! panel.getToggles()[0]->isEnabled());
+        panel.findField ("Pattern")->onTyped ("0.1");
+        CHECK (std::abs (value (p, vimic::params::micPatternId (0)) - 0.5f) < 1e-3f);
+
+        // The picture shows what the members share: it goes away when their orientations differ.
+        setParam (p, vimic::params::micYawId (1), value (p, vimic::params::micYawId (0)) + 45.0f);
+        field.setSpeakerSelection ({ 0, 1 });
+        editor->syncControls();
+        CHECK (! panel.hasPicture());
+        field.clearSelection();
+        setParam (p, vimic::params::micYawId (1), 0.0f);
+
+        // Cmd+Shift drag turns a single microphone on Edit (and selects it); on View it does not.
+        setParam (p, vimic::params::micYawId (0), 0.0f);
+        const juce::ModifierKeys turn (juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+        for (const bool editable : { false, true })
+        {
+            p.setSpeakersEditable (editable);
+            field.clearSelection();
+            field.refresh();
+            const auto grab = field.toView ((double) value (p, tlos::params::speakerId (0, 'x')), (double) value (p, tlos::params::speakerId (0, 'y')));
+            field.pressAt (grab, turn);
+            field.dragTo (grab - juce::Point<float> (0.0f, 30.0f));
+            field.release();
+            CHECK (std::abs (value (p, vimic::params::micYawId (0)) - (editable ? 30.0f : 0.0f)) < 0.5f);
+        }
+        CHECK (field.selectionHoldsSpeakers() && field.getSelection() == std::vector<int> { 0 });
+        setParam (p, vimic::params::micYawId (0), 0.0f);
+        field.clearSelection();
+        p.setSpeakersEditable (false);
     }
 
     // Rotating a group of microphones (Cmd+Shift, up = counter-clockwise) turns their yaw by the same angle, so a multi-microphone setup keeps its shape and its directions.
@@ -470,6 +507,10 @@ int main (int argc, char** argv)
     CHECK (areaOf (ViMiCField::lobePath (0.0, 1, true, 100.0f)) < areaOf (ViMiCField::lobePath (0.0, 1, false, 100.0f)) * 0.55);   // a restricted figure-8 has half the lobes
     CHECK (areaOf (ViMiCField::lobePath (0.5, 3, true, 100.0f)) < areaOf (ViMiCField::lobePath (0.5, 1, true, 100.0f)));          // a larger exponent is sharper
 
+    // A pattern that points up is brighter than a level one, one that points down darker.
+    CHECK (ViMiCField::patternColour (0.8).getPerceivedBrightness() > ViMiCField::patternColour (0.0).getPerceivedBrightness());
+    CHECK (ViMiCField::patternColour (-0.8).getPerceivedBrightness() < ViMiCField::patternColour (0.0).getPerceivedBrightness());
+
     // The pad paints (lobes, links) in both coordinate modes without a problem.
     for (auto mode : { tlos::SpatialProcessor::CoordinateMode::Polar, tlos::SpatialProcessor::CoordinateMode::Cartesian })
     {
@@ -511,6 +552,22 @@ int main (int argc, char** argv)
         juce::PNGImageFormat png;
         CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
         std::printf ("wrote %s\n", out.getFullPathName().toRawUTF8());
+
+        // A microphone set to View, selected, with its pattern in the Selection card: <name>-selection.png.
+        setParam (p, vimic::params::micYawId (0), 35.0f);
+        setParam (p, vimic::params::micPitchId (1), 45.0f);
+        setParam (p, vimic::params::micPitchId (3), -45.0f);
+        field.refresh();
+        field.setSpeakerSelection ({ 0 });
+        editor->syncControls();
+        juce::File selectionOut (juce::String (argv[1]).replace (".png", "-selection.png"));
+        selectionOut.deleteFile();
+        juce::FileOutputStream selectionStream (selectionOut);
+        CHECK (selectionStream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), selectionStream));
+        field.clearSelection();
+        setParam (p, vimic::params::micYawId (0), 0.0f);
+        setParam (p, vimic::params::micPitchId (1), 0.0f);
+        setParam (p, vimic::params::micPitchId (3), 0.0f);
 
         // The microphone table in polar mode (dials for the azimuth, the yaw and the pitch, the pattern menu, the global polarity switch): <name>-microphones.png.
         setParam (p, vimic::params::micPitchId (1), 35.0f);

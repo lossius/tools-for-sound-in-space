@@ -23,10 +23,19 @@ void ViMiCField::updateOverlay (const tlos::IncludedSpeakers& speakers, const st
     includedSpeakers = speakers;
 }
 
+static constexpr double kOmni = 0.999; ///< A pattern ratio above this points nowhere.
+
 /** @return How much of a lobe's length shows in the plan view when its axis is tilted by `pitch` radians (cos, never less than 0.2, so a lobe pointing straight up or down stays visible). */
 static float planScale (double pitch) noexcept
 {
     return (float) std::max (0.2, std::cos (pitch));
+}
+
+juce::Colour ViMiCField::patternColour (double pitch)
+{
+    const float tilt = (float) std::sin (pitch); // -1 straight down .. 1 straight up
+    return tilt >= 0.0f ? tlos::colours::pattern.interpolatedWith (juce::Colours::white, 0.65f * tilt)
+                        : tlos::colours::pattern.interpolatedWith (juce::Colours::black, -0.45f * tilt); // never so dark that it gets lost
 }
 
 juce::Path ViMiCField::lobePath (double ratio, int power, bool restrictPolarity, float radius)
@@ -84,26 +93,13 @@ void ViMiCField::paintBackdrop (juce::Graphics& g)
     }
 
     const auto settings = vimicProcessor.getPathSettings();
-    const auto mics = vimicProcessor.getMicrophones (includedSpeakers);
-
-    // Neutral, as all speakers are: a faint tint with an outline.
-    for (const auto& mic : mics)
-    {
-        const auto centre = toView (mic.position.x, mic.position.y);
-        auto lobe = lobePath (mic.pattern, settings.micPower, settings.restrictPolarity, 34.0f * planScale (mic.pitch));
-        lobe.applyTransform (juce::AffineTransform::rotation ((float) -mic.yaw).translated (centre.x, centre.y));
-        g.setColour (tlos::colours::muted.withAlpha (0.08f));
-        g.fillPath (lobe);
-        g.setColour (tlos::colours::muted.withAlpha (0.55f));
-        g.strokePath (lobe, juce::PathStrokeType (1.0f));
-    }
 
     // Sources that radiate more in one direction: the lobe of the pattern and an arrow along the yaw, in the source's own colour. Omni sources have no direction.
     const auto groups = vimicProcessor.getSourceGroups();
     for (int s = 0; s < vimicProcessor.getActiveSources(); ++s)
     {
         const auto source = vimicProcessor.getSource (s);
-        if (source.pattern > 0.999)
+        if (source.pattern > kOmni)
             continue;
 
         const auto centre = toView (source.position.x, source.position.y);
@@ -128,6 +124,69 @@ void ViMiCField::paintBackdrop (juce::Graphics& g)
         arrow.applyTransform (turn);
         g.strokePath (arrow, juce::PathStrokeType (1.5f));
     }
+}
+
+void ViMiCField::paintOverlay (juce::Graphics& g)
+{
+    const auto settings = vimicProcessor.getPathSettings();
+
+    // A colour of its own, faint: the pattern is not a thing to grab, the square is.
+    for (const auto& mic : vimicProcessor.getMicrophones (includedSpeakers))
+    {
+        const auto centre = toView (mic.position.x, mic.position.y);
+        const float radius = 34.0f * planScale (mic.pitch);
+        const auto turn = juce::AffineTransform::rotation ((float) -mic.yaw).translated (centre.x, centre.y);
+        auto lobe = lobePath (mic.pattern, settings.micPower, settings.restrictPolarity, radius);
+        lobe.applyTransform (turn);
+        const auto colour = patternColour (mic.pitch);
+        g.setColour (colour.withAlpha (0.07f));
+        g.fillPath (lobe);
+        g.setColour (colour.withAlpha (0.6f));
+        g.strokePath (lobe, juce::PathStrokeType (0.8f));
+
+        if (mic.pattern <= kOmni) // where it points: to the front of the lobe, whose gain is 1
+        {
+            juce::Point<float> end (0.0f, -radius);
+            turn.transformPoint (end.x, end.y);
+            g.setColour (colour.withAlpha (0.85f));
+            g.drawLine ({ centre, end }, 1.0f);
+        }
+    }
+}
+
+std::optional<tlos::PatternPicture> ViMiCField::getPatternPicture (bool ofSpeakers, const std::vector<int>& members) const
+{
+    if (members.empty())
+        return std::nullopt;
+
+    const auto& state = vimicProcessor.getValueTreeState();
+    const auto valueOf = [&state] (const juce::String& id) { const auto* v = state.getRawParameterValue (id); return v != nullptr ? (double) v->load() : 0.0; };
+    const auto ratioOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micPatternId (m) : vimic::params::srcPatternId (m)); };
+    const auto yawOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micYawId (m) : vimic::params::srcYawId (m)); };
+    const auto pitchOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micPitchId (m) : vimic::params::srcPitchId (m)); };
+
+    const int first = members.front();
+    const double ratio = ratioOf (first), yaw = yawOf (first);
+    bool samePitch = true;
+    for (const int m : members)
+    {
+        if (std::abs (ratioOf (m) - ratio) > 0.005 || std::abs (yawOf (m) - yaw) > 0.05)
+            return std::nullopt;
+        samePitch = samePitch && std::abs (pitchOf (m) - pitchOf (first)) < 0.05;
+    }
+
+    const auto settings = vimicProcessor.getPathSettings();
+    const float scale = samePitch ? planScale (juce::degreesToRadians (pitchOf (first))) : 1.0f;
+    const auto turn = juce::AffineTransform::rotation ((float) -juce::degreesToRadians (yaw));
+
+    tlos::PatternPicture picture;
+    picture.outline = lobePath (ratio, ofSpeakers ? settings.micPower : settings.sourcePower, ofSpeakers ? settings.restrictPolarity : true, scale);
+    picture.outline.applyTransform (turn);
+    picture.hasAxis = ratio <= kOmni;
+    picture.axis = { 0.0f, -scale };
+    turn.transformPoint (picture.axis.x, picture.axis.y);
+    picture.colour = ofSpeakers ? patternColour (samePitch ? juce::degreesToRadians (pitchOf (first)) : 0.0) : sourceColour (first, vimicProcessor.getSourceGroups());
+    return picture;
 }
 
 tlos::SourceGains ViMiCField::getLinkGains (int sourceIndex, tlos::Vec2 position, double) const

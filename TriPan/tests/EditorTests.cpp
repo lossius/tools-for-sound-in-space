@@ -497,7 +497,7 @@ static void testGroups (const char* snapshotPath)
         CHECK (field.movingSet (1).size() == 3);
     }
 
-    // Sources set to View: nothing can be selected, grouped or moved.
+    // Sources set to View: a click selects (to read the values), but nothing can be grouped, moved or changed.
     {
         editor->getSourcesModeSwitch().setSelectedId (2, juce::sendNotificationSync);
         field.clearSelection();
@@ -505,7 +505,20 @@ static void testGroups (const char* snapshotPath)
         field.pressAt (at (1), none);
         field.dragTo (at (1) + juce::Point<float> (30.0f, 0.0f));
         field.release();
-        CHECK (std::abs (x (1) - before) < 1e-6 && field.getSelection().empty() && ! field.groupSelection());
+        CHECK (std::abs (x (1) - before) < 1e-6 && ! field.getSelection().empty() && ! field.groupSelection() && ! field.ungroupSelection());
+        editor->syncControls();
+        auto& card = editor->getSelectionPanel();
+        CHECK (card.isReadOnly() && card.getSubject().contains ("View only"));
+        CHECK (! card.findField ("X")->isEnabled() && ! card.getMuteButton().isEnabled());
+        card.findField ("X")->onTyped ("3");
+        card.findField ("X")->onBegin();
+        card.findField ("X")->onScrub (50.0);
+        card.findField ("X")->onEnd();
+        CHECK (std::abs (x (1) - before) < 1e-6);
+        const auto empty = field.toView (-8.0, -8.0);
+        field.pressAt (empty, none);
+        field.release();
+        CHECK (field.getSelection().empty());
         editor->getSourcesModeSwitch().setSelectedId (1, juce::sendNotificationSync);
     }
 

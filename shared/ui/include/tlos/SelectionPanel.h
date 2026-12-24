@@ -49,6 +49,12 @@ public:
     /** @return The Solo button (as the Mute button). */
     juce::TextButton& getSoloButton() noexcept { return soloButton; }
 
+    /** @return Whether the selected kind is set to View: values are shown but nothing can be changed. */
+    bool isReadOnly() const;
+
+    /** @return Whether the picture of the pattern is shown. */
+    bool hasPicture() const noexcept { return picture.has_value(); }
+
     /** Called when the mouse enters (true) or leaves (false) one of the fields, so that the editor can show how to use them in the hint strip. */
     std::function<void (bool)> onFieldHover;
 
@@ -85,6 +91,8 @@ private:
     bool built = false;                           ///< Whether the fields exist.
     juce::String subject;                         ///< The line at the top right.
     juce::Colour subjectColour;                   ///< The colour of a single source; transparent otherwise.
+    std::optional<PatternPicture> picture;        ///< The pattern of the selection, if the plugin draws one and the members share it.
+    juce::Rectangle<int> pictureArea;             ///< Where the picture goes; empty if the plugin draws none.
 
     /// What a drag in progress changes.
     struct Edit

@@ -147,8 +147,15 @@ public:
     /** Closes the text field without using what is in it. */
     void cancelTyping();
 
-    /** Draws the field. */
+    /** Draws the field; a disabled one without the arrows and the chevron, its value muted. */
     void paint (juce::Graphics& g) override;
+
+    /** Shows the state and gives back the normal mouse cursor while disabled. */
+    void enablementChanged() override
+    {
+        setMouseCursor (isEnabled() ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+        repaint();
+    }
 
     /** Places the text field. */
     void resized() override;

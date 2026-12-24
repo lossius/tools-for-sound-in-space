@@ -22,6 +22,7 @@ namespace colours
     inline const juce::Colour grid       { 0xff222226 };  ///< Pad grid and rings.
     inline const juce::Colour geometry   { 0xff3a3a41 };  ///< Triangulation, speaker pairs, menu borders.
     inline const juce::Colour text       { 0xffececee };  ///< Values and titles.
+    inline const juce::Colour pattern    { 0xff6f9a94 };  ///< Pickup patterns of microphones: a muted teal, apart from the speaker squares that can be dragged.
     inline const juce::Colour muted      { 0xffa2a2aa };  ///< Control names, grid labels, secondary text.
     inline const juce::Colour output     { 0xffd6d6dc };  ///< Badges, dial arcs of global settings.
     inline const juce::Colour speakerFed { 0xff404047 };  ///< A speaker a source feeds.

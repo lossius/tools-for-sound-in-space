@@ -67,8 +67,16 @@ bool SelectionPanel::allSwitched (bool solo) const
     return true;
 }
 
+bool SelectionPanel::isReadOnly() const
+{
+    return field.selectionHoldsSpeakers() ? ! processor.canEditSpeakers() : ! processor.canEditSources();
+}
+
 void SelectionPanel::toggleSwitch (bool solo)
 {
+    if (isReadOnly())
+        return;
+
     const bool forSpeakers = field.selectionHoldsSpeakers();
     const float target = allSwitched (solo) ? 0.0f : 1.0f;
     std::vector<juce::RangedAudioParameter*> targets;
@@ -247,6 +255,7 @@ void SelectionPanel::refresh()
         }
         muteButton.setVisible (false);
         soloButton.setVisible (false);
+        picture.reset();
         subject = "Nothing selected";
         subjectColour = juce::Colours::transparentBlack;
         repaint();
@@ -277,6 +286,22 @@ void SelectionPanel::refresh()
     muteButton.setToggleState (allSwitched (false), juce::dontSendNotification);
     soloButton.setToggleState (allSwitched (true), juce::dontSendNotification);
 
+    const bool editable = ! isReadOnly();
+    for (auto& f : fields)
+    {
+        if (! editable && f->isTyping())
+            f->cancelTyping();
+        f->setEnabled (editable);
+    }
+    for (auto& box : toggles)
+    {
+        box->setEnabled (editable);
+        box->setAlpha (editable ? 1.0f : 0.45f);
+    }
+    muteButton.setEnabled (editable);
+    soloButton.setEnabled (editable);
+    picture = field.getPatternPicture (forSpeakers, selected);
+
     // The line at the top right.
     const auto noun = forSpeakers ? processor.getOutputNoun().toLowerCase() : juce::String ("source");
     juce::String text;
@@ -298,6 +323,9 @@ void SelectionPanel::refresh()
         text = "Group G" + juce::String (id) + ", " + juce::String (count) + " " + noun + "s";
     else
         text = juce::String (count) + " " + noun + "s";
+
+    if (! editable)
+        text << juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 View only"));
 
     if (text != subject)
     {
@@ -330,6 +358,39 @@ void SelectionPanel::paint (juce::Graphics& g)
         g.setColour (subjectColour);
         g.fillEllipse (right.removeFromRight (16).toFloat().withSizeKeepingCentre (10.0f, 10.0f));
     }
+
+    if (picture && ! pictureArea.isEmpty())
+    {
+        // A top view with the front up: a circle for a gain of 1, crossed lines, the pattern and where it points.
+        const auto box = pictureArea.toFloat();
+        g.setColour (colours::inset);
+        g.fillRoundedRectangle (box, 7.0f);
+        const auto centre = box.getCentre();
+        const float radius = 0.5f * std::min (box.getWidth(), box.getHeight()) - 7.0f;
+        g.setColour (colours::geometry);
+        g.drawEllipse (juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (centre), 1.0f);
+        g.drawLine (centre.x - radius, centre.y, centre.x + radius, centre.y, 1.0f);
+        g.drawLine (centre.x, centre.y - radius, centre.x, centre.y + radius, 1.0f);
+
+        const auto place = juce::AffineTransform::scale (radius).translated (centre.x, centre.y);
+        auto outline = picture->outline;
+        outline.applyTransform (place);
+        g.setColour (picture->colour.withAlpha (0.16f));
+        g.fillPath (outline);
+        g.setColour (picture->colour);
+        g.strokePath (outline, juce::PathStrokeType (1.2f));
+        if (picture->hasAxis)
+        {
+            auto end = picture->axis;
+            place.transformPoint (end.x, end.y);
+            g.drawLine ({ centre, end }, 1.5f);
+        }
+        g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (centre));
+
+        g.setColour (colours::muted);
+        g.setFont (uiFont (11.0f));
+        g.drawText ("Top view", pictureArea.reduced (8, 5), juce::Justification::topLeft);
+    }
 }
 
 void SelectionPanel::resized()
@@ -337,10 +398,17 @@ void SelectionPanel::resized()
     auto area = getLocalBounds().reduced (kPadding);
     area.removeFromTop (kTitleHeight + 8);
     size_t next = 0;
+    pictureArea = {};
+    juce::Point<int> pictureCorner;
     for (size_t row = 0; row < rowSizes.size() && next < fields.size(); ++row)
     {
         const int inRow = rowSizes[row];
-        const int width = (area.getWidth() - (inRow - 1) * kFieldGap) / std::max (1, inRow);
+        // With patterns to draw, a last row of one field takes a third of the width and leaves the rest to the picture.
+        const bool besidePicture = field.hasPatternPictures() && row + 1 == rowSizes.size() && inRow == 1;
+        const int columns = besidePicture ? 3 : std::max (1, inRow);
+        const int width = (area.getWidth() - (columns - 1) * kFieldGap) / columns;
+        if (besidePicture)
+            pictureCorner = { area.getX() + width + kFieldGap, area.getY() + (int) row * (ScrubField::kHeight + kFieldGap) };
         for (int col = 0; col < inRow && next < fields.size(); ++col)
             fields[next++]->setBounds (area.getX() + col * (width + kFieldGap), area.getY() + (int) row * (ScrubField::kHeight + kFieldGap), width, ScrubField::kHeight);
     }
@@ -353,6 +421,8 @@ void SelectionPanel::resized()
         box->setBounds (area.removeFromBottom (24));
         area.removeFromBottom (2);
     }
+    if (! pictureCorner.isOrigin())
+        pictureArea = juce::Rectangle<int>::leftTopRightBottom (pictureCorner.x, pictureCorner.y, area.getRight(), area.getBottom());
     const int half = (buttons.getWidth() - kFieldGap) / 2;
     muteButton.setBounds (buttons.removeFromLeft (half));
     buttons.removeFromLeft (kFieldGap);
@@ -361,7 +431,7 @@ void SelectionPanel::resized()
 
 void SelectionPanel::showPresetMenu (size_t fieldIndex)
 {
-    if (fieldIndex >= defs.size())
+    if (fieldIndex >= defs.size() || isReadOnly())
         return;
 
     const auto& d = defs[fieldIndex];
@@ -385,6 +455,9 @@ void SelectionPanel::showPresetMenu (size_t fieldIndex)
 void SelectionPanel::beginEdit (const Def& d)
 {
     edit = {};
+    if (isReadOnly())
+        return;   // nothing to change: scrub() and type() then find no parameters
+
     const bool forSpeakers = field.selectionHoldsSpeakers();
     for (const int m : members())
         if (auto* prm = parameterFor (d, forSpeakers, m))
@@ -455,6 +528,9 @@ void SelectionPanel::type (const Def& d, const juce::String& text)
     const auto trimmed = text.trim();
     if (trimmed.isEmpty() || ! trimmed.containsOnly ("0123456789.,-+eE "))
         return;   // not a number
+
+    if (isReadOnly())
+        return;
 
     const double typed = trimmed.replaceCharacter (',', '.').getDoubleValue();
     beginEdit (d);

@@ -22,6 +22,16 @@
 namespace tlos
 {
 
+/** A small top view of the directional pattern of what is selected, for the Selection card: in units where 1 is the reach of a gain of 1,
+    around (0, 0), with up the screen as the front. */
+struct PatternPicture
+{
+    juce::Path outline;            ///< The pattern, already turned to its orientation.
+    bool hasAxis = false;          ///< Whether it points somewhere (an omnidirectional one does not).
+    juce::Point<float> axis;       ///< The end of the line from the middle that shows where it points.
+    juce::Colour colour;           ///< Colour of the outline, its tint and the line.
+};
+
 /** Top-down view of the plane: speakers (squares), sources (circles), the links from each source to the
     speakers it feeds, and whatever the plugin draws underneath (TriPan: the triangulation). Handles can be dragged.
 
@@ -275,6 +285,18 @@ public:
     /** @return What the Hints pane should show: the source or speaker under the mouse (or being dragged), with its name,
         group and position, and what can be done with it; otherwise what can be done on the pad. */
     Hint getHint() const;
+
+    /** @return Whether the plugin has directional patterns that the Selection card can draw. */
+    virtual bool hasPatternPictures() const { return false; }
+
+    /** @return The picture of the pattern of the members, or nothing if they differ (or there is none).
+        @param ofSpeakers  Whether the members are speakers (else sources).
+        @param members     Their indices. */
+    virtual std::optional<PatternPicture> getPatternPicture (bool ofSpeakers, const std::vector<int>& members) const
+    {
+        juce::ignoreUnused (ofSpeakers, members);
+        return std::nullopt;
+    }
 
     /** Called when the handle under the mouse changed or one is being dragged (message thread). */
     std::function<void()> onHintChanged;

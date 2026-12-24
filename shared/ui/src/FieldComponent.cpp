@@ -452,6 +452,8 @@ Hint FieldComponent::getHint() const
 
     Hint hint;
     const auto subject = dragging ? dragging : hovered;
+    const auto turnsAlone = [] (const auto& columns) { return std::any_of (columns.begin(), columns.end(), [] (const auto& c) { return c.isAngle; }); };
+    const juce::String turnText = "Turn it (or rotate the group)";
 
     if (subject)
     {
@@ -469,7 +471,7 @@ Hint FieldComponent::getHint() const
         if (! processor.canEditSources())
         {
             hint.groups = { { "Move", { { { drag }, "Set Sources to Edit first" } } },
-                            { "More", { { { rightClick }, "Mute or solo" } } } };
+                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute or solo" } } } };
             return hint;
         }
 
@@ -484,7 +486,7 @@ Hint FieldComponent::getHint() const
             more.rows.push_back ({ { option, doubleClick }, "Reset spread" });
         }
         shape.rows.push_back ({ { option, shift, drag }, "Group apart / together" });
-        shape.rows.push_back ({ { cmd, shift, drag }, "Rotate the group" });
+        shape.rows.push_back ({ { cmd, shift, drag }, turnsAlone (processor.getSourceColumns()) ? turnText : juce::String ("Rotate the group") });
         more.rows.push_back ({ { rightClick }, "Mute or solo" });
         hint.groups.push_back (std::move (shape));
         hint.groups.push_back (std::move (more));
@@ -504,14 +506,14 @@ Hint FieldComponent::getHint() const
         if (! processor.canEditSpeakers())
         {
             hint.groups = { { "Move", { { { drag }, "Set " + noun + "s to Edit first" } } },
-                            { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
+                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute, solo or exclude" } } } };
             return hint;
         }
 
         hint.groups = { { "Move", { { { drag }, "Move it (and its group)" },
                                     { { cmd, drag }, "Move this one only" } } },
                         { juce::String (juce::CharPointer_UTF8 ("Shape \xc2\xb7 drag up or down")), { { { option, shift, drag }, "Group apart / together" },
-                                                                                                       { { cmd, shift, drag }, "Rotate the group" } } },
+                                                                                                       { { cmd, shift, drag }, turnsAlone (processor.getSpeakerColumns()) ? turnText : juce::String ("Rotate the group") } } },
                         { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
     }
     else
@@ -1293,8 +1295,18 @@ void FieldComponent::paint (juce::Graphics& g)
             c.y += 16.0f;
             text = dragMode == DragMode::Scale ? "scale " + juce::String (juce::roundToInt (dragScale * 100.0)) + " %"
                                                : "rotate " + juce::String (dragAngle * 180.0 / juce::MathConstants<double>::pi, 1) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
-            g.setColour (juce::Colours::white.withAlpha (0.8f));
-            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ c.x, c.y - 16.0f }));
+            if (dragMode == DragMode::Rotate && dragSources.size() == 1 && ! dragAngles.empty())
+            {
+                // One on its own: its orientation, below it.
+                const auto& a = dragAngles.front();
+                c.y += 14.0f;
+                text = "yaw " + juce::String (a.parameter->convertFrom0to1 (a.parameter->getValue()), 1) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
+            }
+            else
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.8f));
+                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ c.x, c.y - 16.0f }));
+            }
         }
 
         const auto label = juce::Rectangle<float> (90.0f, 16.0f).withCentre (c);
@@ -1344,6 +1356,25 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
 
     if (! dragging)
     {
+        // A source or speaker on View can be selected, to read its values in the Selection card, but not moved.
+        if (const auto locked = findHandleAt (p, true))
+        {
+            const bool ofSources = locked->isSource;
+            const auto members = groupsOf (ofSources).membersOf (locked->index, activeCount (ofSources));
+            auto next = mods.isShiftDown() && selectionIsSpeakers == ! ofSources ? selection : std::vector<int>();   // a selection holds one kind
+            if (mods.isShiftDown() && isSelected (ofSources, locked->index))
+                next.erase (std::remove_if (next.begin(), next.end(), [&] (int v) { return std::find (members.begin(), members.end(), v) != members.end(); }), next.end());
+            else
+                next.insert (next.end(), members.begin(), members.end());
+            setSelectionOf (ofSources, std::move (next));
+            repaint();
+            return;
+        }
+
+        // A click on empty space always lets go of what is selected, also of what is only shown (View).
+        if (! mods.isShiftDown() && planeBounds().contains (p))
+            clearSelection();
+
         // Empty space: start a selection rectangle (sources or speakers must be editable). Shift extends the selection.
         if ((processor.canEditSources() || processor.canEditSpeakers()) && planeBounds().contains (p))
         {
@@ -1351,8 +1382,6 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
             marqueeBaseIsSpeakers = mods.isShiftDown() && selectionIsSpeakers;
             marqueeOrigin = p;
             marquee = juce::Rectangle<float> (p, p);
-            if (! mods.isShiftDown())
-                clearSelection();
         }
         return;
     }
@@ -1409,9 +1438,12 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
 
         dragSources = dragMode == DragMode::MoveOne ? std::vector<int> { s } : movingSetFor (ofSources, s);
 
-        if ((dragMode == DragMode::Scale || dragMode == DragMode::Rotate) && dragSources.size() < 2)
+        const auto columnsOfKind = ofSources ? processor.getSourceColumns() : processor.getSpeakerColumns();
+        const bool turns = std::any_of (columnsOfKind.begin(), columnsOfKind.end(), [] (const auto& c) { return c.isAngle; });
+
+        if ((dragMode == DragMode::Scale || (dragMode == DragMode::Rotate && ! turns)) && dragSources.size() < 2)
         {
-            // Nothing to scale or rotate: a single handle has no shape.
+            // Nothing to scale or rotate: a single handle has no shape, and no orientation to turn.
             dragging.reset();
             dragSources.clear();
             dragMode = DragMode::Move;
@@ -1432,6 +1464,9 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
             dragScale = 1.0;
             dragAngle = 0.0;
             lastSpreadDragY = p.y;
+
+            if (dragMode == DragMode::Rotate && dragSources.size() == 1 && ! isSelected (ofSources, s))
+                setSelectionOf (ofSources, { s });   // so that the Selection card shows what is being turned
 
             if (dragMode == DragMode::Rotate) // orientations (a microphone's yaw) turn with the group
                 for (const auto& column : ofSources ? processor.getSourceColumns() : processor.getSpeakerColumns())
@@ -1711,7 +1746,11 @@ void FieldComponent::mouseMove (const juce::MouseEvent& e)
     if (changed && onHintChanged)
         onHintChanged();
     const auto mode = dragModeFor (e.mods);
-    const bool spreading = h && h->isSource && mode != DragMode::Move && mode != DragMode::MoveOne; // vertical drags
+    bool turning = false;
+    if (h && ! h->isVirtual && mode == DragMode::Rotate)
+        for (const auto& c : h->isSource ? processor.getSourceColumns() : processor.getSpeakerColumns())
+            turning = turning || c.isAngle;
+    const bool spreading = turning || (h && h->isSource && mode != DragMode::Move && mode != DragMode::MoveOne); // vertical drags
     setMouseCursor (spreading ? juce::MouseCursor::UpDownResizeCursor
                               : h ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     if (changed)

@@ -28,6 +28,16 @@ public:
         @param radius            Size in pixels for a gain of 1. */
     static juce::Path lobePath (double ratio, int power, bool restrictPolarity, float radius);
 
+    /** @return The colour of a microphone's pattern: the muted teal when level, brighter the more it points up, darker the more it points down.
+        @param pitch  The microphone's pitch in radians, positive up. */
+    static juce::Colour patternColour (double pitch);
+
+    /** True: microphones and sources have directional patterns. */
+    bool hasPatternPictures() const override { return true; }
+
+    /** The pattern and direction of the selected microphones or sources, if they share them. */
+    std::optional<tlos::PatternPicture> getPatternPicture (bool ofSpeakers, const std::vector<int>& members) const override;
+
 protected:
     /** Remembers the microphones in use, for the lobes and the links. */
     void updateOverlay (const tlos::IncludedSpeakers& speakers, const std::vector<tlos::VirtualSpeaker>& virtualSpeakers) override;
@@ -35,7 +45,10 @@ protected:
     /** @return The room's width and depth in one number, so that the pad is repainted when the room changes. */
     double overlayStateKey() const override;
 
-    /** Draws the room (always), the lobe of every microphone in use and, for every source that does not radiate equally in every direction, its radiation lobe and an arrow
+    /** Draws the pickup lobe of every microphone in use, with a line that shows where it points (Show menu: "Microphone patterns"). */
+    void paintOverlay (juce::Graphics& g) override;
+
+    /** Draws the room (always) and, for every source that does not radiate equally in every direction, its radiation lobe and an arrow
         along its yaw. Always shown. */
     void paintBackdrop (juce::Graphics& g) override;
 

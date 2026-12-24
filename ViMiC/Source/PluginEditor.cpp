@@ -10,7 +10,7 @@
 #include <cmath>
 
 ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
-    : SpatialEditor (p, std::make_unique<ViMiCField> (p), {}), vimicProcessor (p), absorptionPanel (p)
+    : SpatialEditor (p, std::make_unique<ViMiCField> (p), "Microphone patterns"), vimicProcessor (p), absorptionPanel (p)
 {
     namespace ids = vimic::params;
     auto& apvts = p.getValueTreeState();
