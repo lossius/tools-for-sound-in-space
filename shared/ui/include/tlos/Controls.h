@@ -130,9 +130,6 @@ public:
     /** Called with the text the user typed after a double-click and confirmed with Return. */
     std::function<void (const juce::String&)> onTyped;
 
-    /** Called when the mouse enters (true) or leaves (false) the field. */
-    std::function<void (bool)> onHover;
-
     /** If set, the field has a menu of named values: a small chevron is drawn and a click on it (or a right-click anywhere on the field) calls this instead of starting a drag. */
     std::function<void()> onMenu;
 
@@ -173,9 +170,9 @@ public:
     /** Opens the text field. @param e  The mouse event. */
     void mouseDoubleClick (const juce::MouseEvent& e) override;
     /** Lights the field while the mouse is over it. @param e  The mouse event. */
-    void mouseEnter (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = true; repaint(); if (onHover) onHover (true); }
+    void mouseEnter (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = true; repaint(); }
     /** Puts the light out. @param e  The mouse event. */
-    void mouseExit (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = false; repaint(); if (onHover) onHover (false); }
+    void mouseExit (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = false; repaint(); }
 
 private:
     juce::String title;                         ///< The name above the value.
