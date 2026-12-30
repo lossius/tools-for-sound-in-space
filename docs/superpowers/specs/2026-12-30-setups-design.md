@@ -94,8 +94,8 @@ gets the same button and menu as the Speakers card, with the same rules for chan
 
 - All plug-ins offer the **speaker** setups as source setups, with their labels. ViMiC places them at half size
   (2.5 m), inside its default room.
-- An excluded channel (LFE, and the heights of 5.1.4 and 7.1.4 in the 2D setups) is **muted** as a source for LFE
-  only; heights keep their positions and stay audible.
+- The LFE channel is **muted** as a source (otherwise it would be panned into full-range speakers); it can be
+  unmuted. The height channels, excluded as speakers in the 2D setups, stay audible as sources.
 - Two arrangements are computed for the track's channel count: **Ring** (today's default) and **Front arc**
   (evenly from 60 degrees left to 60 degrees right).
 - "My setups", Load and Save work as for speakers, with a `Sources` folder. "Number of Sources" follows the setup.
