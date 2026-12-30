@@ -64,8 +64,11 @@ private:
     /** @return The width of `text`. @param font  Its font. @param text  The text. */
     static int textWidth (const juce::Font& font, const juce::String& text) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, text)) + 2; }
 
-    juce::String count, name, order;  ///< What the row shows.
-    bool current, tooLarge;           ///< The setup in use; needs more channels than the track has.
+    juce::String count;  ///< The number of channels, or empty.
+    juce::String name;   ///< The name of the setup.
+    juce::String order;  ///< Its channel labels.
+    bool current;        ///< Whether it is the setup in use.
+    bool tooLarge;       ///< Whether it needs more channels than the track has.
 };
 }
 
