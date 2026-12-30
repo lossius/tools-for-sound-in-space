@@ -7,6 +7,9 @@
 #include "VecPanField.h"
 #include "tlos/LookAndFeel.h"
 
+#include <cmath>
+#include <numbers>
+
 VecPanField::VecPanField (VecPanAudioProcessor& p)
     : FieldComponent (p), vbapProcessor (p)
 {
@@ -63,6 +66,71 @@ void VecPanField::paintOverlay (juce::Graphics& g)
         const auto p = toView (a.x, a.y), q = toView (b.x, b.y);
         g.drawLine (p.x, p.y, q.x, q.y, 1.0f);
     }
+}
+
+std::optional<VecPanField::PerceivedMarker> VecPanField::getPerceivedMarker (tlos::Vec2 position, double spread) const
+{
+    const double distance = std::hypot (position.x, position.y);
+    const double weight = vecpan::directionalWeight (distance, vbapProcessor.getSettings().centreRadius);
+    const double radius = layout.referenceRadius();
+
+    if (! (weight > 0.0) || ! (radius > 0.0))
+        return std::nullopt;
+
+    const double azimuth = vecpan::azimuthOf (position);
+    const auto onCircle = [this, radius] (double a) { return toView (-radius * std::sin (a), radius * std::cos (a)); };
+
+    const auto heard = vecpan::perceivedAzimuth (layout, azimuth);
+    if (! heard)
+        return std::nullopt;
+
+    PerceivedMarker marker;
+    marker.position = onCircle (*heard);
+    marker.strength = (float) weight;
+
+    // The spread is an angular width (see vecpan::computeGains); each direction in it is heard where the speakers put it.
+    if (spread > 0.0)
+    {
+        const double width = std::atan2 (spread, distance);
+        const int steps = std::max (2, (int) std::ceil (2.0 * width / (2.0 * std::numbers::pi / 180.0)));
+        for (int i = 0; i <= steps; ++i)
+            if (const auto a = vecpan::perceivedAzimuth (layout, azimuth - width + 2.0 * width * i / steps))
+                marker.arc.push_back (onCircle (*a));
+    }
+
+    return marker;
+}
+
+void VecPanField::paintSourceFocus (juce::Graphics& g, tlos::Vec2 position, double spread, juce::Colour colour) const
+{
+    const auto marker = getPerceivedMarker (position, spread);
+    if (! marker)
+        return;
+
+    const float alpha = marker->strength;
+
+    if (marker->arc.size() > 1)
+    {
+        juce::Path arc;
+        arc.startNewSubPath (marker->arc.front());
+        for (size_t i = 1; i < marker->arc.size(); ++i)
+            arc.lineTo (marker->arc[i]);
+        g.setColour (colour.withAlpha (0.55f * alpha));
+        g.strokePath (arc, juce::PathStrokeType (3.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    constexpr float kRing = 5.0f; // radius of the ring, pad pixels
+
+    const auto from = toView (position.x, position.y);
+    if (from.getDistanceFrom (marker->position) > kRing)
+    {
+        const float dashes[] { 4.0f, 4.0f };
+        g.setColour (colour.withAlpha (0.9f * alpha));
+        g.drawDashedLine ({ from, marker->position }, dashes, 2, 1.2f);
+    }
+
+    g.setColour (colour.withAlpha (alpha));
+    g.drawEllipse (juce::Rectangle<float> (2.0f * kRing, 2.0f * kRing).withCentre (marker->position), 1.6f);
 }
 
 tlos::SourceGains VecPanField::getLinkGains (int, tlos::Vec2 position, double spread) const

@@ -337,6 +337,14 @@ protected:
         channel), drawn as links when "Links" is on in the Show menu. The default returns no speakers (no links). */
     virtual SourceGains getLinkGains (int source, Vec2 position, double spread) const;
 
+    /** Hook: what else to draw for a source in focus (hovered or dragged, with its group) while "Links" is on in the Show menu, over the
+        links and under the speakers and sources. Not called for a silenced source. The default draws nothing.
+        @param g         The graphics context.
+        @param position  The source's position in metres.
+        @param spread    Its spread in metres.
+        @param colour    The colour it is drawn in. */
+    virtual void paintSourceFocus (juce::Graphics& g, Vec2 position, double spread, juce::Colour colour) const;
+
     /** True if the disc of a fed speaker is drawn lighter. False where every source feeds every speaker, so that
         lighting them says nothing. */
     virtual bool highlightsFedSpeakers() const { return true; }

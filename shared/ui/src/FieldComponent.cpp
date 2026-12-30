@@ -84,6 +84,7 @@ void FieldComponent::setShowOverlay (bool shouldShow)
 void FieldComponent::updateOverlay (const IncludedSpeakers&, const std::vector<VirtualSpeaker>&) {}
 
 void FieldComponent::paintOverlay (juce::Graphics&) {}
+void FieldComponent::paintSourceFocus (juce::Graphics&, Vec2, double, juce::Colour) const {}
 
 void FieldComponent::paintBackdrop (juce::Graphics&) {}
 
@@ -1114,6 +1115,13 @@ void FieldComponent::paint (juce::Graphics& g)
                     g.strokePath (link, juce::PathStrokeType (0.8f));
                 }
             }
+
+    for (int s = 0; showLinks && s < n; ++s)
+        if (focused[(size_t) s] && channelGains.sources[(size_t) s] > 0.0f)
+        {
+            const auto sp = position ({ true, s });
+            paintSourceFocus (g, { sp.x, sp.y }, getSpread (s), sourceColour (s, groups));
+        }
 
     // Level meters: an arc from the top, clockwise, as long as the level (-60..0 dB for sources, -48..0 dB for speakers). The colour is the
     // meter's own below -12 dB (green for speakers, azure for sources, so the two can be told apart), amber above -12 dB, red above -3 dB.

@@ -8,6 +8,7 @@
 
 #include "tlos/Controls.h"
 #include "tlos/FieldComponent.h"
+#include "tlos/Polar.h"
 #include "tlos/SpatialProcessor.h"
 
 #include <memory>
@@ -15,14 +16,14 @@
 
 namespace tlos
 {
-/** The Selection card of the editor. It shows the selected sources or speakers (what the pad has selected): X and Y, the spread of a source,
+/** The Selection card of the editor. It shows the selected sources or speakers (what the pad has selected): the position, the spread of a source,
     the trim and the plugin's own columns (ViMiC: height, yaw, pitch and pattern). For one source or speaker these are its values; for several
-    (a group or a selection) X and Y are the centre of gravity and the others are the common value, or a dash where the members differ.
+    (a group or a selection) the position is that of the centre of gravity and the others are the common value, or a dash where the members differ.
 
-    A value is changed by dragging it up or down (Shift: ten times finer) or by typing it after a double-click. X and Y move all the members
+    A value is changed by dragging it up or down (Shift: ten times finer) or by typing it after a double-click. The position fields move all the members
     together (the shape is kept, and the group stops at the edge of the room); the others change every member by the same amount when dragged
     and set every member to the typed value. Every change goes through the parameters inside change gestures, so one drag is one undo step.
-    Cartesian coordinates only. The card holds no hints: they are in the hint strip. Message thread only. */
+    The position is X and Y, or Azimuth and Distance while the processor's coordinate mode is Polar (the parameters are always x and y). The card holds no hints: they are in the hint strip. Message thread only. */
 class SelectionPanel final : public juce::Component
 {
 public:
@@ -69,7 +70,7 @@ private:
     struct Def
     {
         /** Which value a field shows. */
-        enum class Kind { X, Y, Spread, Trim, Column };
+        enum class Kind { X, Y, Azimuth, Distance, Spread, Trim, Column };
         Kind kind = Kind::X;                 ///< Which value.
         juce::String title;                  ///< "X", "Spread", "Height", ...
         juce::String unit;                   ///< " m", " dB", "" ...
@@ -89,6 +90,8 @@ private:
     std::vector<std::unique_ptr<ScrubField>> fields;   ///< One per def.
     bool builtForSpeakers = false;                ///< Which kind the fields were made for.
     bool built = false;                           ///< Whether the fields exist.
+    bool builtPolar = false;                      ///< Whether the position fields were made as Azimuth and Distance.
+    double lastAzimuth = 0.0;                     ///< The azimuth last shown, kept for a position at the listener, which has none.
     juce::String subject;                         ///< The line at the top right.
     juce::Colour subjectColour;                   ///< The colour of a single source; transparent otherwise.
     std::optional<PatternPicture> picture;        ///< The pattern of the selection, if the plugin draws one and the members share it.
@@ -99,7 +102,9 @@ private:
     {
         std::vector<juce::RangedAudioParameter*> parameters;   ///< One per member, in the order of `members`.
         std::vector<double> start;                             ///< Their values at the press.
+        double startAzimuth = 0.0;                             ///< The azimuth shown at the press (for a centre at the listener).
         std::vector<Vec2> startPoints;                         ///< X and Y values at the press, as points (for the group's translation).
+        std::vector<juce::RangedAudioParameter*> yParameters;  ///< For Azimuth and Distance, which change both coordinates: the y parameters (`parameters` holds x).
     };
     Edit edit;                                    ///< The drag in progress.
     std::vector<std::unique_ptr<juce::ToggleButton>> toggles;                      ///< The global settings shown for this kind (see SpatialProcessor::getSelectionToggles()).
@@ -119,7 +124,11 @@ private:
     /** @return The parameter of member `index` for field `d`, or nullptr. */
     juce::RangedAudioParameter* parameterFor (const Def& d, bool forSpeakers, int member) const;
     /** @return The text of field `d` for the members as they are now. */
-    juce::String textFor (const Def& d) const;
+    juce::String textFor (const Def& d);
+    /** @return The centre of gravity of `points` (the origin if there are none). */
+    static Vec2 centreOf (const std::vector<Vec2>& points) noexcept;
+    /** For Azimuth and Distance: moves the members together so that their centre of gravity comes to `wanted`, within the room. */
+    void moveCentreTo (Polar wanted);
     /** Shows the menu of named values of field `d` and sets every member to the one chosen (one undo step). */
     void showPresetMenu (size_t fieldIndex);
     /** Starts an edit of field `d`: collects the parameters and begins their gestures. */
@@ -128,7 +137,7 @@ private:
     void scrub (const Def& d, double pixelsUp);
     /** Ends the edit (ends the gestures). */
     void endEdit();
-    /** Sets field `d` to a typed value (X and Y: moves the centre there). */
+    /** Sets field `d` to a typed value (position fields: moves the centre there). */
     void type (const Def& d, const juce::String& text);
     /** Writes `values` to the edit's parameters. */
     void write (const std::vector<double>& values);

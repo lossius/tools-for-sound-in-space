@@ -10,6 +10,7 @@
 #include "tlos/SourceGains.h"
 #include "tlos/Vec2.h"
 
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -93,6 +94,21 @@ struct VbapSettings
 
 /** The azimuth of a point as seen from the origin: radians counter-clockwise from the front (+y), x = -d sin(az), y = d cos(az). */
 double azimuthOf (tlos::Vec2 p) noexcept;
+
+/** The direction from which a point source in the direction `azimuth` is heard: that of the sum of the speaker directions, each
+    weighted with the speaker's gain. Between two neighbours less than 180 degrees apart this is the source direction itself; in a wider
+    gap it lies between the two speakers that bound it (behind a stereo pair: in front). The centre radius is left out (see directionalWeight()).
+
+    @param layout   The speakers.
+    @param azimuth  The source direction, radians counter-clockwise from the front.
+    @return         The perceived direction in radians (-pi to +pi), or nothing if there are no speakers or the weighted directions cancel. */
+std::optional<double> perceivedAzimuth (const Layout& layout, double azimuth) noexcept;
+
+/** How much of a source is panned by its direction, the rest being shared evenly over all speakers (see VbapSettings::centreRadius).
+    @param distance      The source's distance from the listener in metres.
+    @param centreRadius  The centre radius in metres (0 = no blend).
+    @return              0 at the listener, 1 from the centre radius outwards, smoothstep in between. */
+double directionalWeight (double distance, double centreRadius) noexcept;
 
 /** Computes the speaker gains of a source with 2D VBAP.
 

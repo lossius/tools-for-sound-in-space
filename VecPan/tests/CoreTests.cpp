@@ -314,6 +314,40 @@ static void testLayoutOrder()
         CHECK (isNear (pair.gap, std::numbers::pi / 2.0) && ! pair.wide);
 }
 
+/** Where a direction is heard: the direction of the gain-weighted speaker vectors, and how far it is directional at all. */
+static void testPerceivedDirection()
+{
+    const auto degrees = [] (double a) { return a * std::numbers::pi / 180.0; };
+
+    // Between two neighbours the direction is that of the source; outside a stereo pair it is not.
+    const Layout stereo (speakersAt ({ 30.0, -30.0 }));
+    auto heard = perceivedAzimuth (stereo, degrees (10.0));
+    CHECK (heard && isNear (*heard, degrees (10.0)));
+    heard = perceivedAzimuth (stereo, degrees (180.0));                    // behind a stereo pair: in front
+    CHECK (heard && isNear (*heard, 0.0));
+    heard = perceivedAzimuth (stereo, degrees (90.0));                     // in the wide gap: between the speakers
+    CHECK (heard && *heard > 0.0 && *heard < degrees (30.0));
+
+    const Layout ring (speakersAt ({ 45.0, 135.0, -135.0, -45.0 }));
+    for (double a = -170.0; a <= 170.0; a += 17.0)
+    {
+        heard = perceivedAzimuth (ring, degrees (a));
+        CHECK (heard && isNear (*heard, degrees (a)));
+    }
+
+    // Opposite speakers with equal gains point nowhere; no speakers neither; one speaker takes everything.
+    CHECK (! perceivedAzimuth (Layout (speakersAt ({ 90.0, -90.0 })), 0.0));
+    CHECK (! perceivedAzimuth (Layout(), 0.0));
+    heard = perceivedAzimuth (Layout (speakersAt ({ 90.0 })), degrees (-20.0));
+    CHECK (heard && isNear (*heard, degrees (90.0)));
+
+    // The weight of the direction against the even share near the middle.
+    CHECK (isNear (directionalWeight (0.0, 0.5), 0.0));
+    CHECK (isNear (directionalWeight (0.25, 0.5), 0.5));
+    CHECK (isNear (directionalWeight (0.5, 0.5), 1.0) && isNear (directionalWeight (3.0, 0.5), 1.0));
+    CHECK (isNear (directionalWeight (0.1, 0.0), 1.0) && isNear (directionalWeight (0.0, 0.0), 0.0));
+}
+
 /** Runs all VecPanCore tests. @return 0 if every check passed, otherwise 1. */
 int main()
 {
@@ -327,6 +361,7 @@ int main()
     testCentreRadius();
     testOutside();
     testLayoutOrder();
+    testPerceivedDirection();
 
     if (failures == 0)
         std::printf ("All tests passed\n");

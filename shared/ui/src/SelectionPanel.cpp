@@ -110,6 +110,8 @@ juce::RangedAudioParameter* SelectionPanel::parameterFor (const Def& d, bool for
     juce::String id;
     switch (d.kind)
     {
+        case Def::Kind::Azimuth:    // made of both coordinates, see beginEdit() and textFor()
+        case Def::Kind::Distance:   return nullptr;
         case Def::Kind::X:      id = forSpeakers ? params::speakerId (member, 'x') : params::sourceId (member, 'x'); break;
         case Def::Kind::Y:      id = forSpeakers ? params::speakerId (member, 'y') : params::sourceId (member, 'y'); break;
         case Def::Kind::Spread: id = params::spreadId (member); break;
@@ -136,9 +138,18 @@ void SelectionPanel::build (bool forSpeakers)
     const double room = processor.getRoomHalfExtent();
     const double padPerPixel = 2.0 * room / kPadPixels;   // one pixel of dragging is one pixel on the pad
 
-    Def x;  x.kind = Def::Kind::X;  x.title = "X";  x.unit = " m";  x.perPixel = padPerPixel;  defs.push_back (x);
-    Def y;  y.kind = Def::Kind::Y;  y.title = "Y";  y.unit = " m";  y.perPixel = padPerPixel;  defs.push_back (y);
-    // The row of the position is X, Y and the height (a column with the attribute "z"); the rest follows in rows of three (or one row if there are fewer).
+    builtPolar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
+    if (builtPolar)
+    {
+        Def a;  a.kind = Def::Kind::Azimuth;   a.title = "Azimuth";   a.unit = juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));  a.decimals = 1;  a.perPixel = 1.0;  defs.push_back (a);
+        Def r;  r.kind = Def::Kind::Distance;  r.title = "Distance";  r.unit = " m";  r.perPixel = padPerPixel;  defs.push_back (r);
+    }
+    else
+    {
+        Def x;  x.kind = Def::Kind::X;  x.title = "X";  x.unit = " m";  x.perPixel = padPerPixel;  defs.push_back (x);
+        Def y;  y.kind = Def::Kind::Y;  y.title = "Y";  y.unit = " m";  y.perPixel = padPerPixel;  defs.push_back (y);
+    }
+    // The row of the position is the two coordinates and the height (a column with the attribute "z"); the rest follows in rows of three (or one row if there are fewer).
     const auto columns = forSpeakers ? processor.getSpeakerColumns() : processor.getSourceColumns();
     const auto makeColumn = [&] (int k)
     {
@@ -213,9 +224,46 @@ void SelectionPanel::build (bool forSpeakers)
     resized();
 }
 
-juce::String SelectionPanel::textFor (const Def& d) const
+Vec2 SelectionPanel::centreOf (const std::vector<Vec2>& points) noexcept
+{
+    Vec2 sum;
+    for (const auto& p : points)
+    {
+        sum.x += p.x;
+        sum.y += p.y;
+    }
+
+    const double n = points.empty() ? 1.0 : (double) points.size();
+    return { sum.x / n, sum.y / n };
+}
+
+juce::String SelectionPanel::textFor (const Def& d)
 {
     const bool forSpeakers = field.selectionHoldsSpeakers();
+
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance)
+    {
+        std::vector<Vec2> points;
+        for (const int m : members())
+        {
+            const auto* px = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'x') : params::sourceId (m, 'x'));
+            const auto* py = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'y') : params::sourceId (m, 'y'));
+            if (px != nullptr && py != nullptr)
+                points.push_back ({ (double) px->convertFrom0to1 (px->getValue()), (double) py->convertFrom0to1 (py->getValue()) });
+        }
+        if (points.empty())
+            return dash();
+
+        // Parameters are floats, so a point put at the listener can come back a hair off it: treat that as the listener itself.
+        auto centre = centreOf (points);
+        if (std::hypot (centre.x, centre.y) < 1e-4)
+            centre = {};
+
+        const auto polar = toPolar (centre, lastAzimuth);
+        lastAzimuth = polar.azimuthDegrees;
+        return format (d.kind == Def::Kind::Azimuth ? polar.azimuthDegrees : polar.distance, d.decimals, d.unit);
+    }
+
     std::vector<double> values;
     for (const int m : members())
         if (auto* prm = parameterFor (d, forSpeakers, m))
@@ -262,7 +310,8 @@ void SelectionPanel::refresh()
         return;
     }
 
-    if (! built || builtForSpeakers != forSpeakers)
+    const bool polar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
+    if (! built || builtForSpeakers != forSpeakers || builtPolar != polar)
         build (forSpeakers);
 
     for (size_t i = 0; i < fields.size(); ++i)
@@ -455,10 +504,29 @@ void SelectionPanel::showPresetMenu (size_t fieldIndex)
 void SelectionPanel::beginEdit (const Def& d)
 {
     edit = {};
+    edit.startAzimuth = lastAzimuth;
     if (isReadOnly())
         return;   // nothing to change: scrub() and type() then find no parameters
 
     const bool forSpeakers = field.selectionHoldsSpeakers();
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance) // both coordinates of every member change
+    {
+        for (const int m : members())
+        {
+            auto* px = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'x') : params::sourceId (m, 'x'));
+            auto* py = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'y') : params::sourceId (m, 'y'));
+            if (px == nullptr || py == nullptr)
+                continue;
+
+            edit.parameters.push_back (px);
+            edit.yParameters.push_back (py);
+            edit.startPoints.push_back ({ (double) px->convertFrom0to1 (px->getValue()), (double) py->convertFrom0to1 (py->getValue()) });
+            px->beginChangeGesture();
+            py->beginChangeGesture();
+        }
+        return;
+    }
+
     for (const int m : members())
         if (auto* prm = parameterFor (d, forSpeakers, m))
         {
@@ -483,6 +551,20 @@ void SelectionPanel::write (const std::vector<double>& values)
         edit.parameters[i]->setValueNotifyingHost (edit.parameters[i]->convertTo0to1 ((float) values[i]));
 }
 
+void SelectionPanel::moveCentreTo (Polar wanted)
+{
+    lastAzimuth = wrapAzimuth (wanted.azimuthDegrees);
+    const auto centre = centreOf (edit.startPoints);
+    const auto target = fromPolar (lastAzimuth, wanted.distance);
+    const auto t = clampTranslation (edit.startPoints, { target.x - centre.x, target.y - centre.y }, processor.getRoomHalfExtent());
+
+    for (size_t i = 0; i < edit.startPoints.size(); ++i)
+    {
+        edit.parameters[i]->setValueNotifyingHost (edit.parameters[i]->convertTo0to1 ((float) (edit.startPoints[i].x + t.x)));
+        edit.yParameters[i]->setValueNotifyingHost (edit.yParameters[i]->convertTo0to1 ((float) (edit.startPoints[i].y + t.y)));
+    }
+}
+
 void SelectionPanel::scrub (const Def& d, double pixelsUp)
 {
     if (edit.parameters.empty())
@@ -490,6 +572,18 @@ void SelectionPanel::scrub (const Def& d, double pixelsUp)
 
     const double delta = pixelsUp * d.perPixel;
     std::vector<double> values;
+
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance)
+    {
+        // Relative to the press, so that a drag down to the listener and up again keeps the direction.
+        auto polar = toPolar (centreOf (edit.startPoints), edit.startAzimuth);
+        if (d.kind == Def::Kind::Azimuth)
+            polar.azimuthDegrees += delta;
+        else
+            polar.distance = std::max (0.0, polar.distance + delta);
+        moveCentreTo (polar);
+        return;
+    }
 
     if (d.kind == Def::Kind::X || d.kind == Def::Kind::Y)
     {
@@ -519,6 +613,8 @@ void SelectionPanel::endEdit()
 {
     for (auto* prm : edit.parameters)
         prm->endChangeGesture();
+    for (auto* prm : edit.yParameters)
+        prm->endChangeGesture();
     edit = {};
     refresh();
 }
@@ -535,6 +631,15 @@ void SelectionPanel::type (const Def& d, const juce::String& text)
     const double typed = trimmed.replaceCharacter (',', '.').getDoubleValue();
     beginEdit (d);
     std::vector<double> values;
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance)
+    {
+        auto polar = toPolar (centreOf (edit.startPoints), edit.startAzimuth);
+        (d.kind == Def::Kind::Azimuth ? polar.azimuthDegrees : polar.distance) = d.kind == Def::Kind::Azimuth ? typed : std::max (0.0, typed);
+        if (! edit.parameters.empty())
+            moveCentreTo (polar);
+        endEdit();
+        return;
+    }
     if (d.kind == Def::Kind::X || d.kind == Def::Kind::Y)
     {
         const double centre = [&]

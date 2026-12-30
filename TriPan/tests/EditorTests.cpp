@@ -665,6 +665,52 @@ static void testSelectionPanel (const char* snapshotPath)
     editor->syncControls();
     CHECK (panel.getSubject() == "Speaker 1" && panel.getFields().size() == 3 && panel.findField ("Spread") == nullptr);
 
+    // In polar mode the position reads as azimuth and distance, for one source and for the centre of several.
+    {
+        const auto degrees = juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
+        const auto x = [&] (int i) { return (double) value (p, tlos::params::sourceId (i, 'x')); };
+        const auto y = [&] (int i) { return (double) value (p, tlos::params::sourceId (i, 'y')); };
+        p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Polar);
+        setParam (p, tlos::params::sourceId (2, 'x'), -3.0f);                       // on the left, 3 m away
+        setParam (p, tlos::params::sourceId (2, 'y'), 0.0f);
+        field.setSelection ({ 2 });
+        editor->syncControls();
+        CHECK (panel.findField ("X") == nullptr && panel.findField ("Y") == nullptr);
+        CHECK (text ("Azimuth") == "90.0" + degrees && text ("Distance") == "3.00 m");
+
+        panel.findField ("Azimuth")->onTyped ("-90");                              // now on the right
+        CHECK (std::abs (x (2) - 3.0) < 0.01 && std::abs (y (2)) < 0.01);
+        auto* azimuth = panel.findField ("Azimuth");
+        azimuth->onBegin();
+        azimuth->onScrub (90.0);                                                   // a degree per pixel: to the front
+        azimuth->onEnd();
+        CHECK (std::abs (x (2)) < 0.01 && std::abs (y (2) - 3.0) < 0.01);
+
+        // Down to the listener and back: the direction is remembered where the position has none.
+        panel.findField ("Azimuth")->onTyped ("90");
+        panel.findField ("Distance")->onTyped ("0");
+        CHECK (std::abs (x (2)) < 0.01 && std::abs (y (2)) < 0.01 && text ("Azimuth") == "90.0" + degrees);
+        panel.findField ("Distance")->onTyped ("2");
+        CHECK (std::abs (x (2) + 2.0) < 0.01 && std::abs (y (2)) < 0.01);
+
+        // Several: the centre of gravity, and they move together.
+        setParam (p, tlos::params::sourceId (0, 'x'), -1.0f);
+        setParam (p, tlos::params::sourceId (0, 'y'), 4.0f);
+        setParam (p, tlos::params::sourceId (1, 'x'), 1.0f);
+        setParam (p, tlos::params::sourceId (1, 'y'), 4.0f);
+        field.setSelection ({ 0, 1 });
+        editor->syncControls();
+        CHECK (text ("Azimuth") == "0.0" + degrees && text ("Distance") == "4.00 m");
+        panel.findField ("Distance")->onTyped ("5");
+        CHECK (std::abs (x (0) + 1.0) < 0.01 && std::abs (x (1) - 1.0) < 0.01 && std::abs (y (0) - 5.0) < 0.01 && std::abs (y (1) - 5.0) < 0.01);
+
+        p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Cartesian);
+        editor->syncControls();
+        CHECK (panel.findField ("Azimuth") == nullptr && text ("Y") == "5.00 m");
+        field.setSpeakerSelection ({ 0 });
+        editor->syncControls();
+    }
+
     // Over a value of the card the strip explains how to use it (the card itself has no hints).
     panel.findField ("X")->onHover (true);
     CHECK (editor->getHintStrip().getHint().heading == "Selection" && editor->getHintStrip().getHint().toText().contains ("Type a value"));

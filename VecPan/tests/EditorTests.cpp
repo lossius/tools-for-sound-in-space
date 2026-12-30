@@ -111,6 +111,20 @@ int main (int argc, char** argv)
     CHECK (std::abs (value (p, tlos::params::sourceId (0, 'x')) - 3.0f) < 0.2f);
     CHECK (std::abs (value (p, tlos::params::sourceId (0, 'y')) + 4.0f) < 0.2f);
 
+    // Where a source is heard: a marker on the reference circle (5 m), with a line from the source, and an arc for a spread.
+    {
+        auto& pad = static_cast<VecPanField&> (field);
+        const auto marker = pad.getPerceivedMarker ({ 1.0, 1.0 }, 0.0);
+        CHECK (marker.has_value());
+        CHECK (marker && marker->position.getDistanceFrom (pad.toView (5.0 * std::sqrt (0.5), 5.0 * std::sqrt (0.5))) < 1.0f);
+        CHECK (marker && marker->strength > 0.99f && marker->arc.size() == 0);
+        const auto wide = pad.getPerceivedMarker ({ 1.0, 1.0 }, 1.0);
+        CHECK (wide && wide->arc.size() > 2);
+        const auto close = pad.getPerceivedMarker ({ 0.0, 0.25 }, 0.0);     // half way into the centre radius
+        CHECK (close && std::abs (close->strength - 0.5f) < 0.01f);
+        CHECK (! pad.getPerceivedMarker ({ 0.0, 0.0 }, 0.0));
+    }
+
     // The pad's position text is polar by default.
     CHECK (field.positionText ({ true, 0 }).startsWith ("azimuth"));
     p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Cartesian);
