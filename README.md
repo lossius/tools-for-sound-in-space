@@ -387,7 +387,8 @@ window: automation from the host can still move everything.
 ## Setups
 
 The button in the Sources card and in the Speakers (ViMiC: Microphones) card shows the current setup and opens a menu of ready-made ones, compiled
-into the plug-ins, so nothing needs to be installed. Setups that fit the track are listed by channel count, those that need more in a submenu; at
+into the plug-ins, so nothing needs to be installed. The menu is one list, from fewer to more channels, with the number of channels in the margin; setups that need more channels than
+the track has are dimmed at the end. The same menu is in the top row of the tables. At
 the right of each name is its channel order (for example `L R C LFE Lss Rss Lrs Rrs`). A setup with fewer channels than the track uses the first
 ones and sets the number of speakers or sources. The name reads **Custom** once something differs from the setup.
 

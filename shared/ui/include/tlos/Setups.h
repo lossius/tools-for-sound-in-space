@@ -27,7 +27,7 @@ struct Setup
 /** @return The setup a file describes, or an empty name if it is not a position file. @param xml  The text. @param fallbackName  Used if the file has no name. */
 Setup parse (const juce::String& xml, const juce::String& fallbackName = {});
 
-/** @return Every setup in `texts`, by channel count (most first), then `order`, then name. @param texts  File contents. */
+/** @return Every setup in `texts`, by channel count (fewest first), then `order`, then name. @param texts  File contents. */
 std::vector<Setup> parseAll (const juce::StringArray& texts);
 
 /** @return The contents of the speaker layouts compiled into every plug-in. */

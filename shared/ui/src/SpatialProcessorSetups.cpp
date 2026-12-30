@@ -85,7 +85,7 @@ juce::String SpatialProcessor::getDefaultOutputSetup (int channels) const
         case 2:  return "Stereo";
         case 4:  return "Quad";
         case 6:  return "5.1 (SMPTE order)";
-        case 8:  return "Octagon, symmetric about the front";
+        case 8:  return "Octagon, symmetric";
         case 12: return "7.1.4 (heights off)";
         default: return {};
     }

@@ -45,25 +45,18 @@ SPEAKERS                  Import  Export  Table
 [ 8 v ]                          [ Edit | View ]
 ```
 
-Every setup that fits on the track is listed directly: the ones for its channel count first, then the smaller
-ones, largest first. Only setups needing more channels than the track has are put in a submenu.
+The menu (revised 2026-12-30 after trying it) is one flat list without submenus, from fewer to more channels, with
+the number of channels in the margin, once per group. Setups needing more channels than the track has are dimmed at
+the end. The same menu opens from the top row of the table windows.
 
 ```
-8 channels
-  Octagon, front pair          FL FR ...
-  Octagon, front centre        C ...
-  7.1 (Dolby order)            L R C LFE Lss Rss Lrs Rrs
-  7.1 (WAVE order)             L R C LFE Lrs Rrs Lss Rss
-6 channels
-  5.1 (SMPTE order)            L R C LFE Ls Rs
-  5.1 (film order)             L C R Ls Rs LFE
-  Hexagon ...
-4 channels
-  Quad                         FL FR BL BR
-2 channels
-  Stereo                       L R
-Needs more than 8 channels  >
-My setups                   >
+  2   Stereo                       L R
+  4   Quad                         FL FR BL BR
+  8   Octagon, symmetric
+      7.1 (Dolby order)            L R C LFE Lss Rss Lrs Rrs
+More than the track's 8 channels
+ 16   4x4 grid
+My setups
 Load file...
 Save current setup...
 ```

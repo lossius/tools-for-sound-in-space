@@ -146,15 +146,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
         auto& button = getSetupButton (kind);
         const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
         button.setTooltip ("Choose a setup for the " + what);
-        button.onClick = [this, kind]
-        {
-            createSetupMenu (kind).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (getSetupButton (kind)),
-                                                  [safe = juce::Component::SafePointer<SpatialEditor> (this), kind] (int item)
-                                                  {
-                                                      if (safe != nullptr && item != 0)
-                                                          safe->chooseSetupItem (kind, item);
-                                                  });
-        };
+        button.onClick = [this, kind] { showSetupMenu (kind, getSetupButton (kind)); };
         content.addAndMakeVisible (button);
     }
 
@@ -276,7 +268,10 @@ PositionTableWindow& SpatialEditor::showTableWindow (io::Kind kind)
 {
     auto& window = kind == io::Kind::Sources ? sourcesTableWindow : speakersTableWindow;
     if (window == nullptr)
+    {
         window = std::make_unique<PositionTableWindow> (owner, kind);
+        window->getContent().onSetupMenu = [this, kind] (juce::Component& button) { showSetupMenu (kind, button); };
+    }
 
     window->show (this);
     return *window;

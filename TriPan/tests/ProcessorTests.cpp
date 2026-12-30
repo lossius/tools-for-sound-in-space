@@ -1866,7 +1866,7 @@ static void testSetups()
         CHECK (p.getLabel (true, 0).isEmpty() && p.getActiveSpeakers() == 16);
         CHECK (configure (p, 8, 8, 256));
         p.followChannelCount();
-        CHECK (p.getSetupName (true) == "Octagon, symmetric about the front" && std::abs (spk (p, 0, 'x') + 1.913) < 0.01);
+        CHECK (p.getSetupName (true) == "Octagon, symmetric" && std::abs (spk (p, 0, 'x') + 1.913) < 0.01);
     }
 
     // Once a speaker has been moved nothing follows any more; the sources still do.
@@ -1914,7 +1914,7 @@ static void testSetups()
         tlos::io::ImportReport report;
         CHECK (p.applySetup (true, *find (p, true, "7.1 (Dolby order)"), report).wasOk());
         CHECK (p.isSpeakerExcluded (3) && p.getLabel (true, 3) == "LFE" && p.getSetupName (true) == "7.1 (Dolby order)");
-        CHECK (p.applySetup (true, *find (p, true, "Octagon, symmetric about the front"), report).wasOk());
+        CHECK (p.applySetup (true, *find (p, true, "Octagon, symmetric"), report).wasOk());
         CHECK (! p.isSpeakerExcluded (3) && p.getLabel (true, 3).isEmpty());
         CHECK (p.applySetup (true, *find (p, true, "Quad"), report).wasOk());
         CHECK (p.getActiveSpeakers() == 4 && p.getLabel (true, 0) == "FL");
@@ -1925,7 +1925,7 @@ static void testSetups()
         CHECK (p.applySetup (false, *find (p, false, "5.1.4 (heights off)"), report).wasOk());
         CHECK (raw (p, tlos::params::sourceMuteId (3)) > 0.5f && raw (p, tlos::params::sourceMuteId (6)) < 0.5f);
         CHECK (p.getLabel (false, 3) == "LFE" && p.getSetupName (false) == "5.1.4 (heights off)");
-        CHECK (p.applySetup (false, *find (p, false, "Octagon, symmetric about the front"), report).wasOk());
+        CHECK (p.applySetup (false, *find (p, false, "Octagon, symmetric"), report).wasOk());
         CHECK (raw (p, tlos::params::sourceMuteId (3)) < 0.5f && p.getActiveSources() == 8);
 
         // Labels are saved with the state and written to files.

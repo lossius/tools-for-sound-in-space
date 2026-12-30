@@ -18,6 +18,7 @@ namespace tlos
 namespace
 {
 constexpr int kIndexColumnWidth = 44;   ///< Width of the row number column in pixels.
+constexpr int kSetupWidth = 230;        ///< Width of the setup button in the top row.
 constexpr int kLabelColumnWidth = 52;   ///< Width of the channel label column in pixels.
 constexpr int kValueColumnWidth = 108;  ///< Width of the x, y and spread columns in pixels.
 constexpr int kToggleWidth = 190;       ///< Width of a check box of a global setting in the top row in pixels.
@@ -885,6 +886,10 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
     };
     addAndMakeVisible (*countBox);
 
+    setupButton.setTooltip ("Choose a setup for the " + (sources ? juce::String ("sources") : processor.getOutputNoun().toLowerCase() + "s"));
+    setupButton.onClick = [this] { if (onSetupMenu) onSetupMenu (setupButton); };
+    addAndMakeVisible (setupButton);
+
     hasVirtualMenu = ! sources && processor.supportsVirtualSpeakers();
     if (hasVirtualMenu)
     {
@@ -969,7 +974,7 @@ const juce::String& PositionTableContent::countParameterId() const
 
 int PositionTableContent::getPreferredWidth() const
 {
-    const int firstRow = 110 + 96 + (hasVirtualMenu ? 16 + 110 + 90 : 0) + 16 + kCoordinateSwitchWidth + (int) toggles.size() * (kToggleWidth + 12);   // title, count, (virtual), (settings), coordinates
+    const int firstRow = 110 + 96 + 12 + kSetupWidth + (hasVirtualMenu ? 16 + 110 + 90 : 0) + 16 + kCoordinateSwitchWidth + (int) toggles.size() * (kToggleWidth + 12);   // title, count, (virtual), (settings), coordinates
     const int topBar = std::max (firstRow, actionButton != nullptr ? kActionButtonWidth : 0);
     int tables = mainTable->getPreferredWidth();
     if (virtualTable != nullptr)
@@ -993,6 +998,7 @@ void PositionTableContent::refresh()
     const int channels = std::min (sources ? processor.getTotalNumInputChannels() : processor.getTotalNumOutputChannels(), tlos::kMaxChannels);
     countBox->sync (sources ? processor.getActiveSources() : processor.getActiveSpeakers(), channels);
 
+    setupButton.setButtonText (processor.getSetupName (! sources));
     coordinateSwitch.setSelectedId (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 2 : 1, juce::dontSendNotification);
 
     if (hasVirtualMenu && virtualModeBox.getSelectedId() != (int) processor.getVirtualMode())
@@ -1038,6 +1044,8 @@ void PositionTableContent::resized()
     auto bar = area.removeFromTop (kTopBarHeight);
     countLabel.setBounds (bar.removeFromLeft (110));
     countBox->setBounds (bar.removeFromLeft (96).reduced (0, 1));
+    bar.removeFromLeft (12);
+    setupButton.setBounds (bar.removeFromLeft (kSetupWidth).reduced (0, 1));
     if (hasVirtualMenu)
     {
         bar.removeFromLeft (16);
@@ -1068,6 +1076,8 @@ void PositionTableContent::resized()
 void PositionTableContent::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
+    g.setColour (colours::inset);
+    g.fillRoundedRectangle (setupButton.getBounds().toFloat(), 8.0f);
 }
 
 //==============================================================================

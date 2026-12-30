@@ -36,6 +36,13 @@ def number(v):
     return text.rjust(7)
 
 
+def short_name(title):
+    """The menu text: the title without the words that make a menu wide."""
+    for long, short in ((" with virtual speakers at the cell centres", " + virtual centres"), (" about the front", ""), ("speaker at ", "")):
+        title = title.replace(long, short)
+    return title
+
+
 def write(name, title, description, points, virtual_speakers=None, excluded=(), labels=(), order=50, menu=None):
     """Writes one preset. Without virtual_speakers the file says virtual="auto" (loading a preset switches the
     virtual speakers to Auto, which most layouts are designed for). With a list of positions it says
@@ -44,7 +51,7 @@ def write(name, title, description, points, virtual_speakers=None, excluded=(), 
     as in the plugin's own export)."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', ""]
     mode = "auto" if virtual_speakers is None else "manual"
-    lines.append(f'<TriPanSpeakers version="1" count="{len(points)}" virtual="{mode}" name="{menu or title}" order="{order}">')
+    lines.append(f'<TriPanSpeakers version="1" count="{len(points)}" virtual="{mode}" name="{short_name(menu or title)}" order="{order}">')
     lines.append(f"  <!-- {title}: {description} -->")
     for i, (x, y) in enumerate(points, start=1):
         flag = f' excluded="{1 if i in excluded else 0}"' if excluded else ""

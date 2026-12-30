@@ -126,6 +126,9 @@ public:
     /** Does what an item of a setup menu says. @param kind  Which card. @param item  An item ID of createSetupMenu(). */
     void chooseSetupItem (io::Kind kind, int item);
 
+    /** Opens the setup menu at a button (of a card or a table window). @param kind  Sources or speakers. @param button  Where. */
+    void showSetupMenu (io::Kind kind, juce::Component& button);
+
     /** @return The setup button of a card. @param kind  Which card. */
     MenuButton& getSetupButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesSetup : speakersSetup; }
 

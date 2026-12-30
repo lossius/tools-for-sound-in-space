@@ -56,7 +56,7 @@ std::vector<Setup> parseAll (const juce::StringArray& texts)
 
     std::sort (all.begin(), all.end(), [] (const Setup& a, const Setup& b)
     {
-        if (a.channels != b.channels) return a.channels > b.channels;
+        if (a.channels != b.channels) return a.channels < b.channels;
         if (a.order != b.order)       return a.order < b.order;
         return a.name.compareNatural (b.name) < 0;
     });

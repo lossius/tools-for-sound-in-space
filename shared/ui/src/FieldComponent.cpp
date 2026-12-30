@@ -1714,6 +1714,7 @@ void FieldComponent::showHandleMenu (const Handle& h)
     const bool soloed = (h.isSource ? srcSoloRaw : spkSoloRaw)[(size_t) h.index]->load() >= 0.5f;
 
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
     menu.addSectionHeader ((h.isSource ? juce::String ("Source ") : processor.getOutputNoun() + " ") + juce::String (h.index + 1));
     menu.addItem (1, "Mute", true, muted);
     menu.addItem (2, "Solo", true, soloed);

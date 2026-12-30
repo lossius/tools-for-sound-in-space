@@ -1229,7 +1229,7 @@ static void testSettingsWindow (const char* snapshotPath)
 }
 
 /** The setup menus of the two cards: what they offer for the track, and what choosing does. */
-static void testSetupMenus()
+static void testSetupMenus (const juce::String& setupMenuPicture)
 {
     TriPanAudioProcessor p;
     juce::AudioProcessor::BusesLayout layout;
@@ -1240,7 +1240,7 @@ static void testSetupMenus()
     p.prepareToPlay (48000.0, 512);
 
     TriPanAudioProcessorEditor editor (p);
-    CHECK (editor.getSetupButton (tlos::io::Kind::Speakers).getButtonText() == "Octagon, symmetric about the front");
+    CHECK (editor.getSetupButton (tlos::io::Kind::Speakers).getButtonText() == "Octagon, symmetric");
 
     // The ID of the item with a given name, and whether it is in the top level of the menu.
     const auto find = [&] (tlos::io::Kind kind, const juce::String& name, bool& direct)
@@ -1259,7 +1259,8 @@ static void testSetupMenus()
     bool direct = false;
     CHECK (find (tlos::io::Kind::Speakers, "7.1 (Dolby order)", direct) > 0 && direct);
     CHECK (find (tlos::io::Kind::Speakers, "Stereo", direct) > 0 && direct);                  // smaller setups too
-    CHECK (find (tlos::io::Kind::Speakers, "7.1.4 (heights off)", direct) > 0 && ! direct);   // needs more channels
+    CHECK (find (tlos::io::Kind::Speakers, "7.1.4 (heights off)", direct) > 0 && direct);     // one flat list, also those needing more
+    CHECK (find (tlos::io::Kind::Speakers, "Stereo", direct) < find (tlos::io::Kind::Speakers, "7.1 (Dolby order)", direct));   // fewest channels first
     CHECK (find (tlos::io::Kind::Speakers, "Ring", direct) == 0);                             // computed arrangements are for sources
     CHECK (find (tlos::io::Kind::Sources, "Front arc", direct) > 0 && direct);
 
@@ -1267,6 +1268,61 @@ static void testSetupMenus()
     CHECK (p.getActiveSpeakers() == 4 && editor.getSetupButton (tlos::io::Kind::Speakers).getButtonText() == "Quad");
     editor.chooseSetupItem (tlos::io::Kind::Sources, find (tlos::io::Kind::Sources, "Front arc", direct));
     CHECK (editor.getSetupButton (tlos::io::Kind::Sources).getButtonText() == "Front arc");
+
+    // The table window has the same menu and shows the same name.
+    auto& speakersContent = editor.showTableWindow (tlos::io::Kind::Speakers).getContent();
+    speakersContent.refresh();
+    CHECK (speakersContent.onSetupMenu != nullptr && speakersContent.getSetupButton().getButtonText() == "Quad");
+
+    // A picture of the rows of the menu (a popup menu can not be drawn without a screen).
+    if (juce::File (setupMenuPicture).getParentDirectory().isDirectory())
+    {
+        auto menu = editor.createSetupMenu (tlos::io::Kind::Speakers);
+        juce::Component sheet;
+        sheet.setLookAndFeel (&editor.getLookAndFeel());
+        std::vector<std::pair<juce::Rectangle<int>, juce::String>> headings;
+        int y = 4, width = 260;
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            if (auto* row = it.getItem().customComponent.get())
+            {
+                int w = 0, h = 0;
+                row->getIdealSize (w, h);
+                width = std::max (width, w);
+            }
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        {
+            auto& item = it.getItem();
+            if (auto* row = item.customComponent.get())
+            {
+                sheet.addAndMakeVisible (row);
+                row->setBounds (0, y, width, 23);
+                y += 23;
+            }
+            else if (item.isSeparator)
+                y += 9;
+            else
+            {
+                headings.push_back ({ { 12, y, width - 24, 26 }, item.text });
+                y += 26;
+            }
+        }
+        sheet.setSize (width, y + 4);
+        juce::Image image (juce::Image::ARGB, width * 2, (y + 4) * 2, true);
+        juce::Graphics g (image);
+        g.addTransform (juce::AffineTransform::scale (2.0f));
+        g.fillAll (tlos::colours::knob);
+        g.setColour (tlos::colours::muted);
+        g.setFont (tlos::uiFont (13.0f, true));
+        for (const auto& [area, text] : headings)
+            g.drawText (text, area, juce::Justification::centredLeft);
+        sheet.paintEntireComponent (g, true);
+        juce::FileOutputStream out { juce::File (setupMenuPicture) };
+        out.setPosition (0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream (image, out);
+        sheet.removeAllChildren();
+        sheet.setLookAndFeel (nullptr);
+    }
 
     // A label typed into the table is kept, cut to length.
     auto& table = editor.showTableWindow (tlos::io::Kind::Speakers).getContent().getMainTable();
@@ -2321,7 +2377,7 @@ int main (int argc, char** argv)
 
     base.reset();
 
-    testSetupMenus();
+    testSetupMenus (argc > 1 ? juce::File (argv[1]).getSiblingFile ("setup-menu.png").getFullPathName() : juce::String());
     testRoomSize();
     testSettingsWindow (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-calibration.png").getFullPathName().toRawUTF8() : nullptr);
     testCalibrationInterface (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-calibration.png").getFullPathName().toRawUTF8() : nullptr);

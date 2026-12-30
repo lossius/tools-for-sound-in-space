@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<TriPanSpeakers version="1" count="64" virtual="manual" name="8x8 grid with virtual speakers at the cell centres" order="50">
+<TriPanSpeakers version="1" count="64" virtual="manual" name="8x8 grid + virtual centres" order="50">
   <!-- 8x8 grid with virtual speakers at the cell centres: 64 speakers as in Grid-8x8, plus 49 manual virtual speakers at the centres of the 49 squares -->
   <Speaker index=" 1" x=" -5.000" y="  5.000"/>
   <Speaker index=" 2" x=" -3.571" y="  5.000"/>

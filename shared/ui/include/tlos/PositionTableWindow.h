@@ -224,6 +224,12 @@ public:
     /** Called when the preferred width or the number of rows changed, so that the window can adapt. */
     std::function<void()> onLayoutChanged;
 
+    /** Opens the setup menu at the given button; set by the editor, which owns the menu. */
+    std::function<void (juce::Component&)> onSetupMenu;
+
+    /** @return The setup button in the top row. */
+    MenuButton& getSetupButton() noexcept { return setupButton; }
+
     /// @name Access to the parts (used by the tests)
     /// @{
     PositionTable& getMainTable() noexcept { return *mainTable; }                    ///< The sources or speakers table.
@@ -246,6 +252,7 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
+    MenuButton setupButton { "Custom" };   ///< The current setup; opens the menu of setups.
     /** Timer callback. */
     void timerCallback() override { refresh(); }
 

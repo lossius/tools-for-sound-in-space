@@ -12,6 +12,61 @@ namespace
 {
 /** The IDs of the items that are not built-in setups (those have their index in getSetups() plus one). */
 enum SetupItem { itemRing = 1000, itemFrontArc, itemLoad, itemSave, itemUserFirst = 2000 };
+
+/** A row of the setup menu: the channel count in the margin, the name, and the channel order at the right. */
+class SetupRow final : public juce::PopupMenu::CustomComponent
+{
+public:
+    /** Creates a row. @param countText  The number of channels, or empty within a group. @param setupName  The name.
+        @param channelOrder  The labels. @param isCurrent  The setup in use. @param isTooLarge  Needs more channels than the track has. */
+    SetupRow (juce::String countText, juce::String setupName, juce::String channelOrder, bool isCurrent, bool isTooLarge)
+        : count (std::move (countText)), name (std::move (setupName)), order (std::move (channelOrder)), current (isCurrent), tooLarge (isTooLarge) {}
+
+    /** Reports the room the texts need. @param width  Set to the width. @param height  Set to the height. */
+    void getIdealSize (int& width, int& height) override
+    {
+        width = kMargin + textWidth (nameFont(), name) + (order.isEmpty() ? 0 : kGap + textWidth (orderFont(), order)) + 14;
+        height = 23;
+    }
+
+    /** Draws the row. @param g  Where to draw. */
+    void paint (juce::Graphics& g) override
+    {
+        auto area = getLocalBounds();
+        if (current || isItemHighlighted())
+        {
+            g.setColour (isItemHighlighted() ? colours::selected : colours::selected.withAlpha (0.55f));
+            g.fillRoundedRectangle (area.reduced (4, 1).toFloat(), 5.0f);
+        }
+
+        g.setFont (uiFont (12.0f, true));
+        g.setColour (colours::muted);
+        g.drawText (count, area.removeFromLeft (kMargin - 10), juce::Justification::centredRight);
+        area.removeFromLeft (10);
+        area.removeFromRight (14);
+
+        g.setFont (orderFont());
+        g.setColour (colours::muted.withAlpha (tooLarge ? 0.5f : 1.0f));
+        g.drawText (order, area, juce::Justification::centredRight);
+        g.setFont (nameFont());
+        g.setColour (tooLarge ? colours::muted : colours::text);
+        g.drawText (name, area, juce::Justification::centredLeft);
+    }
+
+private:
+    static constexpr int kMargin = 40;  ///< Width of the column with the channel count.
+    static constexpr int kGap = 24;     ///< Least space between the name and the channel order.
+
+    /** @return The font of the name. */
+    juce::Font nameFont() const { return uiFont (13.0f, current); }
+    /** @return The font of the channel order. */
+    static juce::Font orderFont() { return uiFont (11.0f); }
+    /** @return The width of `text`. @param font  Its font. @param text  The text. */
+    static int textWidth (const juce::Font& font, const juce::String& text) { return juce::roundToInt (juce::GlyphArrangement::getStringWidth (font, text)) + 2; }
+
+    juce::String count, name, order;  ///< What the row shows.
+    bool current, tooLarge;           ///< The setup in use; needs more channels than the track has.
+};
 }
 
 juce::Array<juce::File> SpatialEditor::userSetups (io::Kind kind) const
@@ -28,50 +83,75 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
     const auto current = owner.getSetupName (speakers);
     const auto setups = owner.getSetups (speakers);
 
-    juce::PopupMenu menu, larger;
+    juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
 
-    const auto add = [&current] (juce::PopupMenu& to, int id, const juce::String& name, const juce::String& order)
+    // One flat list. The number of channels stands in the margin, once for each group of setups with the same number.
+    int shownCount = 0;
+    const auto add = [&] (int id, int channels, const juce::String& name, const juce::String& order)
     {
         juce::PopupMenu::Item item (name);
         item.itemID = id;
         item.isTicked = name == current;
-        item.shortcutKeyDescription = order;   // the channel order, at the right
-        to.addItem (std::move (item));
+        item.customComponent = new SetupRow (channels != shownCount ? juce::String (channels) : juce::String(),
+                                             name, order, item.isTicked, channels > track);
+        menu.addItem (std::move (item));
+        shownCount = channels;
+    };
+    const auto heading = [&] (const juce::String& text)
+    {
+        menu.addSectionHeader (text);
+        shownCount = 0;
     };
 
     if (! speakers)
     {
-        menu.addSectionHeader (juce::String (track) + " channels, computed");
-        add (menu, itemRing, "Ring", {});
-        add (menu, itemFrontArc, "Front arc", {});
+        add (itemRing, track, "Ring", {});
+        add (itemFrontArc, track, "Front arc", {});
+        menu.addSeparator();
+        shownCount = 0;
     }
 
-    // Those that fit the track are listed directly (most channels first); only the others go into the submenu.
-    int section = 0;
+    bool tooLarge = false;
     for (int i = 0; i < (int) setups.size(); ++i)
     {
         const auto& s = setups[(size_t) i];
-        auto& to = s.channels > track ? larger : menu;
-        if (s.channels <= track && s.channels != section)
+        if (s.channels > track && ! tooLarge)
         {
-            section = s.channels;
-            menu.addSectionHeader (juce::String (section) + " channels");
+            tooLarge = true;
+            heading ("More than the track's " + juce::String (track) + " channels");
         }
-        add (to, i + 1, s.channels > track ? s.name + "  (" + juce::String (s.channels) + ")" : s.name, s.labels.joinIntoString (" "));
+        else if (shownCount != 0 && s.channels != shownCount)
+            menu.addSeparator();
+        add (i + 1, s.channels, s.name, s.labels.joinIntoString (" "));
+    }
+
+    const auto files = userSetups (kind);
+    if (! files.isEmpty())
+    {
+        heading ("My setups");
+        for (int i = 0; i < files.size(); ++i)
+        {
+            const auto file = files[i];
+            const auto name = file.getFileNameWithoutExtension();
+            add (itemUserFirst + i, setups::parse (file.loadFileAsString(), name).channels, name, {});
+        }
     }
 
     menu.addSeparator();
-    if (larger.getNumItems() > 0)
-        menu.addSubMenu ("Needs more than " + juce::String (track) + " channels", larger);
-
-    juce::PopupMenu mine;
-    const auto files = userSetups (kind);
-    for (int i = 0; i < files.size(); ++i)
-        add (mine, itemUserFirst + i, files.getReference (i).getFileNameWithoutExtension(), {});
-    menu.addSubMenu ("My setups", mine, ! files.isEmpty());
     menu.addItem (itemLoad, juce::String (juce::CharPointer_UTF8 ("Load file\xe2\x80\xa6")));
     menu.addItem (itemSave, juce::String (juce::CharPointer_UTF8 ("Save current setup\xe2\x80\xa6")));
     return menu;
+}
+
+void SpatialEditor::showSetupMenu (io::Kind kind, juce::Component& button)
+{
+    createSetupMenu (kind).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button),
+                                          [safe = juce::Component::SafePointer<SpatialEditor> (this), kind] (int item)
+                                          {
+                                              if (safe != nullptr && item != 0)
+                                                  safe->chooseSetupItem (kind, item);
+                                          });
 }
 
 void SpatialEditor::chooseSetupItem (io::Kind kind, int item)
