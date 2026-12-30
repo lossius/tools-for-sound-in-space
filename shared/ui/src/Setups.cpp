@@ -21,6 +21,7 @@ Setup parse (const juce::String& text, const juce::String& fallbackName)
     setup.name = xml->getStringAttribute ("name", fallbackName);
     setup.order = xml->getIntAttribute ("order", 50);
     setup.manualVirtual = xml->getStringAttribute ("virtual") == "manual";
+    setup.sourcesOnly = xml->getStringAttribute ("use") == "sources";
     setup.xml = text;
 
     juce::StringArray labels;

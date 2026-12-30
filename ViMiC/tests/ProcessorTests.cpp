@@ -217,7 +217,7 @@ static void testSetups()
     CHECK (p.getSetupName (true) == "Stereo ORTF" && std::abs (getParam (p, vimic::params::micYawId (0)) - 55.0f) < 1e-3f);
 
     const auto all = p.getSetups (true);
-    CHECK (all.size() == 20);
+    CHECK (all.size() == 23);
     for (const auto& s : all)
     {
         CHECK (s.channels > 0 && (s.labels.isEmpty() || s.labels.size() == s.channels));

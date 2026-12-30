@@ -43,7 +43,7 @@ def short_name(title):
     return title
 
 
-def write(name, title, description, points, virtual_speakers=None, excluded=(), labels=(), order=50, menu=None):
+def write(name, title, description, points, virtual_speakers=None, excluded=(), labels=(), order=50, menu=None, use=None):
     """Writes one preset. Without virtual_speakers the file says virtual="auto" (loading a preset switches the
     virtual speakers to Auto, which most layouts are designed for). With a list of positions it says
     virtual="manual" and lists them as <VirtualSpeaker> entries, like the plugin's own export. `excluded` is a list of
@@ -51,7 +51,8 @@ def write(name, title, description, points, virtual_speakers=None, excluded=(), 
     as in the plugin's own export)."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', ""]
     mode = "auto" if virtual_speakers is None else "manual"
-    lines.append(f'<TriPanSpeakers version="1" count="{len(points)}" virtual="{mode}" name="{short_name(menu or title)}" order="{order}">')
+    only = f' use="{use}"' if use else ""
+    lines.append(f'<TriPanSpeakers version="1" count="{len(points)}" virtual="{mode}" name="{short_name(menu or title)}" order="{order}"{only}>')
     lines.append(f"  <!-- {title}: {description} -->")
     for i, (x, y) in enumerate(points, start=1):
         flag = f' excluded="{1 if i in excluded else 0}"' if excluded else ""
@@ -123,14 +124,14 @@ def main():
           circle([-30, 30, 0]) + [lfe] + circle([-150, 150, -90, 90]), excluded=(4,),
           labels="L R C LFE Lrs Rrs Lss Rss".split(), order=31, menu="7.1 (WAVE order)")
 
-    # Atmos beds in a plane: the height channels are excluded, as these plug-ins would treat them as ear-level speakers.
+    # Atmos beds, flattened into the plane. Only for placing sources: as speakers these plug-ins would treat the height channels as ear-level ones.
     tops = circle([-45, 45, -135, 135])
     write("5.1.4", "5.1.4", "L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr; the LFE and the four height channels are excluded",
           circle([-30, 30, 0]) + [lfe] + circle([-110, 110]) + tops, excluded=(4, 7, 8, 9, 10),
-          labels="L R C LFE Ls Rs Ltf Rtf Ltr Rtr".split(), order=10, menu="5.1.4 (heights off)")
+          labels="L R C LFE Ls Rs Ltf Rtf Ltr Rtr".split(), order=10, menu="5.1.4 bed", use="sources")
     write("7.1.4", "7.1.4", "L, R, C, LFE, Lss, Rss, Lrs, Rrs, Ltf, Rtf, Ltr, Rtr; the LFE and the four height channels are excluded",
           circle([-30, 30, 0]) + [lfe] + circle([-90, 90, -150, 150]) + tops, excluded=(4, 9, 10, 11, 12),
-          labels="L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr".split(), order=10, menu="7.1.4 (heights off)")
+          labels="L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr".split(), order=10, menu="7.1.4 bed", use="sources")
 
     write("Irregular-8", "8 irregular positions", "8 speakers at unevenly spread positions, as in an installation (fixed seed)",
           random_layout(8, seed=20261230), order=60, menu="Irregular, 8")

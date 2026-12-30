@@ -99,7 +99,7 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   microphone's axis and the source, `a` the pattern of that microphone (1 omni, 0.7 subcardioid, 0.5 cardioid, 0.33 supercardioid, 0.3 hypercardioid, 0 figure-8) and
   `w` the **Microphone exponent** (1 gives the pattern as it is; more makes it sharper). With **Restrict polarity** on (default) the anti-phase rear lobe of figure-8 and
   hypercardioid microphones is removed. The distance law is **Inverse** (1 / d^q, q = 1 is the free field) or **Exponential** (a number of dB per metre); distances
-  shorter than the **Minimum distance** (1 m) count as that. Every source and microphone has its own **height** (metres above the floor, default 1.5), and a **pitch** (the tilt of its axis up or down, next to its yaw), so the paths are 3D; the microphone setups include Atmos 7.1.4 and 5.1.4 with the top microphones tilted up.
+  shorter than the **Minimum distance** (1 m) count as that. Every source and microphone has its own **height** (metres above the floor, default 1.5), and a **pitch** (the tilt of its axis up or down, next to its yaw), so the paths are 3D; the microphone setups include Atmos beds from 5.1.4 to 9.1.6 with the top microphones tilted up.
 - **Delay** for every source and microphone: the time of flight at the speed of sound of the **Temperature**. One menu has the four modes (what the delay is, and how a change of it is rendered):
   - **Relative, smooth** (default): only the differences between the delays to the microphones are rendered, so there is no latency to speak of and no overall pitch change; the inter-channel time differences are intact, and when a source moves they change smoothly (small pitch shifts between the channels).
   - **Relative, cross-fade**: the same differences, each held until the new one is further away than the **Fade threshold** (0.5 ms is 17 cm of path) and then faded to over the **Fade time** (50 ms): no pitch wobble from small moves.
@@ -113,7 +113,7 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   On the pad such a source shows its radiation lobe and an arrow along its yaw. (The manual's "center" and "follow" orientation modes and a free-hand directivity curve are not done.)
 - The pad draws the pickup lobe of every microphone, turned by its yaw. In the microphone table (and in the files, as `yaw` and `pattern`) every microphone has its **Yaw** and **Pattern**. The default
   layout points the microphones outwards. The spread of the sources and the outside rolloff are not used by ViMiC and are hidden.
-- `layouts/microphones/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 7.1.4 and 5.1.4 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
+- `layouts/microphones/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 5.1.4, 7.1.4, 7.1.6, 9.1.4 and 9.1.6 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
 - **Early reflections** (the room): with **Reflections** set to 1st or 2nd order the shoebox room adds, for every source and microphone, the paths of the images of the source in the walls: 6 reflections of the first order and 18 of the second (so up to 25 paths for each pair, counting the direct sound). Every reflection has its own delay and its own gain (the distance law, the
   microphone's pattern for the direction it arrives from, the source's pattern for the direction it left in, and the **1st / 2nd order gain**), and is coloured by the **absorption of the walls** it hits: every wall has an absorption in percent of the energy in a low, a middle and a high band (the crossovers are settings) and a surface preset (concrete, glass, wood, carpet, drywall, audience, ...), with "Apply to all". The reflections also go
   through the damping of the air (**Air absorption**, a low-pass). The room is centred on the listener and drawn on the pad while the reflections are on; its size is set in metres, the height too (sources and microphones are at their own heights). A source or microphone outside the walls fades its reflections out over half a metre. **Render threshold** leaves out the weakest reflections to save processing time. Needs memory for the filtered
@@ -392,14 +392,14 @@ the track has are dimmed at the end. The same menu is in the top row of the tabl
 the right of each name is its channel order (for example `L R C LFE Lss Rss Lrs Rrs`). A setup with fewer channels than the track uses the first
 ones and sets the number of speakers or sources. The name reads **Custom** once something differs from the setup.
 
-- **Speakers:** stereo, quad, 5.1 (SMPTE and film order), 7.1 (Dolby and WAVE order), 5.1.4, 7.1.4, hexagons, octagons, grids, a corridor and
-  irregular layouts. The LFE and, in 5.1.4 and 7.1.4, the height speakers are excluded from the panning.
+- **Speakers:** stereo, quad, 5.1 (SMPTE and film order), 7.1 (Dolby and WAVE order), hexagons, octagons, grids, a corridor and
+  irregular layouts. The LFE is excluded from the panning.
 - **Microphones (ViMiC):** stereo AB, XY, ORTF, NOS and Blumlein, Decca tree, IRT cross, OCT surround, Fukada tree, Hamasaki square, 5.1 and 7.1
-  cardioids, rings, Atmos 5.1.4 and 7.1.4, and an approximation of the 2L cube.
+  cardioids, rings, Atmos 5.1.4, 7.1.4, 7.1.6, 9.1.4 and 9.1.6, and an approximation of the 2L cube.
 - **Sources:** every speaker layout can be used as a source setup (the LFE is muted; ViMiC places them at half the size), and two arrangements are
-  computed for the track's channel count: **Ring** and **Front arc**.
+  computed for the number of sources in use: **Ring** and **Front arc**. The flattened 5.1.4 and 7.1.4 beds are offered for sources only.
 
-A new plug-in instance starts with a setup that suits its channel count (stereo, quad, 5.1, octagon, 7.1.4, otherwise a ring; ViMiC the matching
+A new plug-in instance starts with a setup that suits its channel count (stereo, quad, 5.1, octagon, otherwise a ring; ViMiC the matching
 microphones) and follows the channel count of the track until you change something.
 
 **Save current setup…** writes your own setups, which appear under **My setups**. They live in `~/Library/Audio/Presets/Trond Lossius/` (macOS) or
@@ -451,7 +451,7 @@ table, or right-click it on the pad) if you want it to be fed.
 | `Stereo.xml` | 2 | L, R at -30, 30 degrees |
 | `5.1-film.xml` | 5 | as `5.1.xml` in the order L, C, R, Ls, Rs, LFE |
 | `7.1-wave.xml` | 7 | as `7.1.xml` in the order L, R, C, LFE, Lrs, Rrs, Lss, Rss |
-| `5.1.4.xml`, `7.1.4.xml` | 5 / 7 | the Atmos beds; the four height channels are excluded |
+| `5.1.4.xml`, `7.1.4.xml` | 5 / 7 | the Atmos beds, flattened: for sources only (as a speaker file, the height channels are excluded) |
 | `Irregular-8.xml` | 8 | unevenly spread positions (fixed seed) |
 | `Quad.xml` | 4 | FL, FR, BL, BR at -45, 45, -135, 135 degrees |
 | `5.1.xml` | 5 | L, R, C, Ls, Rs at -30, 30, 0, -110, 110 degrees |

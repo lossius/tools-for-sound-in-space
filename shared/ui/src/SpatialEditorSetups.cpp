@@ -107,14 +107,6 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
         shownCount = 0;
     };
 
-    if (! speakers)
-    {
-        add (itemRing, track, "Ring", {});
-        add (itemFrontArc, track, "Front arc", {});
-        menu.addSeparator();
-        shownCount = 0;
-    }
-
     bool tooLarge = false;
     for (int i = 0; i < (int) setups.size(); ++i)
     {
@@ -141,6 +133,21 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
         }
     }
 
+    // Not setups of a fixed size: they spread however many sources are in use, so no number stands in the margin.
+    if (! speakers)
+    {
+        const int sources = owner.getActiveSources();
+        heading ("Arrange the current " + juce::String (sources) + (sources == 1 ? " source" : " sources"));
+        for (const auto& [id, name] : { std::pair<int, const char*> { itemRing, "Ring" }, { itemFrontArc, "Front arc" } })
+        {
+            juce::PopupMenu::Item item (name);
+            item.itemID = id;
+            item.isTicked = current == name;
+            item.customComponent = new SetupRow ({}, name, {}, item.isTicked, false);
+            menu.addItem (std::move (item));
+        }
+    }
+
     menu.addSeparator();
     menu.addItem (itemLoad, juce::String (juce::CharPointer_UTF8 ("Load file\xe2\x80\xa6")));
     menu.addItem (itemSave, juce::String (juce::CharPointer_UTF8 ("Save current setup\xe2\x80\xa6")));
@@ -149,7 +156,7 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
 
 void SpatialEditor::showSetupMenu (io::Kind kind, juce::Component& button)
 {
-    createSetupMenu (kind).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button),
+    createSetupMenu (kind).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (button).withMaximumNumColumns (1),   // one column that scrolls
                                           [safe = juce::Component::SafePointer<SpatialEditor> (this), kind] (int item)
                                           {
                                               if (safe != nullptr && item != 0)

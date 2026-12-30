@@ -96,6 +96,15 @@ def main():
           dome(bed_7 + tops, 1.0, CARDIOID), labels="L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr".split(), order=10)
     write("Atmos-5.1.4-cardioids", "Atmos 5.1.4", "10 cardioids on a sphere of 1 m radius around the head, in the order L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr; the top four are tilted 45 degrees up; the LFE (4) is excluded",
           dome(bed_5 + tops, 1.0, CARDIOID), labels="L R C LFE Ls Rs Ltf Rtf Ltr Rtr".split(), order=10)
+    # The larger beds, channel order as in Dolby's "additional channels for immersive audio": the wide pair at 60 degrees, the top middle pair at 90.
+    wide = [(60.0, 0.0, False), (-60.0, 0.0, False)]
+    tops_6 = tops[:2] + [(90.0, 45.0, False), (-90.0, 45.0, False)] + tops[2:]
+    for name, title, layers, labels in (
+            ("Atmos-7.1.6-cardioids", "Atmos 7.1.6", bed_7 + tops_6, "L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltm Rtm Ltr Rtr"),
+            ("Atmos-9.1.4-cardioids", "Atmos 9.1.4", bed_7 + wide + tops, "L R C LFE Lss Rss Lrs Rrs Lw Rw Ltf Rtf Ltr Rtr"),
+            ("Atmos-9.1.6-cardioids", "Atmos 9.1.6", bed_7 + wide + tops_6, "L R C LFE Lss Rss Lrs Rrs Lw Rw Ltf Rtf Ltm Rtm Ltr Rtr")):
+        write(name, title, f"{len(layers)} cardioids on a sphere of 1 m radius around the head, in the order {', '.join(labels.split())}; the top ones are tilted 45 degrees up; the LFE (4) is excluded",
+              dome(layers, 1.0, CARDIOID), labels=labels.split(), order=10)
     # The 2L cube (Morten Lindberg, 2L): omnidirectional microphones in a cube, one for each loudspeaker of a 7.0.4 (Auro-3D / Atmos) layout, each one feeding its own loudspeaker.
     # Seven in the base layer (front L, C, R in a row, the side pair, the rear pair), four above the corners in the height layer. The cube is 1 m on a side (Lindberg uses 0.4 to 1.2 m,
     # by the size of the ensemble); the base layer is at ear height, the height layer a metre above. The exact positions of the centre and the sides are an approximation.

@@ -20,6 +20,7 @@ struct Setup
     int channels = 0;           ///< How many channels it places (its highest index).
     int order = 50;             ///< Place among the setups with the same channel count (root attribute `order`; smaller first).
     bool manualVirtual = false; ///< Whether it brings its own virtual speakers (only offered where those exist).
+    bool sourcesOnly = false;   ///< Only for placing sources (root attribute `use="sources"`): a flattened layout with height channels.
     juce::StringArray labels;   ///< The channel labels in channel order; empty if the file has none.
     juce::String xml;           ///< The file's text.
 };

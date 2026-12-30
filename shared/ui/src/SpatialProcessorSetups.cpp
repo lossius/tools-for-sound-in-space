@@ -75,6 +75,10 @@ std::vector<setups::Setup> SpatialProcessor::getSetups (bool speakers) const
     if (! speakers || ! supportsVirtualSpeakers())
         all.erase (std::remove_if (all.begin(), all.end(), [] (const setups::Setup& s) { return s.manualVirtual; }), all.end());
 
+    // Flattened layouts with height channels are for sources only: the speaker plug-ins work in one plane.
+    if (speakers)
+        all.erase (std::remove_if (all.begin(), all.end(), [] (const setups::Setup& s) { return s.sourcesOnly; }), all.end());
+
     return all;
 }
 
@@ -86,7 +90,6 @@ juce::String SpatialProcessor::getDefaultOutputSetup (int channels) const
         case 4:  return "Quad";
         case 6:  return "5.1 (SMPTE order)";
         case 8:  return "Octagon, symmetric";
-        case 12: return "7.1.4 (heights off)";
         default: return {};
     }
 }

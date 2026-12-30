@@ -1845,7 +1845,7 @@ static void testSetups()
     {
         TriPanAudioProcessor p;
         const auto all = p.getSetups (true);
-        CHECK (all.size() == 22);
+        CHECK (all.size() == 20);   // not the flattened beds with height channels
         for (const auto& s : all)
             CHECK (s.name.isNotEmpty() && s.channels > 0 && (s.labels.isEmpty() || s.labels.size() == s.channels));
         CHECK (p.getSetups (false).size() == 18);   // the virtual-centres variants are not for sources
@@ -1918,13 +1918,13 @@ static void testSetups()
         CHECK (! p.isSpeakerExcluded (3) && p.getLabel (true, 3).isEmpty());
         CHECK (p.applySetup (true, *find (p, true, "Quad"), report).wasOk());
         CHECK (p.getActiveSpeakers() == 4 && p.getLabel (true, 0) == "FL");
-        CHECK (p.applySetup (true, *find (p, true, "7.1.4 (heights off)"), report).wasOk());
-        CHECK (report.fileCount == 12 && report.speakersSetTo == 0 && p.getActiveSpeakers() <= 8);
+        CHECK (p.applySetup (true, *find (p, true, "3x3 grid"), report).wasOk());
+        CHECK (report.fileCount == 9 && report.speakersSetTo == 0 && p.getActiveSpeakers() <= 8);
 
         // As a source bed: the LFE is muted, the height channels are not, and the labels are the sources'.
-        CHECK (p.applySetup (false, *find (p, false, "5.1.4 (heights off)"), report).wasOk());
+        CHECK (p.applySetup (false, *find (p, false, "5.1.4 bed"), report).wasOk());
         CHECK (raw (p, tlos::params::sourceMuteId (3)) > 0.5f && raw (p, tlos::params::sourceMuteId (6)) < 0.5f);
-        CHECK (p.getLabel (false, 3) == "LFE" && p.getSetupName (false) == "5.1.4 (heights off)");
+        CHECK (p.getLabel (false, 3) == "LFE" && p.getSetupName (false) == "5.1.4 bed");
         CHECK (p.applySetup (false, *find (p, false, "Octagon, symmetric"), report).wasOk());
         CHECK (raw (p, tlos::params::sourceMuteId (3)) < 0.5f && p.getActiveSources() == 8);
 

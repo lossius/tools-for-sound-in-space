@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
-<TriPanSpeakers version="1" count="12" virtual="auto" name="7.1.4 (heights off)" order="10">
+<TriPanSpeakers version="1" count="12" virtual="auto" name="7.1.4 bed" order="10" use="sources">
   <!-- 7.1.4: L, R, C, LFE, Lss, Rss, Lrs, Rrs, Ltf, Rtf, Ltr, Rtr; the LFE and the four height channels are excluded -->
   <Speaker index=" 1" x=" -2.500" y="  4.330" label="L" excluded="0"/>
   <Speaker index=" 2" x="  2.500" y="  4.330" label="R" excluded="0"/>

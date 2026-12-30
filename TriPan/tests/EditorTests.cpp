@@ -1259,10 +1259,11 @@ static void testSetupMenus (const juce::String& setupMenuPicture)
     bool direct = false;
     CHECK (find (tlos::io::Kind::Speakers, "7.1 (Dolby order)", direct) > 0 && direct);
     CHECK (find (tlos::io::Kind::Speakers, "Stereo", direct) > 0 && direct);                  // smaller setups too
-    CHECK (find (tlos::io::Kind::Speakers, "7.1.4 (heights off)", direct) > 0 && direct);     // one flat list, also those needing more
+    CHECK (find (tlos::io::Kind::Speakers, "3x3 grid", direct) > 0 && direct);     // one flat list, also those needing more
     CHECK (find (tlos::io::Kind::Speakers, "Stereo", direct) < find (tlos::io::Kind::Speakers, "7.1 (Dolby order)", direct));   // fewest channels first
     CHECK (find (tlos::io::Kind::Speakers, "Ring", direct) == 0);                             // computed arrangements are for sources
     CHECK (find (tlos::io::Kind::Sources, "Front arc", direct) > 0 && direct);
+    CHECK (find (tlos::io::Kind::Sources, "7.1.4 bed", direct) > 0 && find (tlos::io::Kind::Speakers, "7.1.4 bed", direct) == 0);
 
     editor.chooseSetupItem (tlos::io::Kind::Speakers, find (tlos::io::Kind::Speakers, "Quad", direct));
     CHECK (p.getActiveSpeakers() == 4 && editor.getSetupButton (tlos::io::Kind::Speakers).getButtonText() == "Quad");
