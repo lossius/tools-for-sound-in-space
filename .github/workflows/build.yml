@@ -10,7 +10,7 @@ on:
   pull_request:
 
 # AAX is not built here: Pro Tools only loads AAX plugins signed through Avid's PACE process. See README.md.
-# Both plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan and ViMiC).
+# Both plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, ViMiC and ChannelCheck).
 
 env:
   PLUGINVAL_VERSION: v1.0.4
@@ -33,8 +33,10 @@ jobs:
           cmake --build build --config Release
           --target TriPan_VST3 TriPan_AU TriPan_Standalone DistPan_VST3 DistPan_AU DistPan_Standalone
           VecPan_VST3 VecPan_AU VecPan_Standalone ViMiC_VST3 ViMiC_AU ViMiC_Standalone
+          ChannelCheck_VST3 ChannelCheck_AU ChannelCheck_Standalone
           TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests
           DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
+          ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
@@ -51,6 +53,8 @@ jobs:
             build/VecPan/VecPan_artefacts/Release/VST3/VecPan.vst3
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 120000 \
             build/ViMiC/ViMiC_artefacts/Release/VST3/ViMiC.vst3
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 120000 \
+            build/ChannelCheck/ChannelCheck_artefacts/Release/VST3/ChannelCheck.vst3
 
       # Signing and notarization run only when the repository has the signing secrets
       # (see README.md, "Signing and notarization"). Otherwise unsigned zips are produced.
@@ -74,7 +78,7 @@ jobs:
           rm "$RUNNER_TEMP/cert.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" login.keychain
-          for plugin in TriPan DistPan VecPan ViMiC; do
+          for plugin in TriPan DistPan VecPan ViMiC ChannelCheck; do
             PLUGIN=$plugin NO_BUILD=1 BUILD_DIR=build scripts/sign-and-notarize.sh
           done
           security delete-keychain "$KEYCHAIN"
@@ -83,7 +87,7 @@ jobs:
         if: env.HAS_SIGNING != 'true'
         run: |
           mkdir -p dist
-          for plugin in TriPan DistPan VecPan ViMiC; do
+          for plugin in TriPan DistPan VecPan ViMiC ChannelCheck; do
             art="build/$plugin/${plugin}_artefacts/Release"
             ditto -c -k --keepParent "$art/VST3/$plugin.vst3" "dist/$plugin-macOS-VST3.zip"
             ditto -c -k --keepParent "$art/AU/$plugin.component" "dist/$plugin-macOS-AU.zip"
@@ -108,9 +112,10 @@ jobs:
       - name: Build
         run: >
           cmake --build build --config Release --parallel
-          --target TriPan_VST3 TriPan_Standalone DistPan_VST3 DistPan_Standalone VecPan_VST3 VecPan_Standalone ViMiC_VST3 ViMiC_Standalone
+          --target TriPan_VST3 TriPan_Standalone DistPan_VST3 DistPan_Standalone VecPan_VST3 VecPan_Standalone ViMiC_VST3 ViMiC_Standalone ChannelCheck_VST3 ChannelCheck_Standalone
           TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests
           DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
+          ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
@@ -124,12 +129,13 @@ jobs:
           ./pluginval/pluginval.exe --strictness-level 10 --timeout-ms 120000 build/DistPan/DistPan_artefacts/Release/VST3/DistPan.vst3
           ./pluginval/pluginval.exe --strictness-level 10 --timeout-ms 120000 build/VecPan/VecPan_artefacts/Release/VST3/VecPan.vst3
           ./pluginval/pluginval.exe --strictness-level 10 --timeout-ms 120000 build/ViMiC/ViMiC_artefacts/Release/VST3/ViMiC.vst3
+          ./pluginval/pluginval.exe --strictness-level 10 --timeout-ms 120000 build/ChannelCheck/ChannelCheck_artefacts/Release/VST3/ChannelCheck.vst3
 
       - name: Package
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          foreach ($plugin in "TriPan", "DistPan", "VecPan", "ViMiC") {
+          foreach ($plugin in "TriPan", "DistPan", "VecPan", "ViMiC", "ChannelCheck") {
             $art = "build/$plugin/${plugin}_artefacts/Release"
             Compress-Archive -Path "$art/VST3/$plugin.vst3" -DestinationPath "dist/$plugin-Windows-VST3.zip"
             Compress-Archive -Path "$art/Standalone/$plugin.exe" -DestinationPath "dist/$plugin-Windows-Standalone.zip"

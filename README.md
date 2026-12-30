@@ -122,6 +122,22 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
 - **CPU** (Release build, 512-sample blocks at 48 kHz, one core): direct sound only, 64 sources and 64 microphones: about 0.5 ms with static sources and about 2.7 ms (25 %) with every source moving. With 2nd-order reflections: 8 sources and 8 microphones 0.3 ms static and 0.9 ms moving (9 %); 16 and 16: 1.1 ms and 3.4 ms (32 %). Moving sources cost most.
   Typical setups (a few sources and microphones) cost very little.
 
+## ChannelCheck
+
+A small utility for finding out how another plug-in maps its channels. It passes the audio through untouched until
+you mute, solo or test something, adds no latency, and has for every channel (up to 64) a meter and **T** (test
+signal), **M** and **S**. **Test all** sends one burst of pink noise to each channel in turn.
+
+To map a plug-in, put one instance before it and one after it, set the first to **Send** and the second to
+**Return**, and press **Test all** in either of them. The Return shows, for each channel, which sent channel it
+**came from**, and lists those that came back nowhere. A Return joins the only Send by itself; with several, choose
+one by its track's name.
+
+- Both instances must be the same format (VST3 with VST3) and run in one process: not with Reaper's "run as separate process".
+- Other sound on the track during a test spoils the map; the Return says so if it hears any before the test.
+- A test keeps running when the window is closed. A single **T** stops by itself after 30 seconds.
+- An ambisonic decoder cannot be mapped with noise on one channel.
+
 ## Coordinates: Cartesian or polar
 
 The host parameters, the position files and the pad always use x and y in metres. How the tables and the pad's readouts show positions is a

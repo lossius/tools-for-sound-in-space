@@ -306,6 +306,18 @@ static void testTestSignal()
         previous = signal.next().noise;
     CHECK (previous == 0.0f && ! signal.isActive() && signal.next().programme == 1.0f);
 
+    // Bursts are counted, and the gap between them can be set.
+    tlos::TestSignal slow;
+    slow.setSampleRate (rate);
+    slow.setGap (1.0);
+    slow.play ({ tlos::TestTarget::Kind::Speaker, 0 });
+    for (int i = 0; i < burst + rate; ++i)
+        slow.next();
+    CHECK (slow.burstCount() == 1);
+    slow.next();
+    slow.next();
+    CHECK (slow.burstCount() == 2);
+
     // All channels: one burst each, in order, then silence.
     signal.playAll (tlos::TestTarget::Kind::Source, 3);
     CHECK (signal.isSequence());

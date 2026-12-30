@@ -58,6 +58,12 @@ public:
     /** Tests the channels 0 .. `count` - 1 of a kind with one burst each, then stops. @param kind  Sources or speakers. @param count  How many. */
     void playAll (TestTarget::Kind kind, int count) noexcept;
 
+    /** Sets the silence between bursts (kGapSeconds unless set). @param seconds  The gap. */
+    void setGap (double seconds) noexcept { gapSeconds = seconds; }
+
+    /** @return How many bursts have started since this object was made; it tells one burst from the next. */
+    std::uint32_t burstCount() const noexcept { return bursts; }
+
     /** @return The channel being tested (kind None when stopped or fading out). */
     TestTarget current() const noexcept { return wanted; }
 
@@ -75,6 +81,8 @@ private:
     float pink() noexcept;
 
     double rate = 48000.0;          ///< Sample rate in Hz.
+    double gapSeconds = kGapSeconds;   ///< Silence between bursts.
+    std::uint32_t bursts = 0;       ///< Bursts started.
     TestTarget wanted;              ///< The channel asked for.
     TestTarget sounding;            ///< The channel the noise is on.
     int sequenceCount = 0;          ///< Channels of the pass through all (0 = a single channel).

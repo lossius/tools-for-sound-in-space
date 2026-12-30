@@ -70,6 +70,9 @@ TestSignal::Sample TestSignal::next() noexcept
     sample.programme = programme;
     sample.target = sounding;
 
+    if (playing && position == 0)
+        ++bursts;
+
     if (level > 0.0f)
     {
         const auto burst = (std::int64_t) (kBurstSeconds * rate);
@@ -81,7 +84,7 @@ TestSignal::Sample TestSignal::next() noexcept
         sample.noise = pink() * amplitude * edge * level;
     }
 
-    if (playing && ++position >= (std::int64_t) (kBurstSeconds * rate) + (std::int64_t) (kGapSeconds * rate))
+    if (playing && ++position >= (std::int64_t) (kBurstSeconds * rate) + (std::int64_t) (gapSeconds * rate))
     {
         position = 0;
         if (sequenceCount > 0 && ++wanted.index >= sequenceCount)

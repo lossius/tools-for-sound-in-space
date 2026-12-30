@@ -22,6 +22,7 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 - `TriPan/tests/` — tests of `TriPanCore`, the processor and the editor, run through `ctest`.
 - `DistPan/` — the second plugin (DBAP, see below): `core/` (`DistPanCore`, namespace `distpan`, JUCE-free), `Source/`, `tests/`.
 - `VecPan/` — the third plugin (2D VBAP, see below): `core/` (`VecPanCore`, namespace `vecpan`, JUCE-free), `Source/`, `tests/`.
+- `ChannelCheck/` — a utility plugin that tests channel routing (see below): `core/`, `Source/`, `tests/`.
 - `ViMiC/` — the fourth plugin (virtual microphone control, see below and `ViMiC/DESIGN.md`): `core/` (`ViMiCCore`, namespace `vimic`, JUCE-free), `Source/`, `tests/`.
 - `cmake/TlosPlugin.cmake` — what every plugin's CMake needs: `TLOS_PLUGIN_FORMATS`, `tlos_finish_plugin(<target>)` (libraries, JUCE groups, install after build).
 - `JUCE/` — git submodule, pinned to a release tag. Do not edit.
@@ -137,6 +138,12 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 - Performance work (milestone 4): `DelayLine::addTap` with a changing delay reads in runs of constant integer drift (contiguous input, smooth weights: vectorisable; checked against the exact interpolation of every sample); the per-block copies and loops cover only the sources in use and the images that exist or are fading out (`imageLimit`, `lastImageCount`).
   Cost (Release, 512-sample blocks at 48 kHz): direct sound 64 x 64: 0.5 ms static / 2.7 ms moving; 8 x 8 with 2nd-order reflections 0.32 / 0.94 ms; 16 x 16: 1.1 / 3.4 ms (was 6.5 ms and 10 ms for the moving cases).
 - Not yet (design note, later milestones): the manual's source orientation modes, ViMiC-namespace OSC aliases, optional intensity normalisation, a better arrangement of the very tall settings window.
+
+## ChannelCheck (routing test utility; spec `docs/superpowers/specs/2026-12-30-channelcheck-design.md`)
+- Not a spatial plugin: its processor is an ordinary `juce::AudioProcessor` (not `SpatialProcessor`), its editor its own; from `shared/` it uses `TestSignal` (with `setGap`, 1 s here, and `burstCount`), the look, `LetterButton`, `CountMenu`, `SegmentedSwitch` and `HelpBar`. Plugin code `ChCk`, state tag `ChannelCheck`, parameters `numChannels`, `mute<N>`, `solo<N>`; role (Alone/Send/Return), sender followed, identity and hints are session state.
+- Core (`ChannelCheck/core`, `channelcheck`, JUCE-free): `LinkRegistry` (the Sends of this process in 32 fixed slots; `publish/read` of `Announcement{channel, burst, pass, all}` and pass requests are lock-free) and `Detector` (a Return's map: for each sent channel, the outputs within 30 dB of the loudest and above -60 dBFS, gathered from a burst's start until the next, or 1.2 s after the test stops).
+- Identity is a random 63-bit number saved with the state; a duplicate (duplicated track) gets a new one when it claims a slot. Senders are named by track (`updateTrackProperties`), numbered if equal. A test does not stop when the window closes (Reaper destroys it when another effect is selected); one channel stops after 30 s, bypass ends it.
+- Not yet: step 3, the reroute matrix with named channel orders.
 
 ## Real-time rules (processBlock)
 - No allocation, locks, file/network I/O, or logging.
