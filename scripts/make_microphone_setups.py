@@ -109,8 +109,7 @@ def main():
         cube.append((x, y, azimuth, OMNI, top_z, 0.0, False))
     write("2L-cube-7.0.4-omni", "2L cube 7.0.4", "11 omnidirectional microphones in a 1 m cube after Morten Lindberg's 2L recordings, in the order L, R, C, Lss, Rss, Lrs, Rrs, Ltf, Rtf, Ltr, Rtr; the base layer at ear height, the height layer 1 m above the front and rear corners (an approximation: the positions are not published exactly)",
           cube, labels="L R C Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr".split(), order=10)
-    # Figures for the named techniques: OCT surround as used in the 3D-MARCo recordings (zenodo.org/records/4477630),
-    # Fukada tree after the Sound On Sound glossary, Hamasaki square after the DPA microphone dictionary.
+    # Sources of the figures for the named techniques are given in each file's description.
     write("Stereo-Blumlein", "Stereo Blumlein", "two coincident figure-8s at +-45 degrees",
           [(0.0, 0.0, 45.0, EIGHT), (0.0, 0.0, -45.0, EIGHT)], labels=["L", "R"], order=14)
     lfe = (0.0, 0.0, 0.0, OMNI, EAR_HEIGHT, 0.0, True)
@@ -122,13 +121,13 @@ def main():
     write("7.1-cardioids", "7.1 cardioids", "cardioids on a circle of 1.5 m radius, in the order L, R, C, LFE, Lss, Rss, Lrs, Rrs; the LFE (4) is excluded",
           [flat(*m) for m in ring([30.0, -30.0, 0.0], 1.5, CARDIOID)] + [lfe] + [flat(*m) for m in ring([90.0, -90.0, 150.0, -150.0], 1.5, CARDIOID)],
           labels="L R C LFE Lss Rss Lrs Rrs".split(), order=30)
-    write("OCT-surround", "OCT surround", "supercardioids 70 cm apart facing sideways, a cardioid 8 cm ahead, two rear cardioids 1 m apart and 40 cm back; L, R, C, LFE, Ls, Rs; the LFE (4) is excluded",
+    write("OCT-surround", "OCT surround", "supercardioids 70 cm apart facing sideways, a cardioid 8 cm ahead, two rear cardioids 1 m apart and 40 cm back; L, R, C, LFE, Ls, Rs; the LFE (4) is excluded. Figures as in the 3D-MARCo recordings, zenodo.org/records/4018010",
           [flat(-0.35, 0.0, 90.0, SUPER), flat(0.35, 0.0, -90.0, SUPER), flat(0.0, 0.08, 0.0, CARDIOID), lfe,
            flat(-0.5, -0.4, 180.0, CARDIOID), flat(0.5, -0.4, 180.0, CARDIOID)], labels="L R C LFE Ls Rs".split(), order=20)
-    write("Fukada-tree", "Fukada tree", "five cardioids: L and R 2 m apart, C 1 m ahead, the rear pair 2 m apart and 2 m back; L, R, C, LFE, Ls, Rs; the LFE (4) is excluded",
+    write("Fukada-tree", "Fukada tree", "five cardioids: L and R 2 m apart, C 1 m ahead, the rear pair 2 m apart and 2 m back; L, R, C, LFE, Ls, Rs; the LFE (4) is excluded. Figures from soundonsound.com/glossary/fukada-tree",
           [flat(-1.0, 0.0, 60.0, CARDIOID), flat(1.0, 0.0, -60.0, CARDIOID), flat(0.0, 1.0, 0.0, CARDIOID), lfe,
            flat(-1.0, -2.0, 120.0, CARDIOID), flat(1.0, -2.0, -120.0, CARDIOID)], labels="L R C LFE Ls Rs".split(), order=21)
-    write("Hamasaki-square", "Hamasaki square", "four figure-8s in a square of 2 m, facing sideways so that their nulls point forward and back",
+    write("Hamasaki-square", "Hamasaki square", "four figure-8s in a square of 2 m, facing sideways so that their nulls point forward and back. Figures from dpamicrophones.com/dictionary/h/hamasaki-square",
           [(-1.0, 1.0, 90.0, EIGHT), (1.0, 1.0, -90.0, EIGHT), (-1.0, -1.0, 90.0, EIGHT), (1.0, -1.0, -90.0, EIGHT)],
           labels="FL FR BL BR".split(), order=30)
     write("Ring-6-cardioids", "Ring of 6 cardioids", "six cardioids on a circle of 1.5 m radius, matching the symmetric hexagon",

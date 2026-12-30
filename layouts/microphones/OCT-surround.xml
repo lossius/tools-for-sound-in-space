@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <ViMiCSpeakers version="1" count="6" name="OCT surround" order="20">
-  <!-- OCT surround: supercardioids 70 cm apart facing sideways, a cardioid 8 cm ahead, two rear cardioids 1 m apart and 40 cm back; L, R, C, LFE, Ls, Rs; the LFE (4) is excluded -->
+  <!-- OCT surround: supercardioids 70 cm apart facing sideways, a cardioid 8 cm ahead, two rear cardioids 1 m apart and 40 cm back; L, R, C, LFE, Ls, Rs; the LFE (4) is excluded. Figures as in the 3D-MARCo recordings, zenodo.org/records/4018010 -->
   <Speaker index=" 1" x=" -0.350" y="  0.000" z="  1.500" pitch="  0.000" yaw=" 90.000" pattern="0.333" label="L" excluded="0"/>
   <Speaker index=" 2" x="  0.350" y="  0.000" z="  1.500" pitch="  0.000" yaw="-90.000" pattern="0.333" label="R" excluded="0"/>
   <Speaker index=" 3" x="  0.000" y="  0.080" z="  1.500" pitch="  0.000" yaw="  0.000" pattern="0.500" label="C" excluded="0"/>
