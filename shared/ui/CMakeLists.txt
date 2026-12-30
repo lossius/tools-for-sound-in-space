@@ -5,6 +5,8 @@
 # the table windows, position import/export and the editor window.
 add_library(TlosUI STATIC
     src/SpatialProcessor.cpp
+    src/SpatialProcessorSetups.cpp
+    src/Setups.cpp
     src/OscControl.cpp
     src/OscSettingsPanel.cpp
     src/SettingsWindow.cpp
@@ -24,6 +26,12 @@ source_group("Shared UI/include" FILES ${TLOS_UI_HEADERS})
 source_group("Shared UI/src" REGULAR_EXPRESSION "shared/ui/src/.*")
 
 target_include_directories(TlosUI PUBLIC include)
+
+# The speaker layouts are compiled in, so that the setup menu needs no files and no installer.
+file(GLOB TLOS_SPEAKER_SETUPS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/layouts/speakers/*.xml)
+juce_add_binary_data(TlosSpeakerSetups NAMESPACE speaker_setups HEADER_NAME SpeakerSetups.h SOURCES ${TLOS_SPEAKER_SETUPS})
+set_target_properties(TlosSpeakerSetups PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+target_link_libraries(TlosUI PRIVATE TlosSpeakerSetups)
 
 # These must be the same in everything that includes JUCE headers (the plugins define them too).
 target_compile_definitions(TlosUI PUBLIC

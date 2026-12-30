@@ -322,6 +322,21 @@ void SpatialProcessor::setParameterValue (const juce::String& id, float realValu
 
 void SpatialProcessor::resetLayoutToRings (bool resetSources, bool resetSpeakers)
 {
+    // Rings are not a setup: no labels, and nothing that follows the channel count. What a setup switched off is switched on again.
+    if (resetSources)
+    {
+        for (int i = 0; i < kMaxChannels; ++i)
+            if (getLabel (false, i) == "LFE")
+                setParameterValue (params::sourceMuteId (i), 0.0f);
+        forgetSetup (false);
+    }
+    if (resetSpeakers)
+    {
+        if (getSetupName (true) != "Custom")
+            setExcludedSpeakers ({});
+        forgetSetup (true);
+    }
+
     const int n = getActiveSources();
     const int m = getActiveSpeakers();
 
@@ -351,9 +366,14 @@ void SpatialProcessor::layoutWasReset (bool, bool) {}
 void SpatialProcessor::initialiseLayoutIfFirstRun()
 {
     if (! apvts.state.getProperty (kLayoutInitialised, false))
-        resetLayoutToRings();
+    {
+        applyDefaultSetup (false);
+        applyDefaultSetup (true);
+    }
     else
-        refreshLayout();
+        followChannelCount();
+
+    refreshLayout();
 }
 
 bool SpatialProcessor::canEditSources() const

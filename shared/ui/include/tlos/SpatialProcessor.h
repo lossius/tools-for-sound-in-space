@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "tlos/Setups.h"
 #include "tlos/Groups.h"
 #include "tlos/Limits.h"
 #include "tlos/OscControl.h"
@@ -23,6 +24,11 @@
 
 namespace tlos
 {
+namespace io
+{
+struct ImportReport;
+}
+
 /** Where the virtual (imaginary) speakers come from.
     Auto: found from the speaker layout by the plugin. Manual: the user's own list.
     Off: none, only the real speakers are used. */
@@ -239,6 +245,37 @@ public:
         5 m in the default room; sources on a quarter of it; first speaker at front). */
     void resetLayoutToRings (bool resetSources = true, bool resetSpeakers = true);
 
+    /** The longest channel label. */
+    static constexpr int kMaxLabelLength = 4;
+
+    /** Message thread. The short name of a channel ("L", "LFE"), or empty. It comes from a setup or a file, is saved with the state and is
+        not a host parameter. @param speakers  A speaker's (else a source's). @param index  Zero-based channel. */
+    juce::String getLabel (bool speakers, int index) const;
+    /** Replaces all labels of a kind (each cut to kMaxLabelLength). @param speakers  Speakers or sources. @param labels  In channel order; empty = none. */
+    void setLabels (bool speakers, const juce::StringArray& labels);
+
+    /** @return The setups on offer for speakers (the plug-in's outputs) or sources, by channel count and order. @param speakers  Which. */
+    std::vector<setups::Setup> getSetups (bool speakers) const;
+    /** Applies a setup (as an import does; see io::loadSetup()) and remembers its name. @param speakers  Speakers or sources.
+        @param setup  The setup. @param report  What was done. @return Success, or why nothing changed. */
+    juce::Result applySetup (bool speakers, const setups::Setup& setup, io::ImportReport& report);
+    /** Places the sources on the ring of a new instance (the "Ring" setup). */
+    void applySourceRing();
+    /** Places the sources evenly from 60 degrees left to 60 degrees right (the "Front arc" setup). */
+    void applyFrontArc();
+    /** @return The name of the setup the positions still match, else "Custom". @param speakers  Speakers or sources. */
+    juce::String getSetupName (bool speakers) const;
+    /** Message thread. While the positions are still the default a new instance was given, makes them follow the track's channel count.
+        Called by the timer and when playback is prepared. */
+    void followChannelCount();
+
+    /** @return The contents of the setup files offered for the outputs: the speaker layouts, or for ViMiC the microphone setups. */
+    virtual juce::StringArray getOutputSetupTexts() const;
+    /** @return The name of the setup a new instance with `channels` outputs starts with, or empty for a ring. @param channels  Outputs in use. */
+    virtual juce::String getDefaultOutputSetup (int channels) const;
+    /** @return The factor on the positions of a setup used for sources (ViMiC: half, to stay inside its room). */
+    virtual double getSourceSetupScale() const { return 1.0; }
+
     /** Message thread. Called at the end of resetLayoutToRings(), also for the first-run layout, so that a plugin can set what belongs to its own
         defaults (ViMiC: the microphones point outwards). The default does nothing.
         @param sources   Whether the sources were reset.
@@ -418,8 +455,16 @@ private:
     std::array<std::atomic<float>, kMaxChannels> inputPeaks {};   ///< Peak since the last takeInputPeak(), per source.
     std::array<std::atomic<float>, kMaxChannels> outputPeaks {};  ///< Peak since the last takeOutputPeak(), per speaker.
 
-    /** Timer callback (30 Hz, message thread): calls refreshLayout(). */
-    void timerCallback() override { refreshLayout(); }
+    /** Timer callback (30 Hz, message thread): lets a default layout follow the channel count and calls refreshLayout(). */
+    void timerCallback() override { followChannelCount(); refreshLayout(); }
+    /** @return Text that differs whenever the positions, the plug-in's per-channel values or the exclusions of the first `count` channels differ. */
+    juce::String positionSignature (bool speakers, int count) const;
+    /** Records what has just been applied, see getSetupName() and followChannelCount(). `defaultFor` is the track's channel count for a default, else 0. */
+    void rememberSetup (bool speakers, const juce::String& name, int count, int defaultFor);
+    /** Drops the labels, the setup name and the default marker of a kind. */
+    void forgetSetup (bool speakers);
+    /** Gives a kind the default of the current channel count: a setup, or a ring. */
+    void applyDefaultSetup (bool speakers);
     /** Sets parameters to real values: only those that differ are written, and with `gestures` all inside change
         gestures that are begun together and ended together (one step for the host's undo).
         @param changes   Parameter IDs and their new real values.

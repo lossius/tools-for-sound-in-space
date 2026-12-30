@@ -209,6 +209,35 @@ static void testParameterOrder()
     CHECK (p.getOscParameters()[vimic::params::RoomWidth].address == "/vimic/roomwidth" && p.getOscParameters()[vimic::params::AbsorptionFirst].address == "/vimic/absorbleftlow");
 }
 
+/** The built-in microphone setups, the default for a new instance and source beds. */
+static void testSetups()
+{
+    ViMiCAudioProcessor p;
+    CHECK (configure (p, 2, 2, 256));
+    CHECK (p.getSetupName (true) == "Stereo ORTF" && std::abs (getParam (p, vimic::params::micYawId (0)) - 55.0f) < 1e-3f);
+
+    const auto all = p.getSetups (true);
+    CHECK (all.size() == 20);
+    for (const auto& s : all)
+    {
+        CHECK (s.channels > 0 && (s.labels.isEmpty() || s.labels.size() == s.channels));
+        tlos::io::ImportReport report;
+        CHECK (p.applySetup (true, s, report).wasOk() && report.skipped == 0 && report.clamped == 0);
+    }
+
+    // A source bed from a speaker layout: half size, and the sources face the middle.
+    CHECK (configure (p, 8, 8, 256));
+    for (const auto& s : p.getSetups (false))
+        if (s.name == "7.1 (Dolby order)")
+        {
+            tlos::io::ImportReport report;
+            CHECK (p.applySetup (false, s, report).wasOk());
+        }
+    CHECK (std::abs (std::hypot (getParam (p, tlos::params::sourceId (0, 'x')), getParam (p, tlos::params::sourceId (0, 'y'))) - 2.5) < 0.01);
+    CHECK (std::abs (getParam (p, vimic::params::srcYawId (0)) + 150.0f) < 0.1f);   // at 30 degrees left, facing back to the right
+    CHECK (p.getLabel (false, 3) == "LFE" && getParam (p, tlos::params::sourceMuteId (3)) > 0.5f);
+}
+
 /** The default layout points the microphones outwards (yaw = azimuth of the position). */
 static void testDefaultLayout()
 {
@@ -1202,6 +1231,7 @@ int main (int argc, char** argv)
 
     testParameterOrder();
     testDefaultLayout();
+    testSetups();
     testGainsAndDelays();
     testPatternAndYaw();
     testSourceDirectivity();

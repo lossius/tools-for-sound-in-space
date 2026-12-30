@@ -50,6 +50,12 @@ source_group("Sources/include" FILES
 tlos_finish_plugin(ViMiC)
 target_link_libraries(ViMiC PUBLIC ViMiCCore)
 
+# The microphone setups are compiled in, like the speaker layouts in the shared UI.
+file(GLOB VIMIC_MICROPHONE_SETUPS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/layouts/microphones/*.xml)
+juce_add_binary_data(ViMiCMicrophoneSetups NAMESPACE microphone_setups HEADER_NAME MicrophoneSetups.h SOURCES ${VIMIC_MICROPHONE_SETUPS})
+set_target_properties(ViMiCMicrophoneSetups PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+target_link_libraries(ViMiC PRIVATE ViMiCMicrophoneSetups)
+
 # Offline processor tests (no DAW needed)
 add_executable(ViMiCProcessorTests tests/ProcessorTests.cpp)
 target_include_directories(ViMiCProcessorTests PRIVATE Source)

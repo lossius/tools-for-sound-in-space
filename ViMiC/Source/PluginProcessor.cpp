@@ -5,6 +5,7 @@
     @brief Microphone and reflection bank publishing and the real-time rendering loop of ViMiC. */
 
 #include "PluginProcessor.h"
+#include "MicrophoneSetups.h"
 #include "vimic/Directivity.h"
 #include "PluginEditor.h"
 #include "tlos/Parameters.h"
@@ -196,6 +197,31 @@ std::vector<vimic::Microphone> ViMiCAudioProcessor::getMicrophones (const tlos::
     }
 
     return out;
+}
+
+juce::StringArray ViMiCAudioProcessor::getOutputSetupTexts() const
+{
+    juce::StringArray texts;
+    for (int i = 0; i < microphone_setups::namedResourceListSize; ++i)
+    {
+        int size = 0;
+        if (const char* data = microphone_setups::getNamedResource (microphone_setups::namedResourceList[i], size))
+            texts.add (juce::String::fromUTF8 (data, size));
+    }
+    return texts;
+}
+
+juce::String ViMiCAudioProcessor::getDefaultOutputSetup (int channels) const
+{
+    switch (channels)
+    {
+        case 2:  return "Stereo ORTF";
+        case 4:  return "Ring of 4 cardioids";
+        case 6:  return "5.1 cardioids";
+        case 8:  return "Ring of 8 cardioids";
+        case 12: return "Atmos 7.1.4";
+        default: return {};
+    }
 }
 
 void ViMiCAudioProcessor::layoutWasReset (bool sourcesReset, bool speakersReset)

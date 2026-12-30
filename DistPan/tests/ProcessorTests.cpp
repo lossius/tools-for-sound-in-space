@@ -56,6 +56,8 @@ bool configure (DistPanAudioProcessor& p, int n, int m, int blockSize)
         return false;
     p.setPlayConfigDetails (n, m, 48000.0, blockSize);
     p.prepareToPlay (48000.0, blockSize);
+    if (p.getSetupName (true) != "Custom" || p.getSetupName (false) != "Custom")
+        p.resetLayoutToRings(); // these tests are written for rings, not for the default setup; a restored state is left alone
     return true;
 }
 

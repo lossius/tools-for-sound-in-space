@@ -66,6 +66,15 @@ public:
     /** @return The height, yaw, pitch and pattern columns of the source table and files. */
     std::vector<tlos::SpeakerColumn> getSourceColumns() const override;
 
+    /** @return The microphone setups compiled into ViMiC. */
+    juce::StringArray getOutputSetupTexts() const override;
+
+    /** @return The name of the microphone setup a new instance with `channels` outputs starts with, or empty for a ring. */
+    juce::String getDefaultOutputSetup (int channels) const override;
+
+    /** @return 0.5: a source bed stays inside the default room. */
+    double getSourceSetupScale() const override { return 0.5; }
+
     /** @return "Microphone". */
     juce::String getOutputNoun() const override { return "Microphone"; }
     /** @return false: ViMiC has no use for the spread of a source. */

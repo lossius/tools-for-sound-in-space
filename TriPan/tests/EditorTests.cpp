@@ -1131,6 +1131,7 @@ static void testRoomSize()
     CHECK (big.setBusesLayout (bigLayout));
     big.setPlayConfigDetails (2, 4, 48000.0, 512);
     big.prepareToPlay (48000.0, 512);
+    big.resetLayoutToRings(); // this test is about the rings, not the default setup of the channel count
     CHECK (std::abs (value (big, tlos::params::speakerId (0, 'y')) - 20.0f) < 1e-3f);   // the first speaker, at the front, on a radius of 20 m
     editor.reset();
 }

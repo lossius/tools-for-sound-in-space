@@ -114,6 +114,7 @@ struct Entry
     int excluded = -1;      ///< Speakers: 1 = excluded from the panning, 0 = not; negative if the file has none.
     std::array<bool, SpatialProcessor::kMaxSpeakerColumns> hasExtra {};   ///< Whether the file gives the plugin's own per-channel value of each column (SpatialProcessor::getSourceColumns(), getSpeakerColumns()).
     std::array<float, SpatialProcessor::kMaxSpeakerColumns> extra {};     ///< Those values, where hasExtra.
+    juce::String label {};  ///< The channel label; empty if the file has none.
 };
 
 /** Formats a trim in dB for a file (one decimal, padded like the coordinates). */
@@ -190,6 +191,8 @@ std::unique_ptr<juce::XmlElement> toXml (const SpatialProcessor& p, Kind kind)
         e->setAttribute ("index", juce::String (i + 1).paddedLeft (' ', 2)); // padded like the coordinates
         e->setAttribute ("x", formatCoordinate (readParam (p, idFor (kind, i, 'x'))));
         e->setAttribute ("y", formatCoordinate (readParam (p, idFor (kind, i, 'y'))));
+        if (const auto label = p.getLabel (kind == Kind::Speakers, i); label.isNotEmpty())
+            e->setAttribute ("label", label);
         if (kind == Kind::Sources && p.usesSpread())
             e->setAttribute ("spread", formatCoordinate (readParam (p, params::spreadId (i))));
         if (groups.any())
@@ -237,18 +240,22 @@ juce::Result save (const SpatialProcessor& p, Kind kind, const juce::File& file)
     return juce::Result::ok();
 }
 
-juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, ImportReport& report)
+namespace
 {
-    report = {};
+/** What differs between importing a file and applying a setup. */
+struct LoadOptions
+{
+    bool setup = false;      ///< A setup: see loadSetup().
+    bool setCounts = true;   ///< Whether to set the channel count parameter.
+};
 
-    if (! file.existsAsFile())
-        return juce::Result::fail ("The file does not exist.");
+/** Validates the whole document, then writes it. */
+juce::Result apply (SpatialProcessor& p, Kind kind, const juce::XmlElement& document, ImportReport& report, LoadOptions options)
+{
+    const auto* xml = &document;
+    const bool bed = options.setup && kind == Kind::Sources && hasKindTag (document, Kind::Speakers); // speaker positions used for sources
 
-    const auto xml = juce::XmlDocument::parse (file);
-    if (xml == nullptr)
-        return juce::Result::fail ("The file is not valid XML.");
-
-    if (! hasKindTag (*xml, kind))
+    if (! hasKindTag (*xml, kind) && ! bed)
     {
         const auto other = kind == Kind::Sources ? Kind::Speakers : Kind::Sources;
         if (hasKindTag (*xml, other))
@@ -264,7 +271,7 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
     int ordinal = 0;
     const float range = params::kCoordRange;
 
-    for (auto* e : xml->getChildWithTagNameIterator (entryTag (kind)))
+    for (auto* e : xml->getChildWithTagNameIterator (entryTag (bed ? Kind::Speakers : kind)))
     {
         ++ordinal;
         const int index = e->getIntAttribute ("index", ordinal);
@@ -281,7 +288,9 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
         if (! juce::approximatelyEqual (cx, (float) x) || ! juce::approximatelyEqual (cy, (float) y))
             ++report.clamped;
 
-        Entry entry { cx, cy };
+        const float scale = bed ? (float) p.getSourceSetupScale() : 1.0f;
+        Entry entry { cx * scale, cy * scale };
+        entry.label = e->getStringAttribute ("label");
         double spread = 0.0;
         if (kind == Kind::Sources && readNumber (*e, "spread", spread)) // not a number: ignored
         {
@@ -403,6 +412,23 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
                 ++report.groupCount;
     }
 
+    // Labels always belong to what was loaded last.
+    {
+        juce::StringArray labels;
+        for (const auto& [index, entry] : entries)
+        {
+            while (labels.size() < index)
+                labels.add ({});
+            labels.set (index - 1, entry.label);
+        }
+        p.setLabels (kind == Kind::Speakers, labels);
+    }
+
+    // A source bed has its low-frequency channel muted: it would otherwise be panned into full-range speakers.
+    if (options.setup && kind == Kind::Sources)
+        for (const auto& [index, entry] : entries)
+            writeParam (p, params::sourceMuteId (index - 1), entry.label == "LFE" ? 1.0f : 0.0f);
+
     // Trim, mute, solo and exclude: if any entry of the file has one of them, the file defines it for every
     // channel (those it does not mention go back to the default), like the groups.
     {
@@ -427,15 +453,15 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
         }
 
         const auto columns = columnsOf (p, kind);
-        for (size_t k = 0; k < columns.size() && k < Entry().extra.size(); ++k)
-            if (any ([k] (const Entry& x) { return x.hasExtra[k]; }))
+        for (size_t k = 0; k < columns.size() && k < Entry { 0.0f, 0.0f }.extra.size(); ++k)
+            if (options.setup || any ([k] (const Entry& x) { return x.hasExtra[k]; }))
                 for (int i = 0; i < kMaxChannels; ++i)
                 {
                     const auto found = entries.find (i + 1);
                     writeParam (p, columns[k].idFor (i), found != entries.end() && found->second.hasExtra[k] ? found->second.extra[k] : (float) columns[k].defaultValue);
                 }
 
-        if (anyExcluded)
+        if (anyExcluded || (options.setup && kind == Kind::Speakers))
         {
             std::array<bool, kMaxChannels> excluded {};
             for (const auto& [index, entry] : entries)
@@ -455,12 +481,16 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
         report.fileCount = entries.rbegin()->first;
         report.trackOutputs = std::min (p.getTotalNumOutputChannels(), kMaxChannels);
 
-        if (report.fileCount <= report.trackOutputs)
+        if (options.setCounts && report.fileCount <= report.trackOutputs)
         {
             writeParam (p, params::kNumSpeakersId, (float) report.fileCount);
             report.speakersSetTo = report.fileCount;
         }
     }
+
+    if (kind == Kind::Sources && options.setup && options.setCounts
+        && entries.rbegin()->first <= std::min (p.getTotalNumInputChannels(), kMaxChannels))
+        writeParam (p, params::kNumSourcesId, (float) entries.rbegin()->first);
 
     if (newVirtualMode)
     {
@@ -476,5 +506,26 @@ juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, Impor
 
     p.refreshLayout();
     return juce::Result::ok();
+}
+}
+
+juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, ImportReport& report)
+{
+    report = {};
+
+    if (! file.existsAsFile())
+        return juce::Result::fail ("The file does not exist.");
+
+    const auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr)
+        return juce::Result::fail ("The file is not valid XML.");
+
+    return apply (p, kind, *xml, report, {});
+}
+
+juce::Result loadSetup (SpatialProcessor& p, Kind kind, const juce::XmlElement& xml, ImportReport& report, bool setCounts)
+{
+    report = {};
+    return apply (p, kind, xml, report, { true, setCounts });
 }
 }

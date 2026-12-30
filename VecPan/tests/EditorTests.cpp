@@ -50,6 +50,8 @@ int main (int argc, char** argv)
     CHECK (p.setBusesLayout (layout));
     p.setPlayConfigDetails (4, 6, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
+    if (p.getSetupName (true) != "Custom" || p.getSetupName (false) != "Custom")
+        p.resetLayoutToRings(); // these tests are written for rings, not for the default setup; a restored state is left alone
 
     std::unique_ptr<VecPanAudioProcessorEditor> editor (static_cast<VecPanAudioProcessorEditor*> (p.createEditor()));
     CHECK (editor != nullptr);
