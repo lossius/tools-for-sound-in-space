@@ -82,7 +82,9 @@ private:
     float level = 0.0f;             ///< Fade of the noise, 0..1.
     float programme = 1.0f;         ///< Fade of the other audio, 1 = untouched.
     std::uint32_t seed = 0x2463534u;   ///< State of the noise generator.
-    float b0 = 0.0f, b1 = 0.0f, b2 = 0.0f;   ///< States of the pink filter.
+    float b0 = 0.0f;                ///< Slow state of the pink filter.
+    float b1 = 0.0f;                ///< Middle state of the pink filter.
+    float b2 = 0.0f;                ///< Fast state of the pink filter.
 };
 
 } // namespace tlos
