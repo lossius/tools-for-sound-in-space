@@ -271,12 +271,13 @@ public:
     {
         const auto area = getLocalBounds().toFloat().withSizeKeepingCentre (26.0f, 22.0f);
         const float alpha = isEnabled() ? 1.0f : 0.45f;
-        const auto on = column == PositionTable::muteColumn ? colours::muteOn : column == PositionTable::soloColumn ? colours::soloOn : colours::selected;
+        const auto on = column == PositionTable::muteColumn ? colours::muteOn : column == PositionTable::soloColumn ? colours::soloOn
+                      : column == PositionTable::testColumn ? colours::testOn : colours::selected;
         g.setColour ((getToggleState() ? on : isMouseOver && isEnabled() ? colours::line : colours::inset).withMultipliedAlpha (alpha));
         g.fillRoundedRectangle (area, 5.0f);
         g.setColour ((getToggleState() ? (column == PositionTable::excludeColumn ? colours::text : colours::background) : colours::muted.withAlpha (0.6f)).withMultipliedAlpha (alpha));
         g.setFont (uiFont (11.0f, true));
-        g.drawText (column == PositionTable::muteColumn ? "M" : column == PositionTable::soloColumn ? "S" : "X",
+        g.drawText (column == PositionTable::muteColumn ? "M" : column == PositionTable::soloColumn ? "S" : column == PositionTable::testColumn ? "T" : "X",
                     area, juce::Justification::centred);
     }
 
@@ -364,7 +365,7 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
     table.setOutlineThickness (0);
     table.getViewport()->setScrollBarThickness (kScrollBarWidth);
     table.getHeader().setStretchToFitActive (false);
-    table.getHeader().getProperties().set ("centredColumns", juce::Array<juce::var> { (int) muteColumn, (int) soloColumn, (int) excludeColumn });   // headers are right-aligned like the numbers, the check boxes are centred
+    table.getHeader().getProperties().set ("centredColumns", juce::Array<juce::var> { (int) muteColumn, (int) soloColumn, (int) excludeColumn, (int) testColumn });   // headers are right-aligned like the numbers, the check boxes are centred
 
     // Fixed columns that can be neither resized, moved nor sorted.
     const auto flags = juce::TableHeaderComponent::visible;
@@ -391,6 +392,7 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
         table.getHeader().addColumn ("Excl.", excludeColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
     if (content != Content::VirtualSpeakers)
     {
+        table.getHeader().addColumn ("Test", testColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
         table.getHeader().addColumn ("Mute", muteColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
         table.getHeader().addColumn ("Solo", soloColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
     }
@@ -499,6 +501,10 @@ double PositionTable::getValue (int row, int column) const
         return column == xColumn ? polar.azimuthDegrees : polar.distance;
     }
 
+    if (column == testColumn)
+        return content != Content::VirtualSpeakers
+                   && processor.getTestSignal() == TestTarget { content == Content::Sources ? TestTarget::Kind::Source : TestTarget::Kind::Speaker, row } ? 1.0 : 0.0;
+
     const auto read = [this] (const juce::String& id) { return (double) processor.getValueTreeState().getRawParameterValue (id)->load(); };
 
     switch (content)
@@ -570,13 +576,25 @@ juce::String PositionTable::formatCell (int column, double value) const
 
 void PositionTable::setSwitch (int row, int column, bool on)
 {
-    if (! isEditable())
-        return;
-
     if (row < 0 || row >= getRowCount())
         return;
 
     const bool sources = content == Content::Sources;
+
+    // Testing changes nothing, so it works while the table is locked.
+    if (column == testColumn && content != Content::VirtualSpeakers)
+    {
+        if (on)
+            processor.setTestSignal ({ sources ? TestTarget::Kind::Source : TestTarget::Kind::Speaker, row });
+        else
+            processor.stopTestSignal();
+        table.updateContent();
+        table.repaint();
+        return;
+    }
+
+    if (! isEditable())
+        return;
 
     if (column == muteColumn) setParameter (processor, sources ? params::sourceMuteId (row) : params::speakerMuteId (row), on ? 1.0f : 0.0f);
     if (column == soloColumn) setParameter (processor, sources ? params::sourceSoloId (row) : params::speakerSoloId (row), on ? 1.0f : 0.0f);
@@ -884,6 +902,7 @@ Help PositionTable::helpAt (juce::Point<int> position)
         case spreadColumn:  text = "How wide the source is, in metres: it is panned as if it filled a circle of this radius."; break;
         case trimColumn:    text = "Level of the " + noun + " in decibels, on top of the panning."; break;
         case excludeColumn: text = "Leaves the " + noun + " out of the panning: the others take over its share."; break;
+        case testColumn:    text = "Noise bursts to check the " + noun + ". Click again to stop."; break;
         case muteColumn:    text = "Silences the " + noun + ". The others keep their levels."; break;
         case soloColumn:    text = "Only the soloed " + noun + "s are heard."; break;
         case groupColumn:   text = "The group the " + noun + " belongs to. Groups are made on the pad."; break;
@@ -990,7 +1009,7 @@ juce::Component* PositionTable::refreshComponentForCell (int row, int column, bo
         return text;
     }
 
-    if (column == muteColumn || column == soloColumn || column == excludeColumn)
+    if (column == muteColumn || column == soloColumn || column == excludeColumn || column == testColumn)
     {
         auto* box = dynamic_cast<SwitchCell*> (existing);
         if (box == nullptr)
@@ -1002,7 +1021,7 @@ juce::Component* PositionTable::refreshComponentForCell (int row, int column, bo
 
         box->row = row;
         box->column = column;
-        box->setEnabled (isEditable());
+        box->setEnabled (column == testColumn || isEditable());
         box->setToggleState (getValue (row, column) >= 0.5, juce::dontSendNotification);
         return box;
     }

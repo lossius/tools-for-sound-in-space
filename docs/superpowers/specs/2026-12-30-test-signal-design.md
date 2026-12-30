@@ -18,6 +18,7 @@ it helps to hear a position before there is audio on the track.
 - The sounding source or speaker is ringed on the pad and tinted in its table.
 - Never saved, not a host parameter, stops when the plug-in window closes or the channel goes out of use.
 - T needs exactly one source or speaker selected; it works in View (testing changes nothing).
+- The table windows have a T column (added after trying it), beside Mute and Solo, which also works in View.
 
 ## Left to the implementation
 Colour of the lit button and the ring.

@@ -486,7 +486,7 @@ static void testGroups (const char* snapshotPath)
     // The table shows the group of each source.
     {
         auto& window = editor->showTableWindow (tlos::io::Kind::Sources);
-        CHECK (window.getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 9);
+        CHECK (window.getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 10);
         window.setVisible (false);
     }
 
@@ -665,6 +665,22 @@ static void testSelectionPanel (const char* snapshotPath)
         CHECK (p.getTestSignal().kind == Kind::None && ! panel.getTestButton().getToggleState());
 
         auto& content = editor->showTableWindow (tlos::io::Kind::Sources).getContent();
+
+        // Each row has a T of its own: on for the channel that sounds, and usable while the table is locked.
+        for (const auto kind : { tlos::io::Kind::Sources, tlos::io::Kind::Speakers })
+        {
+            const bool speakers = kind == tlos::io::Kind::Speakers;
+            auto& table = editor->showTableWindow (kind).getContent().getMainTable();
+            const auto target = [speakers] (int row) { return tlos::TestTarget { speakers ? Kind::Speaker : Kind::Source, row }; };
+            CHECK (table.getTable().getHeader().getIndexOfColumnId (tlos::PositionTable::testColumn, true) >= 0);
+            table.setSwitch (1, tlos::PositionTable::testColumn, true);
+            CHECK (p.getTestSignal() == target (1) && table.getValue (1, tlos::PositionTable::testColumn) == 1.0);
+            table.setSwitch (2, tlos::PositionTable::testColumn, true);
+            CHECK (p.getTestSignal() == target (2) && table.getValue (1, tlos::PositionTable::testColumn) == 0.0);
+            table.setSwitch (2, tlos::PositionTable::testColumn, false);
+            CHECK (p.getTestSignal().kind == Kind::None);
+        }
+
         CHECK (content.getTestAllButton().getButtonText() == "Test all");
         content.getTestAllButton().onClick();
         CHECK (p.isTestingAll() && p.getTestSignal().kind == Kind::Source && content.getTestAllButton().getButtonText() == "Stop");
@@ -922,7 +938,7 @@ static void testSpeakerGroups (const char* snapshotPath)
     // The table has a Group column for the speakers.
     {
         auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 9);
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 10);
     }
 
     if (snapshotPath != nullptr)
@@ -2194,8 +2210,8 @@ int main (int argc, char** argv)
         CHECK (std::abs (sources.getMainTable().getValue (0, Col::xColumn) - value (p, tlos::params::sourceId (0, 'x'))) < 1e-4);
         CHECK (std::abs (sources.getMainTable().getValue (1, Col::yColumn) - value (p, tlos::params::sourceId (1, 'y'))) < 1e-4);
         CHECK (std::abs (speakers.getMainTable().getValue (2, Col::xColumn) - value (p, tlos::params::speakerId (2, 'x'))) < 1e-4);
-        CHECK (sources.getMainTable().getTable().getHeader().getNumColumns (true) == 9); // #, X, Y, Spread, Group, Trim, Mute, Solo
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 9); // #, X, Y, Trim, Mute, Solo, Excl., Group
+        CHECK (sources.getMainTable().getTable().getHeader().getNumColumns (true) == 10); // #, X, Y, Spread, Group, Trim, Mute, Solo
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 10); // #, X, Y, Trim, Mute, Solo, Excl., Group
 
         // Editing: typed text goes to the parameters, limited to the range; rubbish is rejected.
         CHECK (sources.getMainTable().setValueFromText (1, Col::xColumn, "2.5") == "2.500");

@@ -38,7 +38,7 @@ public:
         VirtualSpeakers   ///< The manual virtual speakers: x and y.
     };
 
-    /** Column IDs. The order on screen is: #, X, Y, Spread, the plugin's own columns, Trim, Exclude, Mute, Solo, Group. */
+    /** Column IDs. The order on screen is: #, X, Y, Spread, the plugin's own columns, Trim, Exclude, Test, Mute, Solo, Group. */
     enum Column
     {
         indexColumn = 1,  ///< Row number (1-based), not editable.
@@ -50,6 +50,7 @@ public:
         muteColumn,       ///< Mute switch, a check box (sources and speakers).
         soloColumn,       ///< Solo switch, a check box (sources and speakers).
         excludeColumn,    ///< Exclude from panning, a check box (speakers only).
+        testColumn,       ///< Test signal on this channel, a button (sources and speakers); usable while the table is locked.
         extraColumn,      ///< The plugin's own per-channel parameters (SpatialProcessor::getSourceColumns() / getSpeakerColumns()): extraColumn + k is the k-th (zero-based).
         labelColumn = 100 ///< The channel label, edited as text (not for virtual speakers). Shown right after the number.
     };
@@ -113,6 +114,9 @@ public:
     /** @return The explanation of the column under `position` (empty outside the columns). @param position  In this component's coordinates. */
     Help helpAt (juce::Point<int> position) override;
 
+    /** Sets a switch cell (mute, solo, exclude or the test signal) of a row. @param row  Zero-based row. @param column  The column. @param on  The new state. */
+    void setSwitch (int row, int column, bool on);
+
     /** @return The table component, for the tests. */
     juce::TableListBox& getTable() noexcept { return table; }
 
@@ -149,8 +153,6 @@ private:
     /** Shows the menu of named values of a cell. */
     void showPresetMenu (int row, int column, juce::Component& cell);
 
-    /** Sets a switch cell (mute, solo or exclude) of a row. */
-    void setSwitch (int row, int column, bool on);
 
     /** @return Whether the rows may be changed: not while their kind is set to View. */
     bool isEditable() const;

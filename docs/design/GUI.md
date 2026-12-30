@@ -184,4 +184,4 @@ as small M and S toggles (red and amber when on), the selected row raised grey. 
 ## Test signal
 
 Violet (`colours::testOn`) means the test signal: the **T** button beside M and S, a ring round the source or speaker it is on, and the tint
-of its table row. **Test all** in a table window reads Stop while it runs.
+of its table row, where the **T** column lights too. **Test all** in a table window reads Stop while it runs.

@@ -164,7 +164,7 @@ int main (int argc, char** argv)
     {
         auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
         p.setSpeakersEditable (true);
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 10);        // #, X, Y, Trim, Mute, Solo, Excl., Weight, Group
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 11);        // #, X, Y, Trim, Mute, Solo, Excl., Weight, Group
         CHECK (speakers.getMainTable().getValue (1, tlos::PositionTable::extraColumn) == 1.0);
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "0.4") == "0.40");
         CHECK (std::abs (value (p, distpan::params::speakerWeightId (1)) - 0.4f) < 1e-4f);
@@ -172,7 +172,7 @@ int main (int argc, char** argv)
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "-2") == "0.00");
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "much") == "0.00");   // rubbish is rejected
         setParam (p, distpan::params::speakerWeightId (1), 1.0f);
-        CHECK (editor->showTableWindow (tlos::io::Kind::Sources).getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 9);
+        CHECK (editor->showTableWindow (tlos::io::Kind::Sources).getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 10);
     }
 
     // Links can be switched off, and the pad paints with them on (no crash with many sources and speakers).

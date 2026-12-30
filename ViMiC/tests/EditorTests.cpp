@@ -267,7 +267,7 @@ int main (int argc, char** argv)
         CHECK (speakers.getContent().getVirtualTable() == nullptr);
         auto& sourceHeader = sources.getContent().getMainTable().getTable().getHeader();
         auto& micHeader = speakers.getContent().getMainTable().getTable().getHeader();
-        CHECK (sourceHeader.getNumColumns (true) == 13 && micHeader.getNumColumns (true) == 15);      // sources: no Spread, but Height, Yaw, Pitch, Pattern and Exponent; microphones: Polarity too
+        CHECK (sourceHeader.getNumColumns (true) == 14 && micHeader.getNumColumns (true) == 16);      // sources: no Spread, but Height, Yaw, Pitch, Pattern and Exponent; microphones: Polarity too
         CHECK (sourceHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")
            && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 2).startsWith ("Pitch") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 3) == "Pattern");
         CHECK (micHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && micHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")

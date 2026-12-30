@@ -181,7 +181,7 @@ The window is landscape: a large square pad at the left and a column of cards at
   The Settings window and the Table windows each have their own **Hints** switch at the bottom left, which explains the control or column under the mouse.
 - **Test signal**: quiet bursts of pink noise to check the channels. Select one source or speaker and press **T** (also in the pad's right-click menu).
   On a speaker (or microphone) the noise goes to that output only, even if it is muted or excluded, so you can check which loudspeaker it reaches. On a source it
-  takes the place of the input and is panned as usual. **Test all** in a table window steps through every channel once, in number order. The track's own
+  takes the place of the input and is panned as usual. In the Table windows every row has a **T** as well, and **Test all** steps through every channel once, in number order. The track's own
   sound is silent meanwhile, nothing is saved, and closing the plug-in window stops it. The host has to be processing the plug-in.
 
 The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
