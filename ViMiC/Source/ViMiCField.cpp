@@ -38,7 +38,7 @@ juce::Colour ViMiCField::patternColour (double pitch)
                         : tlos::colours::pattern.interpolatedWith (juce::Colours::black, -0.45f * tilt); // never so dark that it gets lost
 }
 
-juce::Path ViMiCField::lobePath (double ratio, int power, bool restrictPolarity, float radius)
+juce::Path ViMiCField::lobePath (double ratio, double power, bool restrictPolarity, float radius)
 {
     juce::Path path;
     const int steps = 90;
@@ -59,12 +59,30 @@ juce::Path ViMiCField::lobePath (double ratio, int power, bool restrictPolarity,
     return path;
 }
 
+// Defined here, beside the drawing of the lobes it shares with the pad.
+juce::Path ViMiCAudioProcessor::getPatternOutline (bool forSpeakers, int index) const
+{
+    if (index < 0 || index >= tlos::kMaxChannels)
+        return {};
+
+    const auto& state = apvts;
+    const auto valueOf = [&state] (const juce::String& id) { const auto* v = state.getRawParameterValue (id); return v != nullptr ? (double) v->load() : 0.0; };
+    namespace p = vimic::params;
+    const double ratio = valueOf (forSpeakers ? p::micPatternId (index) : p::srcPatternId (index));
+    const double exponent = valueOf (forSpeakers ? p::micExponentId (index) : p::srcExponentId (index));
+    const bool restricted = ! forSpeakers || valueOf (p::micPolarityId (index)) >= 0.5;
+    const double yaw = valueOf (forSpeakers ? p::micYawId (index) : p::srcYawId (index));
+
+    auto path = ViMiCField::lobePath (ratio, exponent, restricted, 1.0f);
+    path.applyTransform (juce::AffineTransform::rotation ((float) -juce::degreesToRadians (yaw)));
+    return path;
+}
+
 double ViMiCField::overlayStateKey() const
 {
     // Everything the lobes and arrows show, so that a change from the Selection card, a table or the host is drawn at once.
     const auto room = vimicProcessor.getRoomSettings();
-    const auto settings = vimicProcessor.getPathSettings();
-    double key = room.room.width + 1000.0 * room.room.depth + 1.0e6 * (settings.restrictPolarity ? 1.0 : 0.0) + 2.0e6 * settings.micPower + 3.0e6 * settings.sourcePower;
+    double key = room.room.width + 1000.0 * room.room.depth;
     const auto mix = [&key] (double v) { key = key * 1.000003 + v; };
     for (const auto& mic : vimicProcessor.getMicrophones (includedSpeakers))
     {
@@ -106,7 +124,7 @@ void ViMiCField::paintBackdrop (juce::Graphics& g)
         const auto colour = sourceColour (s, groups);
         const auto turn = juce::AffineTransform::rotation ((float) -source.yaw).translated (centre.x, centre.y);
 
-        auto lobe = lobePath (source.pattern, settings.sourcePower, true, 40.0f * planScale (source.pitch));
+        auto lobe = lobePath (source.pattern, source.exponent, true, 40.0f * planScale (source.pitch));
         lobe.applyTransform (turn);
         g.setColour (colour.withAlpha (0.14f));
         g.fillPath (lobe);
@@ -128,15 +146,13 @@ void ViMiCField::paintBackdrop (juce::Graphics& g)
 
 void ViMiCField::paintOverlay (juce::Graphics& g)
 {
-    const auto settings = vimicProcessor.getPathSettings();
-
     // A colour of its own, faint: the pattern is not a thing to grab, the square is.
     for (const auto& mic : vimicProcessor.getMicrophones (includedSpeakers))
     {
         const auto centre = toView (mic.position.x, mic.position.y);
         const float radius = 34.0f * planScale (mic.pitch);
         const auto turn = juce::AffineTransform::rotation ((float) -mic.yaw).translated (centre.x, centre.y);
-        auto lobe = lobePath (mic.pattern, settings.micPower, settings.restrictPolarity, radius);
+        auto lobe = lobePath (mic.pattern, mic.exponent, mic.restrictPolarity, radius);
         lobe.applyTransform (turn);
         const auto colour = patternColour (mic.pitch);
         g.setColour (colour.withAlpha (0.07f));
@@ -164,23 +180,25 @@ std::optional<tlos::PatternPicture> ViMiCField::getPatternPicture (bool ofSpeake
     const auto ratioOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micPatternId (m) : vimic::params::srcPatternId (m)); };
     const auto yawOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micYawId (m) : vimic::params::srcYawId (m)); };
     const auto pitchOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micPitchId (m) : vimic::params::srcPitchId (m)); };
+    const auto exponentOf = [&] (int m) { return valueOf (ofSpeakers ? vimic::params::micExponentId (m) : vimic::params::srcExponentId (m)); };
+    const auto restrictedOf = [&] (int m) { return ! ofSpeakers || valueOf (vimic::params::micPolarityId (m)) >= 0.5; };
 
     const int first = members.front();
     const double ratio = ratioOf (first), yaw = yawOf (first);
     bool samePitch = true;
     for (const int m : members)
     {
-        if (std::abs (ratioOf (m) - ratio) > 0.005 || std::abs (yawOf (m) - yaw) > 0.05)
+        if (std::abs (ratioOf (m) - ratio) > 0.005 || std::abs (yawOf (m) - yaw) > 0.05
+            || std::abs (exponentOf (m) - exponentOf (first)) > 0.005 || restrictedOf (m) != restrictedOf (first))
             return std::nullopt;
         samePitch = samePitch && std::abs (pitchOf (m) - pitchOf (first)) < 0.05;
     }
 
-    const auto settings = vimicProcessor.getPathSettings();
     const float scale = samePitch ? planScale (juce::degreesToRadians (pitchOf (first))) : 1.0f;
     const auto turn = juce::AffineTransform::rotation ((float) -juce::degreesToRadians (yaw));
 
     tlos::PatternPicture picture;
-    picture.outline = lobePath (ratio, ofSpeakers ? settings.micPower : settings.sourcePower, ofSpeakers ? settings.restrictPolarity : true, scale);
+    picture.outline = lobePath (ratio, exponentOf (first), restrictedOf (first), scale);
     picture.outline.applyTransform (turn);
     picture.hasAxis = ratio <= kOmni;
     picture.axis = { 0.0f, -scale };

@@ -161,6 +161,7 @@ int main (int argc, char** argv)
     CHECK (! p.isSpeakerExcluded (4));
     {
         auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
+        p.setSpeakersEditable (true);
         CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 10);        // #, X, Y, Trim, Mute, Solo, Excl., Weight, Group
         CHECK (speakers.getMainTable().getValue (1, tlos::PositionTable::extraColumn) == 1.0);
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "0.4") == "0.40");

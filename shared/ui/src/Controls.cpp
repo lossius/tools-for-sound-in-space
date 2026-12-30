@@ -162,13 +162,18 @@ void ScrubField::cancelTyping()
 void ScrubField::paint (juce::Graphics& g)
 {
     auto area = getLocalBounds().toFloat();
-    g.setColour (dragging ? colours::selected : hot && isEnabled() ? colours::knob : colours::inset);
-    g.fillRoundedRectangle (area, 7.0f);
+    // The grey area is drawn by the owner (several fields share one); a field only lights up under the mouse.
+    if (dragging || (hot && isEnabled()))
+    {
+        g.setColour (dragging ? colours::selected : colours::knob);
+        g.fillRoundedRectangle (area, 7.0f);
+    }
 
-    area = area.reduced (9.0f, 5.0f);
+    const bool narrow = getWidth() < 90;
+    area = area.withTrimmedLeft (narrow ? 7.0f : 9.0f).withTrimmedRight (narrow ? 4.0f : 9.0f).withTrimmedTop (5.0f).withTrimmedBottom (5.0f);
     g.setColour (colours::muted);
     g.setFont (uiFont (11.0f));
-    g.drawText (titleSuffix.isEmpty() ? title : titleSuffix, area.removeFromTop (14.0f), juce::Justification::centredLeft);
+    g.drawFittedText (titleSuffix.isEmpty() ? title : titleSuffix, area.removeFromTop (14.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
 
     // A disabled field only shows its value: no chevron, no arrows.
     if (! isEnabled())
@@ -180,7 +185,7 @@ void ScrubField::paint (juce::Graphics& g)
     }
 
     // The chevron of the menu of named values is at the far right, in a place of its own; the arrows are left of it.
-    const auto chevron = onMenu ? area.removeFromRight (18.0f).withSizeKeepingCentre (10.0f, 10.0f) : juce::Rectangle<float>();
+    const auto chevron = onMenu ? area.removeFromRight (narrow ? 13.0f : 18.0f).withSizeKeepingCentre (9.0f, 9.0f) : juce::Rectangle<float>();
 
     // Two small arrows say that the number can be dragged up and down.
     const auto arrows = area.removeFromRight (10.0f).withSizeKeepingCentre (8.0f, 16.0f);
@@ -220,7 +225,7 @@ void ScrubField::mouseDown (const juce::MouseEvent& e)
     if (editor != nullptr || ! isEnabled())
         return;
 
-    if (onMenu && (e.mods.isPopupMenu() || e.position.x > (float) getWidth() - 9.0f - 22.0f))   // a right-click, or a click on the chevron (the arrows keep dragging)
+    if (onMenu && (e.mods.isPopupMenu() || e.position.x > (float) getWidth() - (getWidth() < 90 ? 18.0f : 31.0f)))   // a right-click, or a click on the chevron (the arrows keep dragging)
     {
         onMenu();
         return;
@@ -262,6 +267,18 @@ void ScrubField::mouseDoubleClick (const juce::MouseEvent&)
 {
     if (onTyped && isEnabled())
         beginTyping (valueText == juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x93")) ? juce::String() : valueText.upToFirstOccurrenceOf (" ", false, false));
+}
+
+void LetterButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)
+{
+    const auto area = getLocalBounds().toFloat();
+    const bool on = getToggleState();
+    const float alpha = isEnabled() ? 1.0f : 0.45f;
+    g.setColour ((on ? onColour : isButtonDown ? colours::selected : isMouseOver && isEnabled() ? colours::line : colours::knob).withMultipliedAlpha (alpha));
+    g.fillRoundedRectangle (area, 5.0f);
+    g.setColour ((on ? colours::background : colours::muted).withMultipliedAlpha (alpha));
+    g.setFont (uiFont (11.0f, true));
+    g.drawText (getButtonText(), area, juce::Justification::centred);
 }
 
 void MenuButton::paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown)

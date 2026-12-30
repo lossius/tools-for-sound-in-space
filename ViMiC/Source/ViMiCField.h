@@ -26,7 +26,7 @@ public:
         @param power             The exponent `w`.
         @param restrictPolarity  Whether negative gains are removed.
         @param radius            Size in pixels for a gain of 1. */
-    static juce::Path lobePath (double ratio, int power, bool restrictPolarity, float radius);
+    static juce::Path lobePath (double ratio, double power, bool restrictPolarity, float radius);
 
     /** @return The colour of a microphone's pattern: the muted teal when level, brighter the more it points up, darker the more it points down.
         @param pitch  The microphone's pitch in radians, positive up. */

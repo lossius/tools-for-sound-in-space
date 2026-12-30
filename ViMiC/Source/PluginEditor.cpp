@@ -32,12 +32,6 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     addSliderRow ("Minimum distance", ids::kMinDistanceId, " m", 2, "Distances shorter than this count as this long, so that a source close to a microphone is never amplified.");
 
     addSettingsGroup ("Patterns");
-    addSliderRow ("Microphone exponent", ids::kMicPowerId, "", 2, "The exponent w of the microphone pattern: more than 1 makes every pattern artificially sharper.");
-    addSliderRow ("Source exponent", ids::kSourcePowerId, "", 2, "The exponent of the sources' radiation pattern: more than 1 makes every source pattern sharper. Only matters for sources whose pattern is below 1 (not omni).");
-    polarityButton.setButtonText ("Restrict polarity (global)");
-    polarityButton.setTooltip ("Off: microphones with a rear lobe (figure-8, hypercardioid) give anti-phase signals for sound from behind. On: those are removed.");
-    polarityAttachment = std::make_unique<juce::ButtonParameterAttachment> (*apvts.getParameter (ids::kMicPolarityId), polarityButton, nullptr);
-    addSettingsRow ("Polarity", polarityButton);
     addSettingsGroup ("Levels");
     addSliderRow ("Direct sound gain", ids::kDirectGainId, " dB", 1, "The gain of the direct sound.");
     addSliderRow ("Output gain", ids::kOutputGainId, " dB", 1, "The gain of all the microphone signals.");

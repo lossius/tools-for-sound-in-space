@@ -161,7 +161,7 @@ static void testParameterOrder()
 {
     ViMiCAudioProcessor p;
     const auto& parameters = p.getParameters();
-    const int total = 3 + (int) vimic::params::GlobalCount + 64 * 11 + 64 * 11;
+    const int total = 3 + (int) vimic::params::GlobalCount + 64 * 12 + 64 * 13;
 
     CHECK (parameters.size() == total);
 
@@ -173,18 +173,19 @@ static void testParameterOrder()
     CHECK (idOf (3 + vimic::params::AbsorptionFirst) == vimic::params::absorptionId (vimic::Left, 0) && idOf (globalsEnd - 1) == vimic::params::absorptionId (vimic::Ceiling, 2));
     CHECK (std::abs (getParam (p, vimic::params::kRoomWidthId) - 10.0f) < 1e-4f && std::abs (getParam (p, vimic::params::kRoomHeightId) - 3.0f) < 1e-4f && p.getRoomSettings().order == 0);
     CHECK (std::abs (getParam (p, vimic::params::absorptionId (vimic::Left, 1)) - 50.0f) < 1e-3f && std::abs (getParam (p, vimic::params::absorptionId (vimic::Floor, 2)) - 8.0f) < 1e-3f);     // drywall, wood
-    CHECK (idOf (3 + vimic::params::SourcePower) == vimic::params::kSourcePowerId && idOf (3 + vimic::params::DelayModeIndex) == vimic::params::kDelayModeId);
+    CHECK (idOf (3 + vimic::params::DelayModeIndex) == vimic::params::kDelayModeId);
     CHECK (idOf (globalsEnd + 7) == vimic::params::srcHeightId (0) && idOf (globalsEnd + 8) == vimic::params::srcYawId (0) && idOf (globalsEnd + 9) == vimic::params::srcPitchId (0)
-           && idOf (globalsEnd + 10) == vimic::params::srcPatternId (0) && idOf (globalsEnd + 11) == tlos::params::sourceId (1, 'x'));
+           && idOf (globalsEnd + 10) == vimic::params::srcPatternId (0) && idOf (globalsEnd + 11) == vimic::params::srcExponentId (0)
+           && idOf (globalsEnd + 12) == tlos::params::sourceId (1, 'x'));
     CHECK (parameters[globalsEnd + 8]->getName (64) == "Source 1 Yaw" && std::abs (getParam (p, vimic::params::srcPatternId (3)) - 1.0f) < 1e-4f);
-    const int speakers = globalsEnd + 64 * 11;
+    const int speakers = globalsEnd + 64 * 12;
     CHECK (idOf (speakers) == tlos::params::speakerId (0, 'x'));
     CHECK (idOf (speakers + 6) == tlos::params::speakerGroupId (0) && parameters[speakers + 6]->getName (64) == "Microphone 1 Group");
     CHECK (idOf (speakers + 7) == vimic::params::micHeightId (0) && idOf (speakers + 8) == vimic::params::micYawId (0) && idOf (speakers + 9) == vimic::params::micPitchId (0)
            && idOf (speakers + 10) == vimic::params::micPatternId (0));
     CHECK (parameters[speakers + 8]->getName (64) == "Microphone 1 Yaw" && parameters[speakers]->getName (64) == "Microphone 1 X");
-    CHECK (idOf (speakers + 11) == tlos::params::speakerId (1, 'x'));
-    CHECK (idOf (total - 1) == vimic::params::micPatternId (63));
+    CHECK (idOf (speakers + 11) == vimic::params::micExponentId (0) && idOf (speakers + 12) == vimic::params::micPolarityId (0) && idOf (speakers + 13) == tlos::params::speakerId (1, 'x'));
+    CHECK (idOf (total - 1) == vimic::params::micPolarityId (63));
 
     const auto& tree = p.getParameterTree();
     CHECK (tree.getSubgroups (false).size() == 3 && tree.getSubgroups (false).getFirst()->getName() == "Global");
@@ -193,17 +194,19 @@ static void testParameterOrder()
     // Defaults.
     CHECK (std::abs (getParam (p, vimic::params::kTemperatureId) - 20.0f) < 1e-4f && std::abs (getParam (p, vimic::params::kDistancePowerId) - 1.0f) < 1e-4f);
     CHECK (std::abs (getParam (p, vimic::params::kMinDistanceId) - 1.0f) < 1e-4f && std::abs (getParam (p, vimic::params::srcHeightId (0)) - 1.5f) < 1e-4f);
-    CHECK (std::abs (getParam (p, vimic::params::micPatternId (7)) - 0.5f) < 1e-4f && getParam (p, vimic::params::kMicPolarityId) > 0.5f);
+    CHECK (std::abs (getParam (p, vimic::params::micPatternId (7)) - 0.5f) < 1e-4f && getParam (p, vimic::params::micPolarityId (7)) > 0.5f);
+    CHECK (std::abs (getParam (p, vimic::params::micExponentId (7)) - 1.0f) < 1e-4f && std::abs (getParam (p, vimic::params::srcExponentId (7)) - 1.0f) < 1e-4f);
     CHECK (p.getDelayMode() == vimic::params::DelayMode::RelativeSmooth);
     CHECK (idOf (3 + vimic::params::FadeThreshold) == vimic::params::kFadeThresholdId && idOf (3 + vimic::params::FadeTime) == vimic::params::kFadeTimeId);
 
     // What ViMiC tells the shared code.
     CHECK (p.getOutputNoun() == "Microphone" && ! p.usesSpread() && ! p.usesOutsideRolloff() && ! p.supportsVirtualSpeakers());
-    CHECK (p.getSpeakerColumns().size() == 4 && p.getSpeakerColumns()[0].attribute == "z" && p.getSpeakerColumns()[1].attribute == "yaw"
-           && p.getSpeakerColumns()[2].attribute == "pitch" && p.getSpeakerColumns()[3].attribute == "pattern");
+    CHECK (p.getSpeakerColumns().size() == 6 && p.getSpeakerColumns()[0].attribute == "z" && p.getSpeakerColumns()[1].attribute == "yaw"
+           && p.getSpeakerColumns()[2].attribute == "pitch" && p.getSpeakerColumns()[3].attribute == "pattern"
+           && p.getSpeakerColumns()[4].attribute == "exponent" && p.getSpeakerColumns()[5].attribute == "polarity");
     CHECK (p.getCoordinateMode() == tlos::SpatialProcessor::CoordinateMode::Cartesian);          // like the other plugins
     CHECK (p.getPadSizeCaption() == "Pad size" && p.getDisplaySectionTitle() == "Room" && std::abs (p.getRoomHalfExtent() - 6.0) < 1e-9);
-    CHECK (p.getSourceColumns().size() == 4 && p.getSourceColumns()[0].attribute == "z" && p.getSourceColumns()[1].attribute == "yaw" && p.getSourceColumns()[2].attribute == "pitch"
+    CHECK (p.getSourceColumns().size() == 5 && p.getSourceColumns()[0].attribute == "z" && p.getSourceColumns()[1].attribute == "yaw" && p.getSourceColumns()[2].attribute == "pitch"
            && p.getSourceColumns()[3].attribute == "pattern" && p.getSourceColumns()[3].defaultValue == 1.0);
     CHECK (p.getLatencySamples() == 2 && p.getOscParameters().size() == vimic::params::GlobalCount);
     CHECK (p.getOscParameters()[vimic::params::RoomWidth].address == "/vimic/roomwidth" && p.getOscParameters()[vimic::params::AbsorptionFirst].address == "/vimic/absorbleftlow");
@@ -356,12 +359,12 @@ static void testPatternAndYaw()
 
     setParam (p, vimic::params::micPatternId (0), 0.0f);          // figure-8 turned to the left: the rear lobe is removed while the polarity is restricted
     CHECK (std::abs (level (-4.0f, 0.0f) - 0.25) < 1e-3 && std::abs (level (4.0f, 0.0f)) < 1e-3 && std::abs (level (0.0f, 4.0f)) < 1e-3);
-    setParam (p, vimic::params::kMicPolarityId, 0.0f);            // free polarity: anti-phase from the right
+    setParam (p, vimic::params::micPolarityId (0), 0.0f);            // free polarity: anti-phase from the right
     CHECK (std::abs (level (4.0f, 0.0f) + 0.25) < 1e-3);
 
-    setParam (p, vimic::params::kMicPolarityId, 1.0f);
+    setParam (p, vimic::params::micPolarityId (0), 1.0f);
     setParam (p, vimic::params::micPatternId (0), 0.5f);
-    setParam (p, vimic::params::kMicPowerId, 2.0f);                // the exponent: sharper
+    setParam (p, vimic::params::micExponentId (0), 2.0f);                // the exponent: sharper
     CHECK (std::abs (level (-4.0f, 0.0f) - 0.25) < 1e-3);
     setParam (p, vimic::params::micYawId (0), 0.0f);
     CHECK (std::abs (level (-4.0f, 0.0f) - 0.25 * 0.25) < 1e-3);   // (0.5)^2 at 90 degrees
@@ -396,9 +399,9 @@ static void testSourceDirectivity()
     CHECK (std::abs (level()) < 1e-3);
     setParam (p, vimic::params::srcYawId (0), 90.0f);             // to the left: the microphone is at its side
     CHECK (std::abs (level() - 0.125) < 1e-3);
-    setParam (p, vimic::params::kSourcePowerId, 2.0f);            // the exponent
+    setParam (p, vimic::params::srcExponentId (0), 2.0f);            // the exponent
     CHECK (std::abs (level() - 0.25 * 0.25) < 1e-3);
-    setParam (p, vimic::params::kSourcePowerId, 1.0f);
+    setParam (p, vimic::params::srcExponentId (0), 1.0f);
     CHECK (p.getSource (0).pattern == 0.5 && std::abs (p.getSource (0).yaw - std::numbers::pi / 2.0) < 1e-4 && std::abs (p.getSource (0).position.y - 4.0) < 1e-4);
 
     // Every microphone hears the source differently: a source turned towards one of two microphones.
@@ -422,7 +425,8 @@ static void testSourceDirectivity()
     CHECK (std::abs (getParam (q, vimic::params::srcYawId (0)) + 45.0f) < 1e-3f);
     CHECK (osc.handleMessage (juce::OSCMessage (juce::OSCAddressPattern ("/source/1/pattern"), 0.25f)) && std::abs (getParam (q, vimic::params::srcPatternId (0)) - 0.25f) < 1e-4f);
     CHECK (osc.handleMessage (juce::OSCMessage (juce::OSCAddressPattern ("/speaker/2/pattern"), 0.8f)) && std::abs (getParam (q, vimic::params::micPatternId (1)) - 0.8f) < 1e-4f);
-    CHECK (osc.handleMessage (juce::OSCMessage (juce::OSCAddressPattern ("/vimic/sourcepower"), 3.0f)) && getParam (q, vimic::params::kSourcePowerId) == 3.0f);
+    CHECK (osc.handleMessage (juce::OSCMessage (juce::OSCAddressPattern ("/source/1/exponent"), 3.0f)) && std::abs (getParam (q, vimic::params::srcExponentId (0)) - 3.0f) < 1e-3f);
+    CHECK (osc.handleMessage (juce::OSCMessage (juce::OSCAddressPattern ("/speaker/2/polarity"), 0.0f)) && getParam (q, vimic::params::micPolarityId (1)) < 0.5f);
 }
 
 /** The room: the impulse response with the reflections on has every path of the images, in the right places, with the filter of its walls; the totals (DC gain)
@@ -885,7 +889,7 @@ static void testStateRoundTrip()
     placeMic (a, 3, 1.25f, 2.0f, 33.0f, 0.7f);
     setParam (a, vimic::params::srcYawId (2), -70.0f);
     setParam (a, vimic::params::srcPatternId (2), 0.4f);
-    setParam (a, vimic::params::kSourcePowerId, 4.0f);
+    setParam (a, vimic::params::srcExponentId (2), 4.0f);
     setParam (a, vimic::params::kRoomWidthId, 12.5f);
     setParam (a, vimic::params::kReflOrderId, 2.0f);
     setParam (a, vimic::params::absorptionId (vimic::Rear, 2), 77.0f);
@@ -903,8 +907,32 @@ static void testStateRoundTrip()
     CHECK (std::abs (getParam (b, vimic::params::micYawId (3)) - 33.0f) < 1e-3f && std::abs (getParam (b, vimic::params::micPatternId (3)) - 0.7f) < 1e-4f);
     CHECK (b.getDelayMode() == vimic::params::DelayMode::AbsoluteCrossFade && std::abs (getParam (b, vimic::params::kTemperatureId) - 9.0f) < 1e-3f);
     CHECK (std::abs (getParam (b, vimic::params::kRoomWidthId) - 12.5f) < 1e-3f && b.getRoomSettings().order == 2 && std::abs (getParam (b, vimic::params::absorptionId (vimic::Rear, 2)) - 77.0f) < 1e-2f);
-    CHECK (std::abs (getParam (b, vimic::params::srcYawId (2)) + 70.0f) < 1e-3f && std::abs (getParam (b, vimic::params::srcPatternId (2)) - 0.4f) < 1e-4f && getParam (b, vimic::params::kSourcePowerId) == 4.0f);
+    CHECK (std::abs (getParam (b, vimic::params::srcYawId (2)) + 70.0f) < 1e-3f && std::abs (getParam (b, vimic::params::srcPatternId (2)) - 0.4f) < 1e-4f && std::abs (getParam (b, vimic::params::srcExponentId (2)) - 4.0f) < 1e-3f);
     CHECK (b.getCoordinateMode() == tlos::SpatialProcessor::CoordinateMode::Polar);
+
+    // A session of an earlier version, with one exponent and one polarity for everything: every channel gets them.
+    {
+        ViMiCAudioProcessor old;
+        CHECK (configure (old, 2, 2, 256));
+        const auto add = [&old] (const char* id, float v)
+        {
+            juce::ValueTree child ("PARAM");
+            child.setProperty ("id", id, nullptr);
+            child.setProperty ("value", v, nullptr);
+            old.getValueTreeState().state.appendChild (child, nullptr);
+        };
+        add ("micPower", 3.0f);
+        add ("micPolarity", 0.0f);
+        add ("sourcePower", 2.0f);
+        juce::MemoryBlock legacy;
+        old.getStateInformation (legacy);
+        ViMiCAudioProcessor loaded;
+        loaded.setStateInformation (legacy.getData(), (int) legacy.getSize());
+        for (const int i : { 0, 1, 63 })
+            CHECK (std::abs (getParam (loaded, vimic::params::micExponentId (i)) - 3.0f) < 1e-3f && getParam (loaded, vimic::params::micPolarityId (i)) < 0.5f
+                   && std::abs (getParam (loaded, vimic::params::srcExponentId (i)) - 2.0f) < 1e-3f);
+        CHECK (! loaded.getValueTreeState().state.getChildWithProperty ("id", "micPower").isValid());
+    }
 
     // A VecPan session is not a ViMiC session.
     juce::XmlElement foreign ("VecPan");

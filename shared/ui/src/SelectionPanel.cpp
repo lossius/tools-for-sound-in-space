@@ -17,7 +17,8 @@ namespace
 {
 constexpr int kPadding = 12;     ///< Space inside the card.
 constexpr int kFieldGap = 6;     ///< Space between fields.
-constexpr int kTitleHeight = 18; ///< Height of the title row.
+constexpr int kTitleHeight = 20; ///< Height of the title row.
+constexpr int kNarrowColumn = 96; ///< Width of the column with the level (and a choice) beside the picture.
 constexpr double kPadPixels = 700.0; ///< Side of the pad in pixels at the base size of the editor.
 
 /** @return The text of `value` with `decimals` decimals and `unit`; a tiny negative number is shown as zero. */
@@ -37,7 +38,7 @@ juce::String dash()
 SelectionPanel::SelectionPanel (SpatialProcessor& owner, FieldComponent& pad)
     : processor (owner), field (pad)
 {
-    setInterceptsMouseClicks (false, true);
+    setInterceptsMouseClicks (true, true);
     for (auto* b : { &muteButton, &soloButton })
     {
         b->setClickingTogglesState (false);
@@ -165,6 +166,11 @@ void SelectionPanel::build (bool forSpeakers)
         d.perPixel = (c.maximum - c.minimum) / 250.0;
         d.isAngle = c.isAngle;
         d.presets = c.presets;
+        d.isChoice = c.isChoice;
+        if (d.unit == juce::String (juce::CharPointer_UTF8 (" \xc2\xb0")))
+            d.unit = d.unit.trimStart();
+        if (d.isChoice)
+            d.perPixel = (c.maximum - c.minimum) / 40.0;
         return d;
     };
     int heightColumn = -1;
@@ -173,29 +179,33 @@ void SelectionPanel::build (bool forSpeakers)
             heightColumn = k;
     if (heightColumn >= 0)
         defs.push_back (makeColumn (heightColumn));
-    const size_t firstRowSize = defs.size();
-
     if (! forSpeakers && processor.usesSpread())
     {
         Def s;  s.kind = Def::Kind::Spread;  s.title = "Spread";  s.unit = " m";  s.minimum = 0.0;  s.maximum = params::kMaxSpread;  s.perPixel = padPerPixel;
         defs.push_back (s);
     }
+
+    // With patterns to draw, the plugin's columns describe the pattern (and a choice stands under the trim); otherwise they are levels, beside the trim.
+    const bool patterns = field.hasPatternPictures();
     for (int k = 0; k < (int) columns.size(); ++k)
-        if (k != heightColumn)
-            defs.push_back (makeColumn (k));
+        if (k != heightColumn && ! columns[(size_t) k].isChoice)
+        {
+            auto d = makeColumn (k);
+            d.group = patterns ? Def::Group::Pattern : Def::Group::Level;
+            defs.push_back (d);
+        }
 
     Def trim;  trim.kind = Def::Kind::Trim;  trim.title = "Trim";  trim.unit = " dB";  trim.decimals = 1;
-    trim.minimum = params::kMinTrimDb;  trim.maximum = params::kMaxTrimDb;  trim.perPixel = 0.1;
+    trim.minimum = params::kMinTrimDb;  trim.maximum = params::kMaxTrimDb;  trim.perPixel = 0.1;  trim.group = Def::Group::Level;
     defs.push_back (trim);
 
-    rowSizes.assign (1, (int) firstRowSize);
-    const int rest = (int) (defs.size() - firstRowSize);
-    for (int left = rest; left > 0;)
-    {
-        const int inRow = rest >= 3 ? std::min (3, left) : left;
-        rowSizes.push_back (inRow);
-        left -= inRow;
-    }
+    for (int k = 0; k < (int) columns.size(); ++k)
+        if (columns[(size_t) k].isChoice)
+        {
+            auto d = makeColumn (k);
+            d.group = Def::Group::Choice;
+            defs.push_back (d);
+        }
 
     for (size_t i = 0; i < defs.size(); ++i)
     {
@@ -210,17 +220,6 @@ void SelectionPanel::build (bool forSpeakers)
         addAndMakeVisible (*f);
         fields.push_back (std::move (f));
     }
-    toggleAttachments.clear();
-    toggles.clear();
-    for (const auto& t : processor.getSelectionToggles (forSpeakers))
-        if (auto* prm = processor.getValueTreeState().getParameter (t.parameterId))
-        {
-            auto box = std::make_unique<juce::ToggleButton> (t.title);
-            box->setTooltip (t.tooltip);
-            toggleAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (*prm, *box, nullptr));
-            addAndMakeVisible (*box);
-            toggles.push_back (std::move (box));
-        }
     resized();
 }
 
@@ -283,6 +282,14 @@ juce::String SelectionPanel::textFor (const Def& d)
     if (d.kind == Def::Kind::X || d.kind == Def::Kind::Y)
         return format (sum / (double) values.size(), d.decimals, d.unit);   // the centre of gravity
 
+    if (d.isChoice)
+    {
+        for (const auto& preset : d.presets)
+            if (std::abs (lowest - preset.value) < 0.5 && std::abs (highest - preset.value) < 0.5)
+                return preset.name;
+        return dash();
+    }
+
     return highest - lowest > std::pow (10.0, -d.decimals) * 0.5 ? dash() : format (lowest, d.decimals, d.unit);
 }
 
@@ -295,8 +302,6 @@ void SelectionPanel::refresh()
     {
         if (! fields.empty())
         {
-            toggleAttachments.clear();
-            toggles.clear();
             fields.clear();
             defs.clear();
             built = false;
@@ -304,6 +309,8 @@ void SelectionPanel::refresh()
         muteButton.setVisible (false);
         soloButton.setVisible (false);
         picture.reset();
+        areas.clear();
+        pictureArea = {};
         subject = "Nothing selected";
         subjectColour = juce::Colours::transparentBlack;
         repaint();
@@ -321,7 +328,7 @@ void SelectionPanel::refresh()
 
             // A value that is one of the named ones shows the name after the title.
             juce::String name;
-            if (! defs[i].presets.empty())
+            if (! defs[i].presets.empty() && ! defs[i].isChoice)
             {
                 const auto text = fields[i]->getValueText();
                 for (const auto& preset : defs[i].presets)
@@ -341,11 +348,6 @@ void SelectionPanel::refresh()
         if (! editable && f->isTyping())
             f->cancelTyping();
         f->setEnabled (editable);
-    }
-    for (auto& box : toggles)
-    {
-        box->setEnabled (editable);
-        box->setAlpha (editable ? 1.0f : 0.45f);
     }
     muteButton.setEnabled (editable);
     soloButton.setEnabled (editable);
@@ -400,6 +402,8 @@ void SelectionPanel::paint (juce::Graphics& g)
     g.drawText ("SELECTION", area, juce::Justification::centredLeft);
 
     auto right = area;
+    if (! fields.empty())
+        right.removeFromRight (2 * LetterButton::kWidth + 4 + 8);   // Mute and Solo
     g.setFont (uiFont (12.0f));
     const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (12.0f), subject)) + 2;
     g.setColour (fields.empty() ? colours::muted : colours::text);
@@ -410,12 +414,25 @@ void SelectionPanel::paint (juce::Graphics& g)
         g.fillEllipse (right.removeFromRight (16).toFloat().withSizeKeepingCentre (10.0f, 10.0f));
     }
 
+    g.setColour (colours::inset);
+    for (const auto& a : areas)
+        g.fillRoundedRectangle (a.toFloat(), 8.0f);
+
+    if (! pictureArea.isEmpty())
+    {
+        g.setColour (colours::inset);
+        g.fillRoundedRectangle (pictureArea.toFloat(), 8.0f);
+        g.setColour (colours::muted);
+        g.setFont (uiFont (11.0f));
+        g.drawText ("Top view", pictureArea.reduced (8, 5), juce::Justification::topLeft);
+        if (! isReadOnly())
+            g.drawText ("drag to turn", pictureArea.reduced (8, 5), juce::Justification::bottomRight);
+    }
+
     if (picture && ! pictureArea.isEmpty())
     {
         // A top view with the front up: a circle for a gain of 1, crossed lines, the pattern and where it points.
         const auto box = pictureArea.toFloat();
-        g.setColour (colours::inset);
-        g.fillRoundedRectangle (box, 7.0f);
         const auto centre = box.getCentre();
         const float radius = 0.5f * std::min (box.getWidth(), box.getHeight()) - 7.0f;
         g.setColour (colours::geometry);
@@ -437,47 +454,126 @@ void SelectionPanel::paint (juce::Graphics& g)
             g.drawLine ({ centre, end }, 1.5f);
         }
         g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (centre));
-
-        g.setColour (colours::muted);
-        g.setFont (uiFont (11.0f));
-        g.drawText ("Top view", pictureArea.reduced (8, 5), juce::Justification::topLeft);
     }
 }
 
 void SelectionPanel::resized()
 {
     auto area = getLocalBounds().reduced (kPadding);
-    area.removeFromTop (kTitleHeight + 8);
-    size_t next = 0;
+    auto title = area.removeFromTop (kTitleHeight);
+    soloButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    title.removeFromRight (4);
+    muteButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    area.removeFromTop (8);
+
+    areas.clear();
     pictureArea = {};
-    juce::Point<int> pictureCorner;
-    for (size_t row = 0; row < rowSizes.size() && next < fields.size(); ++row)
+    if (fields.empty())
+        return;
+
+    const auto indicesOf = [this] (Def::Group group)
     {
-        const int inRow = rowSizes[row];
-        // With patterns to draw, a last row of one field takes a third of the width and leaves the rest to the picture.
-        const bool besidePicture = field.hasPatternPictures() && row + 1 == rowSizes.size() && inRow == 1;
-        const int columns = besidePicture ? 3 : std::max (1, inRow);
-        const int width = (area.getWidth() - (columns - 1) * kFieldGap) / columns;
-        if (besidePicture)
-            pictureCorner = { area.getX() + width + kFieldGap, area.getY() + (int) row * (ScrubField::kHeight + kFieldGap) };
-        for (int col = 0; col < inRow && next < fields.size(); ++col)
-            fields[next++]->setBounds (area.getX() + col * (width + kFieldGap), area.getY() + (int) row * (ScrubField::kHeight + kFieldGap), width, ScrubField::kHeight);
+        std::vector<size_t> found;
+        for (size_t i = 0; i < defs.size() && i < fields.size(); ++i)
+            if (defs[i].group == group)
+                found.push_back (i);
+        return found;
+    };
+
+    // A row of fields in one grey area: each a third of the card wide, or less if more than three share it.
+    const int third = area.getWidth() / 3;
+    const auto placeRow = [this, &area, third] (const std::vector<size_t>& row)
+    {
+        if (row.empty())
+            return;
+        const int count = (int) row.size();
+        const int width = count > 3 ? area.getWidth() / count : third;
+        auto strip = area.removeFromTop (ScrubField::kHeight);
+        area.removeFromTop (kFieldGap);
+        areas.push_back (strip.withWidth (count >= 3 ? area.getWidth() : width * count));
+        for (const size_t i : row)
+            fields[i]->setBounds (strip.removeFromLeft (width));
+    };
+
+    placeRow (indicesOf (Def::Group::Position));
+    placeRow (indicesOf (Def::Group::Pattern));
+
+    if (! field.hasPatternPictures())
+    {
+        placeRow (indicesOf (Def::Group::Level));
+        return;
     }
 
-    // Mute and Solo at the bottom of the card.
-    auto buttons = area.removeFromBottom (30);
-    area.removeFromBottom (kFieldGap);
-    for (auto& box : toggles)
+    // The trim (and under it a choice) in a narrow column, the picture beside them.
+    auto column = area.removeFromLeft (kNarrowColumn);
+    area.removeFromLeft (kFieldGap);
+    pictureArea = area;
+    const int height = (column.getHeight() - kFieldGap) / 2;
+    auto below = indicesOf (Def::Group::Level);
+    for (const size_t i : indicesOf (Def::Group::Choice))
+        below.push_back (i);
+    for (const size_t i : below)
     {
-        box->setBounds (area.removeFromBottom (24));
-        area.removeFromBottom (2);
+        auto box = column.removeFromTop (height);
+        column.removeFromTop (kFieldGap);
+        areas.push_back (box);
+        fields[i]->setBounds (box.withSizeKeepingCentre (box.getWidth(), ScrubField::kHeight));
     }
-    if (! pictureCorner.isOrigin())
-        pictureArea = juce::Rectangle<int>::leftTopRightBottom (pictureCorner.x, pictureCorner.y, area.getRight(), area.getBottom());
-    const int half = (buttons.getWidth() - kFieldGap) / 2;
-    muteButton.setBounds (buttons.removeFromLeft (half));
-    buttons.removeFromLeft (kFieldGap);
-    soloButton.setBounds (buttons.removeFromLeft (half));
+}
+
+int SelectionPanel::yawField() const noexcept
+{
+    const auto columns = builtForSpeakers ? processor.getSpeakerColumns() : processor.getSourceColumns();
+    for (size_t i = 0; i < defs.size(); ++i)
+        if (defs[i].kind == Def::Kind::Column && defs[i].isAngle && defs[i].column < (int) columns.size() && columns[(size_t) defs[i].column].attribute == "yaw")
+            return (int) i;
+    return -1;
+}
+
+double SelectionPanel::angleRound (juce::Point<float> position) const noexcept
+{
+    const auto centre = pictureArea.toFloat().getCentre();
+    return std::atan2 ((double) (centre.y - position.y), (double) (position.x - centre.x));
+}
+
+void SelectionPanel::mouseDown (const juce::MouseEvent& e)
+{
+    const int yaw = yawField();
+    if (yaw < 0 || isReadOnly() || e.mods.isPopupMenu() || ! pictureArea.contains (e.getPosition()))
+        return;
+
+    turning = true;
+    turned = 0.0;
+    turnAngle = angleRound (e.position);
+    beginEdit (defs[(size_t) yaw]);
+}
+
+void SelectionPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    const int yaw = yawField();
+    if (! turning || yaw < 0)
+        return;
+
+    const double now = angleRound (e.position);
+    turned += juce::radiansToDegrees (std::remainder (now - turnAngle, juce::MathConstants<double>::twoPi));
+    turnAngle = now;
+    scrub (defs[(size_t) yaw], turned / defs[(size_t) yaw].perPixel);
+    refresh();
+}
+
+void SelectionPanel::mouseUp (const juce::MouseEvent&)
+{
+    if (! turning)
+        return;
+
+    turning = false;
+    endEdit();
+}
+
+void SelectionPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const bool turnable = yawField() >= 0 && ! isReadOnly() && pictureArea.contains (e.getPosition());
+    setMouseCursor (turnable ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
 }
 
 void SelectionPanel::showPresetMenu (size_t fieldIndex)
@@ -489,7 +585,8 @@ void SelectionPanel::showPresetMenu (size_t fieldIndex)
     const auto current = fields[fieldIndex]->getTitleSuffix();
     juce::PopupMenu menu;
     for (size_t k = 0; k < d.presets.size(); ++k)
-        menu.addItem ((int) k + 1, d.presets[k].name + "   " + juce::String (d.presets[k].value, 2), true, d.presets[k].name == current);
+        menu.addItem ((int) k + 1, d.isChoice ? d.presets[k].name : d.presets[k].name + "   " + juce::String (d.presets[k].value, 2), true,
+                      d.presets[k].name == (d.isChoice ? fields[fieldIndex]->getValueText() : current));
 
     menu.setLookAndFeel (&getLookAndFeel());
     juce::Component::SafePointer<SelectionPanel> safe (this);
@@ -604,7 +701,7 @@ void SelectionPanel::scrub (const Def& d, double pixelsUp)
                 while (v > d.maximum) v -= turn;
                 while (v < d.minimum) v += turn;
             }
-            values.push_back (juce::jlimit (d.minimum, d.maximum, v));
+            values.push_back (juce::jlimit (d.minimum, d.maximum, d.isChoice ? std::round (v) : v));
         }
     }
 

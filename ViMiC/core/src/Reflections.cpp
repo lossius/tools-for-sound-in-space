@@ -44,9 +44,9 @@ PathResult computeImagePath (const Source& source, const Microphone& mic, const 
 
     const double orderGain = image.order == 1 ? room.gainFirst : room.gainSecond;
     const double fade = insideFactor (s, room.room) * insideFactor (m, room.room);
-    const double polarityFloor = settings.restrictPolarity ? 0.0 : -1.0;
-    double gain = distanceGain (distance, settings) * directivity (mic.pattern, settings.micPower, cosMic, settings.restrictPolarity)
-                * sourceDirectivity (source.pattern, settings.sourcePower, cosSource) * orderGain * fade;
+    const double polarityFloor = mic.restrictPolarity ? 0.0 : -1.0;
+    double gain = distanceGain (distance, settings) * directivity (mic.pattern, mic.exponent, cosMic, mic.restrictPolarity)
+                * sourceDirectivity (source.pattern, source.exponent, cosSource) * orderGain * fade;
     gain = std::isfinite (gain) ? std::clamp (gain, polarityFloor, 1.0) : 0.0;
 
     result.distance = distance;

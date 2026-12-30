@@ -34,7 +34,7 @@ double distanceGain (double distance, const PathSettings& settings) noexcept
     return std::pow (d, -std::clamp (settings.power, 0.0, 9.0));
 }
 
-double sourceDirectivity (double pattern, int power, double cosAngle) noexcept
+double sourceDirectivity (double pattern, double power, double cosAngle) noexcept
 {
     return directivity (pattern, power, cosAngle, true);
 }
@@ -62,9 +62,9 @@ PathResult computeDirectPath (const Source& source, const Microphone& mic, const
     const double cosAngle = distance > 1e-9 ? (micAxis.x * dx + micAxis.y * dy + micAxis.z * dz) / distance : 1.0;
     const double cosRadiation = distance > 1e-9 ? -(sourceAxis.x * dx + sourceAxis.y * dy + sourceAxis.z * dz) / distance : 1.0;
 
-    const double polarityFloor = settings.restrictPolarity ? 0.0 : -1.0;
-    const double gain = distanceGain (distance, settings) * directivity (mic.pattern, settings.micPower, cosAngle, settings.restrictPolarity)
-                      * sourceDirectivity (source.pattern, settings.sourcePower, cosRadiation);
+    const double polarityFloor = mic.restrictPolarity ? 0.0 : -1.0;
+    const double gain = distanceGain (distance, settings) * directivity (mic.pattern, mic.exponent, cosAngle, mic.restrictPolarity)
+                      * sourceDirectivity (source.pattern, source.exponent, cosRadiation);
 
     result.distance = distance;
     result.delaySeconds = distance / speedOfSound (settings.temperatureCelsius);

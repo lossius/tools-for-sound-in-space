@@ -899,6 +899,12 @@ static void testCalibrationInterface (const char* snapshotPath)
     sources.refresh();
     speakers.refresh();
 
+    // A table of a kind that is set to View is locked (speakers are by default), so set both to Edit for what follows.
+    CHECK (speakers.getEditSwitch().getSelectedId() == 2 && sources.getEditSwitch().getSelectedId() == 1);
+    CHECK (speakers.getMainTable().setValueFromText (1, Col::trimColumn, "2.5") == "0.0");
+    speakers.getEditSwitch().setSelectedId (1);
+    CHECK (p.canEditSpeakers());
+
     // Trim cells: typed values go to the parameters, limited to the range; rubbish is rejected.
     CHECK (sources.getMainTable().setValueFromText (0, Col::trimColumn, "-3.0") == "-3.0");
     CHECK (std::abs (value (p, tlos::params::sourceTrimId (0)) + 3.0f) < 0.01f);
@@ -983,6 +989,9 @@ static void testCalibrationInterface (const char* snapshotPath)
         CHECK (sources.getMainTable().getValue (1, Col::muteColumn) == 1.0 && speakers.getMainTable().getValue (2, Col::excludeColumn) == 1.0);
         click (*excludeSpeaker);
         CHECK (! p.isSpeakerExcluded (2));
+        p.setSpeakersEditable (false);
+        speakers.refresh();
+        CHECK (! cell (speakers.getMainTable(), Col::muteColumn, 4)->isEnabled());
     }
 
     // The tables follow changes made elsewhere (host automation, the pad).
@@ -1327,6 +1336,7 @@ static void testSetupMenus (const juce::String& setupMenuPicture)
 
     // A label typed into the table is kept, cut to length.
     auto& table = editor.showTableWindow (tlos::io::Kind::Speakers).getContent().getMainTable();
+    p.setSpeakersEditable (true);
     table.setLabelText (1, "Right");
     CHECK (p.getLabel (true, 1) == "Righ" && p.getLabel (true, 0) == "FL");
 }

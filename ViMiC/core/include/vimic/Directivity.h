@@ -29,9 +29,9 @@ double presetRatio (PatternPreset preset) noexcept;
     negative. With the polarity restricted, negative values (the rear lobe of a figure-8 or a hypercardioid, anti-phase) are set to 0.
 
     @param ratio             `a`, limited to 0..1 (1 omni, 0.5 cardioid, 0 figure-8).
-    @param power             `w`, an integer 0..9 (limited to that range).
+    @param power             `w`, 0..9 (limited to that range). Between two whole numbers a negative rear lobe fades through 0 as it changes sign.
     @param cosAngle          cos(delta), limited to -1..1.
     @param restrictPolarity  Whether negative values are set to 0.
     @return                  A gain between -1 and 1 (0 and 1 with the polarity restricted); 0 for a value that is not finite. */
-double directivity (double ratio, int power, double cosAngle, bool restrictPolarity) noexcept;
+double directivity (double ratio, double power, double cosAngle, bool restrictPolarity) noexcept;
 }

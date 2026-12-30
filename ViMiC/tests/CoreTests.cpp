@@ -68,6 +68,9 @@ static void testDirectivity()
 
     // Out-of-range input is limited; rubbish gives 0.
     CHECK (isNear (directivity (3.0, 1, 5.0, true), 1.0) && isNear (directivity (-1.0, 1, 1.0, true), 1.0) && isNear (directivity (0.5, 20, 0.0, true), std::pow (0.5, 9.0)));
+    // Exponents need not be whole numbers; a rear lobe then fades through zero between the sign of one whole number and the next.
+    CHECK (isNear (directivity (0.5, 1.5, 0.0, true), std::pow (0.5, 1.5)) && isNear (directivity (0.0, 1.5, -0.5, false), 0.0) && isNear (directivity (0.0, 2.5, -0.5, false), 0.0));
+    CHECK (std::abs (directivity (0.0, 1.999, -0.5, false) - directivity (0.0, 2.0, -0.5, false)) < 1e-2);
     CHECK (directivity (std::numeric_limits<double>::quiet_NaN(), 1, 0.0, true) == 0.0);
     CHECK (directivity (0.5, 1, std::numeric_limits<double>::infinity(), true) == 0.0);
 }
@@ -138,17 +141,17 @@ static void testDirectPath()
 
     // Omni microphones: a gain from the distance alone, whatever the direction; power 2 of the pattern changes nothing for omni.
     mic.pattern = 1.0;
-    s.micPower = 2;
+    mic.exponent = 2;
     CHECK (isNear (computeDirectPath ({ 0.0, -4.0 }, mic, s).gain, 0.25));
 
     // The gain is limited to 1 and, with the polarity free, to -1; a source on the microphone gives gain 1 at minDistance.
-    s.micPower = 1;
+    mic.exponent = 1;
     mic.pattern = 0.0;                                       // figure-8
     CHECK (isNear (computeDirectPath ({ 0.0, -2.0 }, mic, s).gain, 0.0));       // restricted: no anti-phase lobe
-    s.restrictPolarity = false;
+    mic.restrictPolarity = false;
     CHECK (isNear (computeDirectPath ({ 0.0, -2.0 }, mic, s).gain, -0.5));
     s.minDistance = 0.1;
-    s.restrictPolarity = true;
+    mic.restrictPolarity = true;
     mic.pattern = 1.0;
     CHECK (isNear (computeDirectPath ({ 0.0, 0.0 }, mic, s).gain, 1.0));        // on the microphone: capped at 1
 
@@ -279,10 +282,10 @@ static void testSourceDirectivity()
     CHECK (isNear (computeDirectPath (onLeft, mic, s).gain, 0.0));
 
     // The exponent, the heights, and the omni overload.
-    s.sourcePower = 2;
+    cardioid.exponent = 2;
     cardioid.yaw = rad (90.0);
     CHECK (isNear (computeDirectPath (cardioid, mic, s).gain, 0.25 * 0.25));
-    s.sourcePower = 1;
+    cardioid.exponent = 1;
     cardioid.height = 4.5;                                                       // 3 m above the microphone: the path is 5 m, the microphone is below and behind
     cardioid.yaw = std::numbers::pi;                                             // facing the microphone horizontally
     CHECK (isNear (computeDirectPath (cardioid, mic, s).gain, 0.2 * (0.5 + 0.5 * 4.0 / 5.0)));

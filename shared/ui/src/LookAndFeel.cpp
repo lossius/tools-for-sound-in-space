@@ -130,7 +130,8 @@ void LookAndFeel::drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderCom
 
     g.setColour (header.findColour (juce::TableHeaderComponent::textColourId));
     g.setFont (uiFont (12.0f));
-    g.drawFittedText (columnName, centred ? juce::Rectangle<int> (0, 0, width, height) : juce::Rectangle<int> (8, 0, width - 16, height),
+    const int inset = header.getProperties().getWithDefault ("inset" + juce::String (columnId), 8);
+    g.drawFittedText (columnName, centred ? juce::Rectangle<int> (0, 0, width, height) : juce::Rectangle<int> (8, 0, width - 8 - inset, height),
                       centred ? juce::Justification::centred : juce::Justification::centredRight, 1, 0.9f);
 }
 

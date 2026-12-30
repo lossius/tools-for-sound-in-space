@@ -67,15 +67,7 @@ struct SpeakerColumn
     };
     std::vector<Preset> presets;                  ///< Named values the Selection card offers in a menu next to the number (which can still be set freely). Empty = none.
     bool isElevation = false;                     ///< An angle of tilt in degrees, positive up (ViMiC's pitch): the table draws a dial for it.
-};
-
-/** A global on/off setting of the panning method that the Selection card shows for one kind of selection, because it changes how that kind behaves
-    (ViMiC: "Restrict polarity (global)" for microphones). It is one host parameter, shared by everything, and the title says so. */
-struct SelectionToggle
-{
-    juce::String title;        ///< Text of the check box, for example "Restrict polarity (global)".
-    juce::String tooltip;      ///< Tooltip.
-    juce::String parameterId;  ///< The bool parameter it switches.
+    bool isChoice = false;                        ///< The value is one of the presets and is shown by its name (ViMiC's polarity); a drag steps between them.
 };
 
 /** An action of the panning method that works on all speakers (VecPan: "Place speakers on circle"). The speakers window shows it
@@ -323,7 +315,7 @@ public:
     static constexpr int kMaxVirtualSpeakers = params::kMaxVirtualSpeakers;
 
     /** Most per-speaker columns a plugin can have. */
-    static constexpr int kMaxSpeakerColumns = 4;
+    static constexpr int kMaxSpeakerColumns = 6;
 
     /** @return The per-speaker parameters of the panning method, in column order (DistPan: the weight; ViMiC: the yaw and the pattern of the
         microphone), at most kMaxSpeakerColumns; the default is none. */
@@ -333,9 +325,6 @@ public:
         the default is none. The sources table shows them as columns after the group, the source files carry them in attributes, and OSC has
         /source/N/(attribute). */
     virtual std::vector<SpeakerColumn> getSourceColumns() const { return {}; }
-
-    /** @return The global settings that the Selection card shows under the values while speakers (`forSpeakers`) or sources are selected. The default is none. */
-    virtual std::vector<SelectionToggle> getSelectionToggles (bool forSpeakers) const { juce::ignoreUnused (forSpeakers); return {}; }
 
     /** @return What the plugin calls its outputs, singular and with a capital: "Speaker" (the default) or for example "Microphone". Used in the
         editor, the table windows, the pad and messages; code, files and parameter IDs keep saying "speaker". */
@@ -348,6 +337,10 @@ public:
     /** @return Whether the level outside the speakers (the shared outside rolloff) means something to the plugin (the default). If not, its slider is
         not shown in the settings window (the host parameter stays). */
     virtual bool usesOutsideRolloff() const { return true; }
+
+    /** The pattern of one source or speaker, for the small drawing in the tables (a top view with the front up; a gain of 1 is at distance 1).
+        @param forSpeakers  Speaker (else source). @param index  Zero-based. @return The outline, turned by the yaw; empty if the plugin has no patterns. */
+    virtual juce::Path getPatternOutline (bool forSpeakers, int index) const { juce::ignoreUnused (forSpeakers, index); return {}; }
 
     /** @return An action on all speakers that the speakers table window offers as a button, if the plugin has one (the default is none). */
     virtual std::optional<SpeakerAction> getSpeakerAction() { return std::nullopt; }

@@ -147,6 +147,12 @@ private:
     /** Sets a switch cell (mute, solo or exclude) of a row. */
     void setSwitch (int row, int column, bool on);
 
+    /** @return Whether the rows may be changed: not while their kind is set to View. */
+    bool isEditable() const;
+
+    /** @return The width in pixels of a column. @param columnId  The column. */
+    int widthOf (int columnId) const;
+
     /** @return A number that changes when any displayed value or the row count changes. */
     size_t signature() const;
 
@@ -206,6 +212,12 @@ public:
     /** Stops the timer. */
     ~PositionTableContent() override;
 
+    /** @return The width the controls would need side by side in one row. */
+    int oneRowWidth() const;
+
+    /** @return Whether the controls take two rows, because one would be wider than the table. */
+    bool hasSecondRow() const;
+
     /** @return The width in pixels that fits the controls and all tables currently shown. */
     int getPreferredWidth() const;
 
@@ -237,7 +249,7 @@ public:
     juce::ComboBox& getCountBox() noexcept { return *countBox; }                     ///< Number of sources or speakers.
     juce::ComboBox& getVirtualModeBox() noexcept { return virtualModeBox; }          ///< Auto / Manual / Off (speakers window).
     juce::TextButton* getActionButton() noexcept { return actionButton.get(); }      ///< The plugin's speaker action (speakers window), or nullptr.
-    const std::vector<std::unique_ptr<juce::ToggleButton>>& getToggles() const noexcept { return toggles; }   ///< The check boxes of global settings in the top row (see SpatialProcessor::getSelectionToggles()).
+    SegmentedSwitch& getEditSwitch() noexcept { return editSwitch; }                 ///< Edit / View (the same setting as in the main window).
     SegmentedSwitch& getCoordinateSwitch() noexcept { return coordinateSwitch; }     ///< x, y / Polar (the same setting as in the main window).
     /// @}
 
@@ -267,8 +279,7 @@ private:
     juce::Label virtualLabel { {}, "Virtual speakers" };   ///< Caption of the virtual speaker menu (speakers window of a plugin that has virtual speakers).
     juce::ComboBox virtualModeBox;     ///< Auto / Manual / Off (speakers window).
     SegmentedSwitch coordinateSwitch { "Coordinates" };   ///< x, y / Polar (SpatialProcessor::getCoordinateMode()).
-    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;                          ///< The plugin's global settings for this kind (ViMiC: "Restrict polarity (global)" over the microphones).
-    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> toggleAttachments;   ///< Tie them to their parameters.
+    SegmentedSwitch editSwitch { "Edit or view" };   ///< Whether this kind can be changed; in View the table is locked.
     std::unique_ptr<juce::TextButton> actionButton;   ///< The plugin's action on all speakers (SpatialProcessor::getSpeakerAction()), speakers window only.
 
     std::unique_ptr<PositionTable> mainTable;      ///< Sources or speakers.

@@ -186,6 +186,23 @@ private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScrubField)
 };
 
+/** A small button with one letter, M (mute) or S (solo), as in a DAW: quiet while off, red or amber while on. */
+class LetterButton final : public juce::TextButton
+{
+public:
+    static constexpr int kWidth = 26;    ///< Width in pixels.
+    static constexpr int kHeight = 20;   ///< Height in pixels.
+
+    /** Creates the button. @param letter  What it says. @param colourWhenOn  Its colour while switched on. */
+    LetterButton (const juce::String& letter, juce::Colour colourWhenOn) : juce::TextButton (letter), onColour (colourWhenOn) {}
+
+    /** Draws the letter on a small surface. */
+    void paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown) override;
+
+private:
+    juce::Colour onColour;  ///< The colour while on.
+};
+
 /** A header button that opens a menu: its text and a small drawn chevron. */
 class MenuButton final : public juce::TextButton
 {

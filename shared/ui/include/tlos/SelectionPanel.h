@@ -33,9 +33,6 @@ public:
     /** Reads the selection and the parameters again and updates the fields. Called by the editor's timer and when the selection changes. */
     void refresh();
 
-    /** @return The check boxes of the global settings shown under the values (empty if the plugin has none for the selected kind). */
-    const std::vector<std::unique_ptr<juce::ToggleButton>>& getToggles() const noexcept { return toggles; }
-
     /** @return The fields, in the order they are shown (empty while nothing is selected). */
     const std::vector<std::unique_ptr<ScrubField>>& getFields() const noexcept { return fields; }
 
@@ -62,8 +59,20 @@ public:
     /** Draws the card. */
     void paint (juce::Graphics& g) override;
 
-    /** Places the fields in two columns. */
+    /** Places the fields: values that belong together share a grey area (position, pattern, level). */
     void resized() override;
+
+    /** Starts turning the selection by its picture. @param e  The mouse event. */
+    void mouseDown (const juce::MouseEvent& e) override;
+    /** Turns the selection by the angle the mouse has moved round the picture. @param e  The mouse event. */
+    void mouseDrag (const juce::MouseEvent& e) override;
+    /** Ends the turn. @param e  The mouse event. */
+    void mouseUp (const juce::MouseEvent& e) override;
+    /** Shows a hand over a picture that can be turned. @param e  The mouse event. */
+    void mouseMove (const juce::MouseEvent& e) override;
+
+    /** @return Where the picture of the pattern is (empty if there is none). */
+    juce::Rectangle<int> getPictureArea() const noexcept { return pictureArea; }
 
 private:
     /** What a field is. */
@@ -71,6 +80,10 @@ private:
     {
         /** Which value a field shows. */
         enum class Kind { X, Y, Azimuth, Distance, Spread, Trim, Column };
+        /** Which grey area it stands in. */
+        enum class Group { Position, Pattern, Level, Choice };
+        Group group = Group::Position;       ///< Its grey area.
+        bool isChoice = false;               ///< One of the presets, shown by name.
         Kind kind = Kind::X;                 ///< Which value.
         juce::String title;                  ///< "X", "Spread", "Height", ...
         juce::String unit;                   ///< " m", " dB", "" ...
@@ -86,7 +99,7 @@ private:
     SpatialProcessor& processor;                  ///< The processor.
     FieldComponent& field;                        ///< The pad.
     std::vector<Def> defs;                        ///< What the fields are.
-    std::vector<int> rowSizes;                    ///< How many fields stand in each row: X, Y and the height first, then the rest in threes.
+    std::vector<juce::Rectangle<int>> areas;      ///< The grey areas behind the fields.
     std::vector<std::unique_ptr<ScrubField>> fields;   ///< One per def.
     bool builtForSpeakers = false;                ///< Which kind the fields were made for.
     bool built = false;                           ///< Whether the fields exist.
@@ -107,10 +120,16 @@ private:
         std::vector<juce::RangedAudioParameter*> yParameters;  ///< For Azimuth and Distance, which change both coordinates: the y parameters (`parameters` holds x).
     };
     Edit edit;                                    ///< The drag in progress.
-    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;                      ///< The global settings shown for this kind (see SpatialProcessor::getSelectionToggles()).
-    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> toggleAttachments;   ///< Tie them to their parameters.
-    juce::TextButton muteButton { "Mute" };       ///< Mutes the selection.
-    juce::TextButton soloButton { "Solo" };       ///< Solos the selection.
+    LetterButton muteButton { "M", colours::muteOn };   ///< Mutes the selection.
+    LetterButton soloButton { "S", colours::soloOn };   ///< Solos the selection.
+    bool turning = false;                               ///< Whether the picture is being dragged.
+    double turnAngle = 0.0;                             ///< The angle of the mouse round the picture at the last step (radians, counter-clockwise).
+    double turned = 0.0;                                ///< Degrees turned since the press.
+
+    /** @return The index of the field of the yaw, or -1. */
+    int yawField() const noexcept;
+    /** @return The angle of `position` round the middle of the picture, in radians, counter-clockwise. */
+    double angleRound (juce::Point<float> position) const noexcept;
 
     /** Sets a switch of every selected one: all on, or all off if they all were on. @param solo  Solo (else mute). */
     void toggleSwitch (bool solo);
