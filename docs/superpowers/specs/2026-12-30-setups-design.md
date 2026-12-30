@@ -10,10 +10,10 @@ on disk behind a small Import button, and it is hard to check which channel is w
 ## Goals
 
 - A new plug-in starts with a sensible setup for the track's channel count.
-- Standard setups are one click away, without files or an installer.
+- Standard setups are one click away, without files or an installer, for speakers, microphones and sources.
 - One can see, before and after choosing, what each channel is meant to be.
 
-Not part of this step: the test signal (own step), an installer, source presets or whole scenes, a low-pass or
+Not part of this step: the test signal (own step), an installer, whole scenes, a low-pass or
 other processing for LFE, the other feedback items (tables, hints, settings, meters, zoom, sound model).
 
 Anti-goal: ever overwriting positions the user has edited or loaded, or changing how a saved session sounds.
@@ -87,6 +87,19 @@ Microphones: keep the 13 existing; add 5.1 and 7.1 cardioids (LFE excluded), Rin
 Fukada tree, Hamasaki square. Spacings and angles of the named techniques are taken from published sources, which are
 cited in the file's comment; one that cannot be verified is left out and reported.
 
+## Source setups
+
+The input is often a multichannel bed (5.1, 7.1, 7.1.4) whose channels have fixed places and names. The Sources card
+gets the same button and menu as the Speakers card, with the same rules for channel count.
+
+- All plug-ins offer the **speaker** setups as source setups, with their labels. ViMiC places them at half size
+  (2.5 m), inside its default room.
+- An excluded channel (LFE, and the heights of 5.1.4 and 7.1.4 in the 2D setups) is **muted** as a source for LFE
+  only; heights keep their positions and stay audible.
+- Two arrangements are computed for the track's channel count: **Ring** (today's default) and **Front arc**
+  (evenly from 60 degrees left to 60 degrees right).
+- "My setups", Load and Save work as for speakers, with a `Sources` folder. "Number of Sources" follows the setup.
+
 ## Default setup
 
 | Channels | Speakers | ViMiC |
@@ -98,16 +111,18 @@ cited in the file's comment; one that cannot be verified is left out and reporte
 | 12 | 7.1.4 | Atmos 7.1.4 |
 | other | ring (as today) | ring, pointing outwards (as today) |
 
-A new instance follows the track's channel count **while its positions are still exactly those of the default it was
+Sources keep the ring as their default. Speakers, microphones and sources of a new instance each follow the track's
+channel count **while its positions are still exactly those of the default it was
 given**. Any change (pad, table, automation, import, preset) ends that. The state remembers the channel count the
-default was made for; sessions saved before this version have no such value and are never touched.
+default was made for (one value for sources, one for speakers); sessions saved before this version have no such value and are never touched.
 
 ## Channel labels
 
-Each speaker or microphone can have a short label. It comes from a setup or file, is kept in the session state (not a
+Each source, speaker or microphone can have a short label. It comes from a setup or file, is kept in the session state (not a
 host parameter, as it does not affect the sound) and is written to exported files. Loading a setup replaces all labels;
 moving a speaker keeps its label. Shown: under the number on the pad's square, in a Label column in the table
-(editable), and in the Selection card ("Speaker 4 · LFE").
+(editable), and in the Selection card ("Speaker 4 · LFE"). Sources show theirs the same way,
+under the number on the disc.
 
 ## To check while building
 
