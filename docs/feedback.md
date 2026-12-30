@@ -13,7 +13,7 @@ Status: **open** (not reviewed), **planned**, **done** or **dropped**. Screensho
 
 ## General (more than one plugin)
 
-* 2026-12-30, **open**: With many commercial surround plug-ins (Blackhole Immersive, Exponential Audio reverbs, Penteo, APL Virtuoso) it is difficult to understand, configure and verify the channel in/out sequence in Reaper, which works with a number of channels on the track rather than declared channel configurations. My plugins work well here, perhaps because I designed them: sources and speakers/microphones are clearly numbered, and Mute, Solo and level metering help to visualise and test. Review whether this can be improved further.
+* 2026-12-30, **planned**: With many commercial surround plug-ins (Blackhole Immersive, Exponential Audio reverbs, Penteo, APL Virtuoso) it is difficult to understand, configure and verify the channel in/out sequence in Reaper, which works with a number of channels on the track rather than declared channel configurations. My plugins work well here, perhaps because I designed them: sources and speakers/microphones are clearly numbered, and Mute, Solo and level metering help to visualise and test. Review whether this can be improved further. Agreed: channel labels, channel order in the preset menu and a channel-count warning (step 1, see docs/superpowers/specs/2026-12-30-setups-design.md); a test signal as its own step.
 
 ## TriPan
 
