@@ -253,6 +253,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 
 SpatialEditor::~SpatialEditor()
 {
+    owner.stopTestSignal();   // nobody would see that it is on
     stopTimer();
     content.removeMouseListener (&helpListener);
     sourcesTableWindow.reset();

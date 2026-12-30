@@ -218,6 +218,9 @@ public:
     /** Stops the timer. */
     ~PositionTableContent() override;
 
+    /** @return The button that tests every channel in turn (Stop while it runs). */
+    juce::TextButton& getTestAllButton() noexcept { return testAllButton; }
+
     /** @return The row with the Hints switch and the explanation. */
     HelpBar& getHelpBar() noexcept { return helpBar; }
 
@@ -304,6 +307,8 @@ private:
     std::unique_ptr<PositionTable> virtualTable;   ///< Manual virtual speakers, only while they can be edited.
 
     HelpBar helpBar;           ///< The window's Hints switch and the explanation.
+    juce::TextButton testAllButton { "Test all" };   ///< Sends the test signal to every channel in turn.
+    static constexpr int kTestWidth = 80;            ///< Width of that button in pixels.
     int lastRows = 0;          ///< Row count at the last refresh().
     bool syncing = false;      ///< True while the controls are updated from the parameters.
     bool hasVirtualMenu = false;   ///< Whether this window has the virtual speaker menu (the speakers window of a plugin that has virtual speakers).

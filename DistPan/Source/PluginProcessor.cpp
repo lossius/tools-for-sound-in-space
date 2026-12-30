@@ -111,6 +111,7 @@ void DistPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         return;
     }
 
+    beginTestSignal (buffer, n);
     recordInputLevels (buffer, n);
 
     // Target gains from the current source positions, the settings and the latest published speakers.
@@ -258,6 +259,7 @@ void DistPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     for (int s = 0; s < n; ++s)
         prevGains[(size_t) s] = targetGains[(size_t) s];
 
+    endTestSignal (buffer, m);
     recordOutputLevels (buffer, m);
 }
 

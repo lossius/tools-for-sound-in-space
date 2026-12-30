@@ -622,6 +622,8 @@ int main (int argc, char** argv)
         auto& window = editor->showTableWindow (tlos::io::Kind::Speakers);
         window.getContent().refresh();
         window.getContent().explain (window.getContent().getCoordinateSwitch(), { 10, 10 });
+        p.setTestSignal ({ tlos::TestTarget::Kind::Speaker, 1 });
+        window.getContent().refresh();
         window.getContent().setBounds (0, 0, window.getWidth(), window.getHeight());
         juce::File tableOut (juce::String (argv[1]).replace (".png", "-microphones.png"));
         tableOut.deleteFile();

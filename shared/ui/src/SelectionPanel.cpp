@@ -39,7 +39,7 @@ SelectionPanel::SelectionPanel (SpatialProcessor& owner, FieldComponent& pad)
     : processor (owner), field (pad)
 {
     setInterceptsMouseClicks (true, true);
-    for (auto* b : { &muteButton, &soloButton })
+    for (auto* b : { &muteButton, &soloButton, &testButton })
     {
         b->setClickingTogglesState (false);
         b->setVisible (false);
@@ -49,6 +49,20 @@ SelectionPanel::SelectionPanel (SpatialProcessor& owner, FieldComponent& pad)
     soloButton.setTooltip ("Solo the selection");
     muteButton.onClick = [this] { toggleSwitch (false); };
     soloButton.onClick = [this] { toggleSwitch (true); };
+    testButton.onClick = [this] { toggleTest(); };
+}
+
+void SelectionPanel::toggleTest()
+{
+    if (members().size() != 1)
+        return;
+
+    const TestTarget target { field.selectionHoldsSpeakers() ? TestTarget::Kind::Speaker : TestTarget::Kind::Source, members().front() };
+    if (processor.getTestSignal() == target && ! processor.isTestingAll())
+        processor.stopTestSignal();
+    else
+        processor.setTestSignal (target);
+    refresh();
 }
 
 bool SelectionPanel::allSwitched (bool solo) const
@@ -326,6 +340,7 @@ void SelectionPanel::refresh()
         }
         muteButton.setVisible (false);
         soloButton.setVisible (false);
+        testButton.setVisible (false);
         picture.reset();
         areas.clear();
         pictureArea = {};
@@ -359,6 +374,16 @@ void SelectionPanel::refresh()
     soloButton.setVisible (true);
     muteButton.setToggleState (allSwitched (false), juce::dontSendNotification);
     soloButton.setToggleState (allSwitched (true), juce::dontSendNotification);
+
+    // Testing changes nothing, so it works in View too; it needs one channel.
+    const bool one = selected.size() == 1;
+    const TestTarget target { forSpeakers ? TestTarget::Kind::Speaker : TestTarget::Kind::Source, selected.front() };
+    testButton.setVisible (true);
+    testButton.setEnabled (one);
+    testButton.setToggleState (one && processor.getTestSignal() == target, juce::dontSendNotification);
+    testButton.setTooltip (! one ? "Test signal: select one source or speaker to test it."
+                                 : forSpeakers ? "Test signal: noise bursts to this output only, even if it is muted or excluded. Click again to stop."
+                                               : "Test signal: noise bursts in place of this source's input, panned as usual. Click again to stop.");
 
     const bool editable = ! isReadOnly();
     for (auto& f : fields)
@@ -421,7 +446,7 @@ void SelectionPanel::paint (juce::Graphics& g)
 
     auto right = area;
     if (! fields.empty())
-        right.removeFromRight (2 * LetterButton::kWidth + 4 + 8);   // Mute and Solo
+        right.removeFromRight (3 * LetterButton::kWidth + 2 * 4 + 8);   // Test, Mute and Solo
     g.setFont (uiFont (12.0f));
     const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (12.0f), subject)) + 2;
     g.setColour (fields.empty() ? colours::muted : colours::text);
@@ -490,6 +515,8 @@ void SelectionPanel::resized()
     soloButton.setBounds (title.removeFromRight (LetterButton::kWidth));
     title.removeFromRight (4);
     muteButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    title.removeFromRight (4);
+    testButton.setBounds (title.removeFromRight (LetterButton::kWidth));
     area.removeFromTop (8);
 
     areas.clear();

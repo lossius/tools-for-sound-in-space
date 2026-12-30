@@ -180,3 +180,8 @@ as small M and S toggles (red and amber when on), the selected row raised grey. 
 5. **Other plug-ins:** as built, DistPan's two dials and VecPan's centre radius are dials in the Panning card,
    "Place speakers on circle" is a button below them and "Speaker pairs" is in the Show menu. To be confirmed.
 6. **ViMiC:** its own design round later.
+
+## Test signal
+
+Violet (`colours::testOn`) means the test signal: the **T** button beside M and S, a ring round the source or speaker it is on, and the tint
+of its table row. **Test all** in a table window reads Stop while it runs.

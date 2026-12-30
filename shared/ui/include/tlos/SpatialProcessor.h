@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "tlos/TestSignal.h"
 #include "tlos/Setups.h"
 #include "tlos/Groups.h"
 #include "tlos/Limits.h"
@@ -169,6 +170,26 @@ public:
         Entries beyond the sources or speakers in use are 0. Real-time safe; safe to call from any thread.
         @param gains  Receives the result. */
     void getChannelGains (ChannelGains& gains) const noexcept;
+
+    /// @name Test signal (noise bursts that check an output channel or the panning of a source; never saved)
+    /// @{
+    /** Message thread. Tests one source or speaker until told otherwise; a target of kind None stops. @param target  The channel. */
+    void setTestSignal (TestTarget target) noexcept;
+    /** Message thread. Tests every source or speaker in use, one burst each, then stops. @param kind  Sources or speakers. */
+    void testAll (TestTarget::Kind kind) noexcept;
+    /** Stops the test. */
+    void stopTestSignal() noexcept { setTestSignal ({}); }
+    /** @return The channel being tested (kind None if none). */
+    TestTarget getTestSignal() const noexcept;
+    /** @return Whether a pass through all channels is running. */
+    bool isTestingAll() const noexcept;
+    /// @}
+
+    /** Audio thread. Call first in processBlock: fades the inputs and adds the noise of a source test. @param buffer  The block. @param numInputs  Input channels. */
+    void beginTestSignal (juce::AudioBuffer<float>& buffer, int numInputs) noexcept;
+
+    /** Audio thread. Call when the outputs are done: fades them and adds the noise of a speaker test (with its Trim). @param buffer  The block. @param numOutputs  Output channels. */
+    void endTestSignal (juce::AudioBuffer<float>& buffer, int numOutputs) noexcept;
 
     /** Audio thread. Records the peak level of the first `numChannels` channels of `buffer` as input levels (call before the panning), after the
         trim, mute and solo of each source, so that the source rings show what goes into the panning.
@@ -460,6 +481,14 @@ protected:
 private:
     std::array<std::atomic<float>, kMaxChannels> inputPeaks {};   ///< Peak since the last takeInputPeak(), per source.
     std::array<std::atomic<float>, kMaxChannels> outputPeaks {};  ///< Peak since the last takeOutputPeak(), per speaker.
+
+    /** Packs a channel to test into one word: kind, index and whether all channels follow. */
+    static std::uint32_t packTest (TestTarget target, bool all) noexcept;
+
+    TestSignal testSignal;                              ///< The generator (audio thread).
+    std::atomic<std::uint32_t> testRequest { 0 };       ///< What the message thread asked for: a serial number and packTest().
+    std::atomic<std::uint32_t> testSeen { 0 };          ///< The last request the audio thread took up.
+    std::atomic<std::uint32_t> testPlaying { 0 };       ///< packTest() of what the generator is on.
 
     /** Timer callback (30 Hz, message thread): lets a default layout follow the channel count and calls refreshLayout(). */
     void timerCallback() override { followChannelCount(); refreshLayout(); }

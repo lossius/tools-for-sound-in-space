@@ -262,6 +262,8 @@ public:
     /// @{
     /** Toggles the mute switch of a source or speaker (inside a change gesture). Virtual speakers have none. */
     void toggleMute (const Handle& handle);
+    /** Sends the test signal to a source or speaker, or stops it if it is already there. @param handle  The handle. */
+    void toggleTest (const Handle& handle);
     /** Toggles the solo switch of a source or speaker (inside a change gesture). Virtual speakers have none. */
     void toggleSolo (const Handle& handle);
     /** Toggles whether speaker `index` (zero-based) is excluded from the panning. */

@@ -472,7 +472,7 @@ Hint FieldComponent::getHint() const
         if (! processor.canEditSources())
         {
             hint.groups = { { "Move", { { { drag }, "Set Sources to Edit first" } } },
-                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute or solo" } } } };
+                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute, solo or test" } } } };
             return hint;
         }
 
@@ -488,7 +488,7 @@ Hint FieldComponent::getHint() const
         }
         shape.rows.push_back ({ { option, shift, drag }, "Group apart / together" });
         shape.rows.push_back ({ { cmd, shift, drag }, turnsAlone (processor.getSourceColumns()) ? turnText : juce::String ("Rotate the group") });
-        more.rows.push_back ({ { rightClick }, "Mute or solo" });
+        more.rows.push_back ({ { rightClick }, "Mute, solo or test" });
         hint.groups.push_back (std::move (shape));
         hint.groups.push_back (std::move (more));
     }
@@ -507,7 +507,7 @@ Hint FieldComponent::getHint() const
         if (! processor.canEditSpeakers())
         {
             hint.groups = { { "Move", { { { drag }, "Set " + noun + "s to Edit first" } } },
-                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute, solo or exclude" } } } };
+                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute, solo, exclude or test" } } } };
             return hint;
         }
 
@@ -515,7 +515,7 @@ Hint FieldComponent::getHint() const
                                     { { cmd, drag }, "Move this one only" } } },
                         { juce::String (juce::CharPointer_UTF8 ("Shape \xc2\xb7 drag up or down")), { { { option, shift, drag }, "Group apart / together" },
                                                                                                        { { cmd, shift, drag }, turnsAlone (processor.getSpeakerColumns()) ? turnText : juce::String ("Rotate the group") } } },
-                        { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
+                        { "More", { { { rightClick }, "Mute, solo, exclude or test" } } } };
     }
     else
     {
@@ -776,6 +776,8 @@ void FieldComponent::timerCallback()
     mix (processor.canEditSources() ? 1.0 : 0.0);                                                // a kind on View recedes
     mix (processor.canEditSpeakers() ? 2.0 : 0.0);
     mix (overlayStateKey());
+    const auto test = processor.getTestSignal();
+    mix ((double) test.kind * 100.0 + test.index);
     for (int i = 0; i < 64; ++i)   // the channel labels are drawn with the handles
         mix ((double) (processor.getLabel (false, i) + "|" + processor.getLabel (true, i)).hashCode());
 
@@ -1179,6 +1181,18 @@ void FieldComponent::paint (juce::Graphics& g)
             g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (tip));
         }
     };
+
+    // A ring round whatever the test signal is on.
+    if (const auto test = processor.getTestSignal(); test.kind != TestTarget::Kind::None)
+    {
+        const bool source = test.kind == TestTarget::Kind::Source;
+        if (test.index < (source ? n : m))
+        {
+            const auto pos = position ({ source, test.index });
+            g.setColour (colours::testOn);
+            g.drawEllipse (juce::Rectangle<float> (34.0f, 34.0f).withCentre (toView (pos.x, pos.y)), 2.5f);
+        }
+    }
 
     for (int i = 0; showSpeakerLevels && i < m; ++i)
     {
@@ -1734,6 +1748,19 @@ void FieldComponent::toggleExclude (int speaker)
     refresh();
 }
 
+void FieldComponent::toggleTest (const Handle& h)
+{
+    if (h.isVirtual || h.index < 0 || h.index >= tlos::kMaxChannels)
+        return;
+
+    const TestTarget target { h.isSource ? TestTarget::Kind::Source : TestTarget::Kind::Speaker, h.index };
+    if (processor.getTestSignal() == target && ! processor.isTestingAll())
+        processor.stopTestSignal();
+    else
+        processor.setTestSignal (target);
+    refresh();
+}
+
 void FieldComponent::showHandleMenu (const Handle& h)
 {
     if (h.isVirtual)
@@ -1749,6 +1776,8 @@ void FieldComponent::showHandleMenu (const Handle& h)
     menu.addItem (2, "Solo", true, soloed);
     if (! h.isSource)
         menu.addItem (3, "Exclude from panning", true, excludedSpeakers[(size_t) h.index]);
+    menu.addSeparator();
+    menu.addItem (4, "Test signal", true, processor.getTestSignal() == TestTarget { h.isSource ? TestTarget::Kind::Source : TestTarget::Kind::Speaker, h.index });
 
     menu.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<FieldComponent> (this), h] (int result)
     {
@@ -1758,6 +1787,7 @@ void FieldComponent::showHandleMenu (const Handle& h)
         if (result == 1) safe->toggleMute (h);
         if (result == 2) safe->toggleSolo (h);
         if (result == 3) safe->toggleExclude (h.index);
+        if (result == 4) safe->toggleTest (h);
     });
 }
 

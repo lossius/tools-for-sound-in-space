@@ -1949,9 +1949,83 @@ static void testSetups()
     }
 }
 
+/** The test signal: a speaker test reaches one output only, a source test is panned, both silence the track, and neither is saved. */
+static void testTestSignalOutput()
+{
+    using Kind = tlos::TestTarget::Kind;
+    TriPanAudioProcessor p;
+    CHECK (configure (p, 2, 4, 512));
+    p.resetLayoutToRings();
+    juce::AudioBuffer<float> buf (4, 512);
+    juce::MidiBuffer midi;
+
+    std::array<double, 4> energy {};
+    const auto run = [&] (int blocks)
+    {
+        energy = {};
+        for (int block = 0; block < blocks; ++block)
+        {
+            buf.clear();
+            for (int i = 0; i < 512; ++i) buf.setSample (0, i, 1.0f);   // the track plays on source 1
+            p.processBlock (buf, midi);
+            if (block > 3)   // after the fade of the track
+                for (int ch = 0; ch < 4; ++ch)
+                    energy[(size_t) ch] += channelEnergy (buf, ch);
+        }
+    };
+
+    // A speaker: that output only, whatever mute, solo and exclude say; Trim applies.
+    setParam (p, tlos::params::speakerMuteId (2), 1.0f);
+    p.setSpeakerExcluded (2, true);
+    p.refreshLayout();
+    p.setTestSignal ({ Kind::Speaker, 2 });
+    CHECK (p.getTestSignal() == (tlos::TestTarget { Kind::Speaker, 2 }) && ! p.isTestingAll());
+    run (40);
+    CHECK (energy[2] > 0.1 && energy[0] == 0.0 && energy[1] == 0.0 && energy[3] == 0.0);
+    const double full = energy[2];
+    p.stopTestSignal();
+    run (10);
+    setParam (p, tlos::params::speakerTrimId (2), -20.0f);
+    p.setTestSignal ({ Kind::Speaker, 2 });
+    run (40);
+    CHECK (energy[2] < 0.02 * full && energy[2] > 0.005 * full);
+
+    // Stopping brings the track back.
+    p.stopTestSignal();
+    run (20);
+    CHECK (p.getTestSignal().kind == Kind::None && energy[0] + energy[1] + energy[3] > 100.0);
+
+    // A source: panned like audio, and the track is silent (a constant 1 would give an energy in the thousands).
+    p.setTestSignal ({ Kind::Source, 1 });
+    run (40);
+    const double total = energy[0] + energy[1] + energy[2] + energy[3];
+    CHECK (total > 0.1 && total < 100.0);
+
+    // All speakers, one after the other, then off.
+    p.testAll (Kind::Speaker);
+    CHECK (p.isTestingAll());
+    run (4 * 100);   // 4 channels of one second in blocks of 512
+    CHECK (p.getTestSignal().kind == Kind::None && ! p.isTestingAll());
+    CHECK (energy[0] > 0.1 && energy[1] > 0.1 && energy[2] > 0.001 && energy[3] > 0.1);
+
+    // A channel that goes out of use stops; nothing is saved.
+    p.setTestSignal ({ Kind::Speaker, 3 });
+    run (2);
+    setParam (p, tlos::params::kNumSpeakersId, 3.0f);
+    run (2);
+    CHECK (p.getTestSignal().kind == Kind::None);
+    p.setTestSignal ({ Kind::Speaker, 0 });
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    TriPanAudioProcessor q;
+    q.setStateInformation (state.getData(), (int) state.getSize());
+    CHECK (q.getTestSignal().kind == Kind::None);
+}
+
 /** Runs all processor tests. @param argc,argv  argv[1] is the folder with the speaker layouts. @return 0 if every check passed. */
 int main (int argc, char** argv)
 {
+    testTestSignalOutput();
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     testParameterOrder();

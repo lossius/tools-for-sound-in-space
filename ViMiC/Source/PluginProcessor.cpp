@@ -414,6 +414,7 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         return;
     }
 
+    beginTestSignal (buffer, n);
     recordInputLevels (buffer, n);
 
     const MicSet* mics = exchange.acquire();
@@ -741,6 +742,7 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     std::copy_n (targetDelays.begin(), (long) used, prevDelays.begin());
     lastImageCount = imageCount;
 
+    endTestSignal (buffer, m);
     recordOutputLevels (buffer, m);
 }
 

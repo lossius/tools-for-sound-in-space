@@ -650,6 +650,28 @@ static void testSelectionPanel (const char* snapshotPath)
     editor->syncControls();
     CHECK (panel.getSubject() == "Group G1, 2 sources");
 
+    // T sends the test signal to the one selected source or speaker, also in View; a table window tests them all.
+    {
+        using Kind = tlos::TestTarget::Kind;
+        field.setSelection ({ 0, 1 });
+        editor->syncControls();
+        CHECK (panel.getTestButton().isVisible() && ! panel.getTestButton().isEnabled());
+        field.setSpeakerSelection ({ 2 });
+        editor->syncControls();
+        CHECK (panel.getTestButton().isEnabled() && ! panel.getTestButton().getToggleState() && ! p.canEditSpeakers());
+        panel.getTestButton().onClick();
+        CHECK (p.getTestSignal() == (tlos::TestTarget { Kind::Speaker, 2 }) && panel.getTestButton().getToggleState());
+        panel.getTestButton().onClick();
+        CHECK (p.getTestSignal().kind == Kind::None && ! panel.getTestButton().getToggleState());
+
+        auto& content = editor->showTableWindow (tlos::io::Kind::Sources).getContent();
+        CHECK (content.getTestAllButton().getButtonText() == "Test all");
+        content.getTestAllButton().onClick();
+        CHECK (p.isTestingAll() && p.getTestSignal().kind == Kind::Source && content.getTestAllButton().getButtonText() == "Stop");
+        content.getTestAllButton().onClick();
+        CHECK (p.getTestSignal().kind == Kind::None && content.getTestAllButton().getButtonText() == "Test all");
+    }
+
     // Mute and Solo act on every selected one (one gesture each) and show whether all of them are on.
     field.setSelection ({ 0, 1 });
     editor->syncControls();

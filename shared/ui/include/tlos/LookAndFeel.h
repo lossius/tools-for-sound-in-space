@@ -29,6 +29,7 @@ namespace colours
     inline const juce::Colour speakerRim { 0xff55555d };  ///< The rim of every speaker.
     inline const juce::Colour muteOn     { 0xffe0564f };  ///< The M button while muted.
     inline const juce::Colour soloOn     { 0xffe2b23c };  ///< The S button while soloed.
+    inline const juce::Colour testOn     { 0xffb392f0 };  ///< The T button, the ring and the table row while the test signal is on a channel.
     inline const juce::Colour help       { 0xf2182030 };  ///< The hints overlay: a blue-grey tint, so it reads as help and not as a control.
     inline const juce::Colour helpLine   { 0xff2f3a52 };  ///< Its border, and the border of the Selection card.
     inline const juce::Colour helpText   { 0xff8aa0c8 };  ///< Its muted text.

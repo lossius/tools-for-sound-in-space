@@ -816,6 +816,8 @@ size_t PositionTable::signature() const
 {
     const int rows = getRowCount();
     size_t seed = (size_t) rows + (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 1000003u : 0u) + (isEditable() ? 500009u : 0u);
+    const auto test = processor.getTestSignal();
+    hashCombine (seed, (double) test.kind * 100.0 + test.index);   // the row of the test signal is tinted
 
     for (int row = 0; row < rows; ++row)
     {
@@ -916,11 +918,19 @@ void PositionTableContent::mouseMove (const juce::MouseEvent& e)
     mouseEnter (e);
 }
 
-void PositionTable::paintRowBackground (juce::Graphics& g, int, int width, int height, bool selected)
+void PositionTable::paintRowBackground (juce::Graphics& g, int row, int width, int height, bool selected)
 {
     g.fillAll (selected ? colours::selected : colours::panel);
     g.setColour (colours::line);
     g.fillRect (0, height - 1, width, 1);
+
+    const auto test = processor.getTestSignal();
+    if (content != Content::VirtualSpeakers && test.index == row
+        && test.kind == (content == Content::Sources ? TestTarget::Kind::Source : TestTarget::Kind::Speaker))
+    {
+        g.setColour (colours::testOn.withAlpha (0.28f));
+        g.fillRect (0, 0, width, height);
+    }
 }
 
 void PositionTable::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
@@ -1054,6 +1064,19 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
     setupButton.onClick = [this] { if (onSetupMenu) onSetupMenu (setupButton); };
     addAndMakeVisible (setupButton);
 
+    testAllButton.onClick = [this]
+    {
+        if (processor.isTestingAll())
+            processor.stopTestSignal();
+        else
+            processor.testAll (kind == io::Kind::Sources ? TestTarget::Kind::Source : TestTarget::Kind::Speaker);
+        refresh();
+    };
+    testAllButton.setTooltip (sources ? juce::String ("Test signal: one burst in place of each source's input, in number order, then it stops.")
+                                      : "Test signal: one burst to each " + processor.getOutputNoun().toLowerCase() + " output, in number order, then it stops.");
+    setHelpTitle (testAllButton, "Test all");
+    addAndMakeVisible (testAllButton);
+
     hasVirtualMenu = ! sources && processor.supportsVirtualSpeakers();
     if (hasVirtualMenu)
     {
@@ -1156,7 +1179,7 @@ const juce::String& PositionTableContent::countParameterId() const
 
 int PositionTableContent::oneRowWidth() const
 {
-    return 110 + 96 + 12 + kSetupWidth + (hasVirtualMenu ? 16 + 110 + 90 : 0) + 16 + 2 * kCoordinateSwitchWidth + 12;   // title, count, (virtual), edit or view, coordinates
+    return 110 + 96 + 12 + kSetupWidth + 8 + kTestWidth + (hasVirtualMenu ? 16 + 110 + 90 : 0) + 16 + 2 * kCoordinateSwitchWidth + 12;   // title, count, (virtual), edit or view, coordinates
 }
 
 bool PositionTableContent::hasSecondRow() const
@@ -1168,7 +1191,7 @@ int PositionTableContent::getPreferredWidth() const
 {
     // The controls never make the window wider than the table: where one row of them does not fit, they take two.
     const int secondRow = (hasVirtualMenu ? 110 + 90 + 16 : 0) + 2 * kCoordinateSwitchWidth + 12;
-    const int bar = hasSecondRow() ? std::max (110 + 96 + 12 + kSetupWidth, secondRow) : oneRowWidth();
+    const int bar = hasSecondRow() ? std::max (110 + 96 + 12 + kSetupWidth + 8 + kTestWidth, secondRow) : oneRowWidth();
     const int topBar = std::max (bar, actionButton != nullptr ? kActionButtonWidth : 0);
     int tables = mainTable->getPreferredWidth();
     if (virtualTable != nullptr)
@@ -1185,6 +1208,8 @@ int PositionTableContent::getHeightForRows (int rows) const
 
 void PositionTableContent::refresh()
 {
+    testAllButton.setButtonText (processor.isTestingAll() && processor.getTestSignal().kind == (kind == io::Kind::Sources ? TestTarget::Kind::Source : TestTarget::Kind::Speaker)
+                                     ? "Stop" : "Test all");
     helpBar.setOn (processor.getShowHints (kind == io::Kind::Sources ? SpatialProcessor::HintsWindow::SourcesTable
                                                                      : SpatialProcessor::HintsWindow::SpeakersTable));
 
@@ -1245,6 +1270,8 @@ void PositionTableContent::resized()
     countBox->setBounds (bar.removeFromLeft (96).reduced (0, 1));
     bar.removeFromLeft (12);
     setupButton.setBounds (bar.removeFromLeft (kSetupWidth).reduced (0, 1));
+    bar.removeFromLeft (8);
+    testAllButton.setBounds (bar.removeFromLeft (kTestWidth).reduced (0, 1));
     if (hasSecondRow())
     {
         area.removeFromTop (6);

@@ -48,6 +48,8 @@ public:
     juce::TextButton& getMuteButton() noexcept { return muteButton; }
     /** @return The Solo button (as the Mute button). */
     juce::TextButton& getSoloButton() noexcept { return soloButton; }
+    /** @return The test signal button (on while the signal is on the selection). */
+    juce::TextButton& getTestButton() noexcept { return testButton; }
 
     /** @return Whether the selected kind is set to View: values are shown but nothing can be changed. */
     bool isReadOnly() const;
@@ -125,6 +127,10 @@ private:
     Edit edit;                                    ///< The drag in progress.
     LetterButton muteButton { "M", colours::muteOn };   ///< Mutes the selection.
     LetterButton soloButton { "S", colours::soloOn };   ///< Solos the selection.
+    LetterButton testButton { "T", colours::testOn };   ///< Sends the test signal to the selected channel.
+
+    /** Starts the test signal on the one selected channel, or stops it. */
+    void toggleTest();
     bool turning = false;                               ///< Whether the picture is being dragged.
     double turnAngle = 0.0;                             ///< The angle of the mouse round the picture at the last step (radians, counter-clockwise).
     double turned = 0.0;                                ///< Degrees turned since the press.
