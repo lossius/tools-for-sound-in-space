@@ -224,11 +224,19 @@ public:
     CoordinateMode getCoordinateMode() const;
     /** Sets the coordinate mode. */
     void setCoordinateMode (CoordinateMode mode);
-    /** Message thread. Whether the editor shows the overlay with all the hints over the pad (the Hints switch at the bottom). Saved with the
-        state (not a host parameter); off until the user switches it on. */
-    bool getShowHints() const;
-    /** Sets whether the hints overlay is shown. */
-    void setShowHints (bool shouldShow);
+    /** The windows that have a Hints switch of their own. */
+    enum class HintsWindow
+    {
+        Main,          ///< The plug-in window.
+        Settings,      ///< The settings window.
+        SourcesTable,  ///< The table of the sources.
+        SpeakersTable  ///< The table of the speakers.
+    };
+    /** Message thread. Whether the Hints switch of a window is on: it then explains what is under the mouse. Saved with the state (not a host
+        parameter); off until the user switches it on. @param window  Which window. */
+    bool getShowHints (HintsWindow window = HintsWindow::Main) const;
+    /** Switches the hints of a window. @param shouldShow  Whether they are on. @param window  Which window. */
+    void setShowHints (bool shouldShow, HintsWindow window = HintsWindow::Main);
     /** @return The size of the pad (half the extent in metres) a new instance starts with, until the user sets it. ViMiC fits it to its room. */
     virtual double defaultRoomHalfExtent() const { return params::kDefaultRoomHalf; }
     /** @return The mode a new instance starts in. Plugins whose positions are more naturally angles (VBAP) override it. */

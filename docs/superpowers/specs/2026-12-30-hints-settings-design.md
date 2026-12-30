@@ -73,3 +73,10 @@ does that after a click.
 
 Exact card size and delay, the wording of the texts (to be reviewed in the built plug-ins), and how a control
 carries its text (a property or the existing tooltip string).
+
+## Changes after trying it
+
+- The Settings window and the two table windows have **their own** Hints switches, so that help can be switched on
+  where it is wanted. The explanation sits in a row of fixed height along the bottom, the switch in its lower left corner.
+- The table windows explain their controls and columns.
+- The default mark is a 1 px line across the slider; a disabled slider is faded as a whole.

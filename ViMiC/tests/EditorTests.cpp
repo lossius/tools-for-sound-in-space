@@ -597,6 +597,7 @@ int main (int argc, char** argv)
         juce::FileOutputStream hintsStream (hintsOut);
         CHECK (hintsStream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), hintsStream));
         auto& settings = editor->getSettingsContent();
+        p.setShowHints (true, tlos::SpatialProcessor::HintsWindow::Settings);
         settings.refresh();
         settings.setActiveTab (0);
         settings.setSize (settings.getWidth(), settings.getPreferredHeight());
@@ -617,14 +618,19 @@ int main (int argc, char** argv)
         // The microphone table in polar mode (dials for the azimuth, the yaw and the pitch, the pattern menu, the global polarity switch): <name>-microphones.png.
         setParam (p, vimic::params::micPitchId (1), 35.0f);
         p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Polar);
+        p.setShowHints (true, tlos::SpatialProcessor::HintsWindow::SpeakersTable);
         auto& window = editor->showTableWindow (tlos::io::Kind::Speakers);
         window.getContent().refresh();
+        window.getContent().explain (window.getContent().getCoordinateSwitch(), { 10, 10 });
         window.getContent().setBounds (0, 0, window.getWidth(), window.getHeight());
         juce::File tableOut (juce::String (argv[1]).replace (".png", "-microphones.png"));
         tableOut.deleteFile();
         juce::FileOutputStream tableStream (tableOut);
         CHECK (tableStream.openedOk() && png.writeImageToStream (window.getContent().createComponentSnapshot (window.getContent().getLocalBounds(), true, 1.0f), tableStream));
         std::printf ("wrote %s\n", tableOut.getFullPathName().toRawUTF8());
+        p.setShowHints (false, tlos::SpatialProcessor::HintsWindow::Settings);
+        p.setShowHints (false, tlos::SpatialProcessor::HintsWindow::SpeakersTable);
+        window.getContent().refresh();
     }
 
     // With Hints on, every control of the window explains itself.
@@ -638,11 +644,18 @@ int main (int argc, char** argv)
         if (! missing.isEmpty())
             std::cerr << "Without explanation: " << missing.joinIntoString ("; ") << std::endl;
 
-        // The settings window (the tab buttons name themselves): every setting explains itself in the field at the bottom, sliders mark their default, and the field goes with Hints.
+        // The settings window (the tab buttons name themselves): it has a Hints switch of its own; every setting explains itself in the row at the bottom,
+        // sliders mark their default, and the switch moves nothing.
+        using Window = tlos::SpatialProcessor::HintsWindow;
         auto& settings = editor->getSettingsContent();
+        auto& bar = settings.getHelpBar();
         settings.refresh();
-        CHECK (settings.hasHelpField());
-        const int withField = settings.getPreferredHeight();
+        CHECK (! bar.isOn() && ! p.getShowHints (Window::Settings));   // the main window's switch does not reach it
+        const int height = settings.getPreferredHeight();
+        const auto switchAt = bar.getButton().getScreenBounds();
+        bar.getButton().onClick();
+        CHECK (bar.isOn() && p.getShowHints (Window::Settings) && p.getShowHints());
+        CHECK (settings.getPreferredHeight() == height && bar.getButton().getScreenBounds() == switchAt);
         for (int tab = 0; tab < settings.getTabCount(); ++tab)
         {
             settings.setActiveTab (tab);
@@ -660,12 +673,35 @@ int main (int argc, char** argv)
         auto* slider = editor->getSlider (vimic::params::kDistancePowerId);
         CHECK (slider != nullptr && std::abs ((double) slider->getProperties()["defaultValue"] - 1.0) < 1e-6);
         settings.explain (*slider);
-        CHECK (settings.getExplainedTitle() == "Distance exponent" && settings.getExplainedText().isNotEmpty());
-        p.setShowHints (false);
-        settings.refresh();
-        CHECK (! settings.hasHelpField() && settings.getExplainedText().isEmpty() && settings.getPreferredHeight() < withField);
+        CHECK (bar.getTitle() == "Distance exponent" && bar.getText().isNotEmpty());
+        bar.getButton().onClick();
+        CHECK (! bar.isOn() && bar.getText().isEmpty() && p.getShowHints());
         settings.explain (*slider);
-        CHECK (settings.getExplainedText().isEmpty());
+        CHECK (bar.getText().isEmpty());
+
+        // The table windows have their own switches, and explain controls and columns.
+        for (const auto kind : { tlos::io::Kind::Sources, tlos::io::Kind::Speakers })
+        {
+            auto& content = editor->showTableWindow (kind).getContent();
+            auto& row = content.getHelpBar();
+            content.refresh();
+            CHECK (! row.isOn());
+            row.getButton().onClick();
+            CHECK (row.isOn() && ! bar.isOn());
+            juce::StringArray unexplained;
+            tlos::test::findUnexplained (content, &content, &content.getMainTable(), unexplained);
+            CHECK (unexplained.isEmpty());
+            auto& table = content.getMainTable();
+            auto& header = table.getTable().getHeader();
+            for (int i = 0; i < header.getNumColumns (true); ++i)
+            {
+                const auto column = header.getColumnPosition (i);
+                content.explain (table, { table.getTable().getX() + column.getCentreX(), table.getTable().getY() + 4 });
+                CHECK (row.getText().isNotEmpty() && row.getTitle().isNotEmpty());
+            }
+            row.getButton().onClick();
+            CHECK (! row.isOn() && row.getText().isEmpty());
+        }
     }
 
     editor.reset();

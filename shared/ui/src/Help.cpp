@@ -122,4 +122,59 @@ void HelpOverlay::paint (juce::Graphics& g)
     g.drawText (heading, area.removeFromTop (kTitleHeight), juce::Justification::centredLeft);
     layOut (body).draw (g, area.toFloat());
 }
+
+HelpBar::HelpBar()
+{
+    button.setTooltip ("Hints in this window: an explanation of what is under the mouse. Click again to switch them off.");
+    button.onClick = [this] { if (onSwitch) onSwitch (! on); };
+    addAndMakeVisible (button);
+}
+
+void HelpBar::setOn (bool shouldBeOn)
+{
+    if (on != shouldBeOn)
+    {
+        on = shouldBeOn;
+        title = text = {};
+        button.setLit (on);
+        repaint();
+    }
+}
+
+void HelpBar::show (const Help& help)
+{
+    const auto newTitle = on ? help.title : juce::String();
+    const auto newText = on ? help.text : juce::String();
+    if (newTitle != title || newText != text)
+    {
+        title = newTitle;
+        text = newText;
+        repaint();
+    }
+}
+
+void HelpBar::resized()
+{
+    button.setBounds (4, getHeight() - 28, kSwitchWidth - 8, 24);
+}
+
+void HelpBar::paint (juce::Graphics& g)
+{
+    const auto box = on ? getLocalBounds() : getLocalBounds().removeFromBottom (32).removeFromLeft (kSwitchWidth);
+    g.setColour (colours::help.withAlpha (1.0f));
+    g.fillRoundedRectangle (box.toFloat(), 10.0f);
+    g.setColour (colours::helpLine);
+    g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 10.0f, 1.0f);
+
+    if (! on || text.isEmpty())
+        return;
+
+    juce::AttributedString string;
+    if (title.isNotEmpty())
+        string.append (title + "   ", uiFont (11.5f, true), colours::text);
+    string.append (text, uiFont (11.5f), colours::text);
+    string.setWordWrap (juce::AttributedString::byWord);
+    string.setJustification (juce::Justification::centredLeft);
+    string.draw (g, getLocalBounds().withTrimmedLeft (kSwitchWidth + 6).reduced (4, 3).toFloat());
+}
 }

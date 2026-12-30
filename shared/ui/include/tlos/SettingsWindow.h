@@ -31,9 +31,9 @@ void placeBeside (juce::TopLevelWindow& window, juce::Component* around);
     A plugin with many settings (ViMiC) divides its own rows into themes with addSection(): the window then shows **tabs** instead of one long column, one for the
     layout, one for each section of the plugin and one for OSC; its height is that of the tallest tab. A plugin that does not add sections gets the single column.
 
-    With Hints on (SpatialProcessor::getShowHints()) a field along the bottom explains the setting under the mouse.
+    The row along the bottom holds the window's own Hints switch (HelpBar); while it is on, the setting under the mouse is explained there.
 
-    It follows the edit settings and the Hints switch while it is showing (10 Hz). Message thread only. */
+    It follows the edit settings and its Hints switch while it is showing (10 Hz). Message thread only. */
 class SettingsContent final : public juce::Component,
                               private juce::Timer
 {
@@ -92,12 +92,8 @@ public:
 
     /** Explains a control in the field at the bottom (the mouse does so as it moves). @param component  The control. */
     void explain (juce::Component& component);
-    /** @return The name of the setting in the field (empty if none). */
-    const juce::String& getExplainedTitle() const noexcept { return explainedTitle; }
-    /** @return The explanation in the field (empty if none). */
-    const juce::String& getExplainedText() const noexcept { return explainedText; }
-    /** @return Whether the field is there (Hints is on). */
-    bool hasHelpField() const noexcept { return showingHelp; }
+    /** @return The row with the Hints switch and the explanation. */
+    HelpBar& getHelpBar() noexcept { return helpBar; }
 
     /** A control was entered: explains it. */
     void mouseEnter (const juce::MouseEvent& e) override;
@@ -177,13 +173,9 @@ private:
     static constexpr int kCardBottom = 8;                  ///< Space under the last row of a card in pixels.
     static constexpr int kCardGap = 8;                     ///< Space between two cards in pixels.
     int preferredHeight = 0;                               ///< See getPreferredHeight().
-    static constexpr int kHelpHeight = 84;                 ///< Height the explanation field adds, with its gap, in pixels.
-    bool showingHelp = false;                              ///< Whether the explanation field is there.
-    juce::String explainedTitle;                           ///< The name of the setting in the field.
-    juce::String explainedText;                            ///< Its explanation.
-
-    /** Puts an explanation in the field. @param help  The explanation; an empty text empties the field. */
-    void showHelp (const Help& help);
+    static constexpr int kHelpHeight = 64;                 ///< Height of the row with the Hints switch and the explanation in pixels.
+    static constexpr int kHelpSpace = kHelpHeight + 8;     ///< What that row adds to the height, with the gap over it.
+    HelpBar helpBar;                                       ///< The Hints switch and the explanation.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SettingsContent)
 };

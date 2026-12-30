@@ -22,8 +22,8 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     addSettingsGroup ("Distance");
     lawBox.addItem ("Inverse", 1);
     lawBox.addItem ("Exponential", 2);
-    lawBox.setTooltip ("How the level falls with the distance between a source and a microphone. Inverse: 1 / d^q (q = 1 is the free field). "
-                       "Exponential: a fixed number of dB per metre.");
+    lawBox.setTooltip ("How the level falls with distance. Inverse: 1 / d^q, set by Distance exponent; Decrease per metre is then inactive. "
+                       "Exponential: a fixed number of dB, set by Decrease per metre; Distance exponent is then inactive.");
     lawAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*apvts.getParameter (ids::kDistanceLawId), lawBox, nullptr);
     addSettingsRow ("Distance law", lawBox);
 

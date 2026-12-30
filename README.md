@@ -177,7 +177,8 @@ The window is landscape: a large square pad at the left and a column of cards at
   In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it. Drag the picture of the pattern to turn the microphone or source.
 - **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern is drawn and has a menu of the common microphone characteristics. The **Edit / View** switch at the top is the same as in the main window: in View the table is locked.
 - **Hints**, the switch in the lower left corner of the pad (off by default). On, it grows into a list of the mouse and key gestures for what is under the mouse,
-  and resting on any control outside the pad shows a card that explains it. The Settings window then has a field along the bottom that explains the setting under the mouse.
+  and resting on any control outside the pad shows a card that explains it.
+  The Settings window and the Table windows each have their own **Hints** switch at the bottom left, which explains the control or column under the mouse.
 
 The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
 its links and the share on each speaker it feeds. Sources are round and speakers square; sources or speakers set to **View** are drawn fainter.

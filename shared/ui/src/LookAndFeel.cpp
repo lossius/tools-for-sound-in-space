@@ -63,16 +63,24 @@ LookAndFeel::LookAndFeel()
 void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float position, float minPosition, float maxPosition,
                                     juce::Slider::SliderStyle style, juce::Slider& slider)
 {
+    // A slider that does nothing just now is faded as a whole, not only its number.
+    const bool faded = ! slider.isEnabled();
+    if (faded)
+        g.beginTransparencyLayer (0.3f);
+
     juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, position, minPosition, maxPosition, style, slider);
 
     if (const auto* value = slider.getProperties().getVarPointer ("defaultValue"))
     {
-        // Under the track of an ordinary slider, at the lower edge of a bar.
-        const float at = slider.getPositionOfValue ((double) *value);
-        const float bottom = style == juce::Slider::LinearBar ? (float) (y + height) : (float) y + 0.5f * (float) height + 11.0f;
-        g.setColour (colours::text.withAlpha (0.75f));
-        g.fillRect (juce::Rectangle<float> (at - 1.0f, bottom - 5.0f, 2.0f, 5.0f));
+        // A hair across the slider at its default.
+        const float at = std::floor (slider.getPositionOfValue ((double) *value));
+        const float half = style == juce::Slider::LinearBar ? 0.5f * (float) height - 1.0f : 10.0f;
+        g.setColour (colours::text.withAlpha (0.7f));
+        g.fillRect (juce::Rectangle<float> (at, (float) y + 0.5f * (float) height - half, 1.0f, 2.0f * half));
     }
+
+    if (faded)
+        g.endTransparencyLayer();
 }
 
 void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,

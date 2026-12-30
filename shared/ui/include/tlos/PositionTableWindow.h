@@ -7,6 +7,7 @@
 #pragma once
 
 #include "tlos/Controls.h"
+#include "tlos/Help.h"
 #include "tlos/SpatialProcessor.h"
 #include "tlos/PositionIO.h"
 
@@ -25,6 +26,7 @@ namespace tlos
     mute, solo and exclude cells are check boxes. Edits go through the parameters (with change gestures), so
     hosts record them; exclude is saved with the session instead. Message thread only. */
 class PositionTable final : public juce::Component,
+                            public HelpProvider,
                             private juce::TableListBoxModel
 {
 public:
@@ -107,6 +109,9 @@ public:
     /** Sets a cell to a named value in one undo step. @param row  Zero-based row. @param column  The column. @param value  The value. */
     void setPreset (int row, int column, double value);
     /// @}
+
+    /** @return The explanation of the column under `position` (empty outside the columns). @param position  In this component's coordinates. */
+    Help helpAt (juce::Point<int> position) override;
 
     /** @return The table component, for the tests. */
     juce::TableListBox& getTable() noexcept { return table; }
@@ -203,6 +208,7 @@ public:
     static constexpr int kCoordinateSwitchWidth = 120;   ///< Width of the coordinate switch in pixels.
     static constexpr int kActionButtonWidth = 170;    ///< Width of the speaker action button in pixels.
     static constexpr int kMinVisibleRows = 4; ///< The window can not be made smaller than this many rows.
+    static constexpr int kHelpHeight = 48;    ///< Height of the row with the Hints switch and the explanation in pixels.
 
     /** Creates the content and starts a 10 Hz timer that follows the parameters.
         @param processor  The processor whose parameters are shown and edited.
@@ -211,6 +217,18 @@ public:
 
     /** Stops the timer. */
     ~PositionTableContent() override;
+
+    /** @return The row with the Hints switch and the explanation. */
+    HelpBar& getHelpBar() noexcept { return helpBar; }
+
+    /** Explains what is at a position of a control or table (the mouse does so as it moves; nothing while the switch is off).
+        @param component  Something in this window. @param position  In its coordinates. */
+    void explain (juce::Component& component, juce::Point<int> position);
+
+    /** A control was entered: explains it. */
+    void mouseEnter (const juce::MouseEvent& e) override;
+    /** The mouse moved: explains what is there. */
+    void mouseMove (const juce::MouseEvent& e) override;
 
     /** @return The width the controls would need side by side in one row. */
     int oneRowWidth() const;
@@ -285,6 +303,7 @@ private:
     std::unique_ptr<PositionTable> mainTable;      ///< Sources or speakers.
     std::unique_ptr<PositionTable> virtualTable;   ///< Manual virtual speakers, only while they can be edited.
 
+    HelpBar helpBar;           ///< The window's Hints switch and the explanation.
     int lastRows = 0;          ///< Row count at the last refresh().
     bool syncing = false;      ///< True while the controls are updated from the parameters.
     bool hasVirtualMenu = false;   ///< Whether this window has the virtual speaker menu (the speakers window of a plugin that has virtual speakers).

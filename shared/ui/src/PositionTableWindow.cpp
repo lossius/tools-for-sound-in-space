@@ -859,6 +859,63 @@ void PositionTable::resized()
     table.setBounds (area);
 }
 
+Help PositionTable::helpAt (juce::Point<int> position)
+{
+    if (! table.getBounds().contains (position))
+        return {};
+
+    const int id = table.getHeader().getColumnIdAtX (position.x - table.getX() + table.getViewport()->getViewPositionX());
+    if (id == 0)
+        return {};
+
+    const bool speakers = content != Content::Sources;
+    const auto noun = speakers ? processor.getOutputNoun().toLowerCase() : juce::String ("source");
+    const bool polar = shownMode == SpatialProcessor::CoordinateMode::Polar;
+
+    juce::String text;
+    switch (id)
+    {
+        case indexColumn:   text = "The number of the " + noun + ": the track channel it is."; break;
+        case labelColumn:   text = "A short name of the channel, shown on the pad. Click it to type another."; break;
+        case xColumn:       text = polar ? "Direction from the listener in degrees, counter-clockwise from the front." : "Position across the room in metres: positive is to the right."; break;
+        case yColumn:       text = polar ? "Distance from the listener in metres." : "Position front to back in metres: positive is to the front."; break;
+        case spreadColumn:  text = "How wide the source is, in metres: it is panned as if it filled a circle of this radius."; break;
+        case trimColumn:    text = "Level of the " + noun + " in decibels, on top of the panning."; break;
+        case excludeColumn: text = "Leaves the " + noun + " out of the panning: the others take over its share."; break;
+        case muteColumn:    text = "Silences the " + noun + ". The others keep their levels."; break;
+        case soloColumn:    text = "Only the soloed " + noun + "s are heard."; break;
+        case groupColumn:   text = "The group the " + noun + " belongs to. Groups are made on the pad."; break;
+        default:
+        {
+            const auto columns = extraColumns();
+            if (const int k = id - extraColumn; k >= 0 && k < (int) columns.size())
+                text = columns[(size_t) k].help;
+            break;
+        }
+    }
+
+    auto name = id == excludeColumn ? juce::String ("Exclude") : table.getHeader().getColumnName (id);
+    if (id == indexColumn)
+        name = "Number";
+    return { this, table.getBounds(), name, text };
+}
+
+void PositionTableContent::explain (juce::Component& component, juce::Point<int> position)
+{
+    helpBar.show (findHelp (component, position, this));
+}
+
+void PositionTableContent::mouseEnter (const juce::MouseEvent& e)
+{
+    if (helpBar.isOn() && e.eventComponent != nullptr)
+        explain (*e.eventComponent, e.getPosition());
+}
+
+void PositionTableContent::mouseMove (const juce::MouseEvent& e)
+{
+    mouseEnter (e);
+}
+
 void PositionTable::paintRowBackground (juce::Graphics& g, int, int width, int height, bool selected)
 {
     g.fillAll (selected ? colours::selected : colours::panel);
@@ -983,6 +1040,8 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
 
     countBox = std::make_unique<CountMenu> (*processor.getValueTreeState().getParameter (countParameterId()));
     countBox->setTitle (sources ? juce::String ("Number of sources") : "Number of " + processor.getOutputNoun().toLowerCase() + "s");
+    countBox->setTooltip (sources ? juce::String ("How many of the track's input channels are sources. The others stay silent.")
+                                  : "How many of the track's output channels are " + processor.getOutputNoun().toLowerCase() + "s. The others get no signal.");
     countBox->onCountChanged = [this]
     {
         processor.refreshLayout();
@@ -991,6 +1050,7 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
     addAndMakeVisible (*countBox);
 
     setupButton.setTooltip ("Choose a setup for the " + (sources ? juce::String ("sources") : processor.getOutputNoun().toLowerCase() + "s"));
+    setHelpTitle (setupButton, "Setup");
     setupButton.onClick = [this] { if (onSetupMenu) onSetupMenu (setupButton); };
     addAndMakeVisible (setupButton);
 
@@ -1014,10 +1074,14 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
                 refresh();
             }
         };
+        setHelpTitle (virtualModeBox, "Virtual speakers");
+        virtualLabel.setTooltip (virtualModeBox.getTooltip());
+        setHelpTitle (virtualLabel, "Virtual speakers");
         addAndMakeVisible (virtualModeBox);
     }
 
     // How positions are shown and typed, the same setting as in the main window.
+    setHelpTitle (coordinateSwitch, "Coordinates");
     coordinateSwitch.addItem ("x, y", 1);
     coordinateSwitch.addItem ("Polar", 2);
     coordinateSwitch.setTooltip ("How positions are shown and edited: x and y in metres, or azimuth in degrees "
@@ -1034,6 +1098,7 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
     };
     addAndMakeVisible (coordinateSwitch);
 
+    setHelpTitle (editSwitch, "Edit or View");
     editSwitch.addItem ("Edit", 1);
     editSwitch.addItem ("View", 2);
     editSwitch.setTooltip ("Edit: the positions and values can be changed. View: they are locked (the same setting as in the main window).");
@@ -1066,6 +1131,14 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
 
     mainTable = std::make_unique<PositionTable> (processor, sources ? PositionTable::Content::Sources : PositionTable::Content::Speakers);
     addAndMakeVisible (*mainTable);
+
+    helpBar.onSwitch = [this] (bool on)
+    {
+        processor.setShowHints (on, kind == io::Kind::Sources ? SpatialProcessor::HintsWindow::SourcesTable : SpatialProcessor::HintsWindow::SpeakersTable);
+        refresh();
+    };
+    addAndMakeVisible (helpBar);
+    addMouseListener (this, true);
 
     refresh();
     startTimerHz (10);
@@ -1107,11 +1180,14 @@ int PositionTableContent::getPreferredWidth() const
 int PositionTableContent::getHeightForRows (int rows) const
 {
     return kMargin + kTopBarHeight + (hasSecondRow() ? kTopBarHeight + 6 : 0) + (actionButton != nullptr ? kTopBarHeight + 6 : 0) + PositionTable::kCaptionHeight
-         + PositionTable::kHeaderHeight + rows * PositionTable::kRowHeight + 2 + kMargin;
+         + PositionTable::kHeaderHeight + rows * PositionTable::kRowHeight + 2 + 8 + kHelpHeight + kMargin;
 }
 
 void PositionTableContent::refresh()
 {
+    helpBar.setOn (processor.getShowHints (kind == io::Kind::Sources ? SpatialProcessor::HintsWindow::SourcesTable
+                                                                     : SpatialProcessor::HintsWindow::SpeakersTable));
+
     const juce::ScopedValueSetter<bool> guard (syncing, true);
     bool layoutChanged = false;
 
@@ -1190,6 +1266,9 @@ void PositionTableContent::resized()
         area.removeFromTop (6);
         actionButton->setBounds (area.removeFromTop (kTopBarHeight).removeFromLeft (kActionButtonWidth).reduced (0, 2));
     }
+
+    helpBar.setBounds (area.removeFromBottom (kHelpHeight));
+    area.removeFromBottom (8);
 
     mainTable->setBounds (area.removeFromLeft (mainTable->getPreferredWidth()));
     if (virtualTable != nullptr)

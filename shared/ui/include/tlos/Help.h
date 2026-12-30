@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "tlos/Controls.h"
 #include "tlos/LookAndFeel.h"
 
 namespace tlos
@@ -84,5 +85,43 @@ private:
     Arrow pointer = Arrow::None;        ///< The side with the arrow.
     juce::String heading;               ///< The control's name.
     juce::String body;                  ///< The explanation.
+};
+
+/** The row along the bottom of the settings and table windows: the window's own Hints switch in the lower left corner and, while it is on, what
+    the thing under the mouse is, in the same blue field. The height is fixed, so nothing moves when the switch is used. */
+class HelpBar final : public juce::Component
+{
+public:
+    static constexpr int kSwitchWidth = 80;   ///< Width of the field while it only holds the switch.
+
+    /** Creates the bar, switched off. */
+    HelpBar();
+
+    /** Switches the explanations on or off. @param shouldBeOn  Whether they are on. */
+    void setOn (bool shouldBeOn);
+    /** @return Whether the explanations are on. */
+    bool isOn() const noexcept { return on; }
+    /** Shows an explanation (nothing while switched off). @param help  The explanation; an empty text empties the field. */
+    void show (const Help& help);
+    /** @return The name of what is explained (empty if nothing is). */
+    const juce::String& getTitle() const noexcept { return title; }
+    /** @return The explanation (empty if nothing is explained). */
+    const juce::String& getText() const noexcept { return text; }
+    /** @return The switch. */
+    LampButton& getButton() noexcept { return button; }
+
+    /** Called when the switch is clicked, with the state it asks for. */
+    std::function<void (bool)> onSwitch;
+
+    /** Places the switch in the lower left corner. */
+    void resized() override;
+    /** Draws the field and the explanation. */
+    void paint (juce::Graphics& g) override;
+
+private:
+    LampButton button { "Hints" };   ///< Switches this window's explanations.
+    bool on = false;                 ///< Whether they are on.
+    juce::String title;              ///< The name of what is explained.
+    juce::String text;               ///< Its explanation.
 };
 }

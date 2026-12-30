@@ -35,7 +35,7 @@ const juce::Identifier kRoomHalf { "roomHalfExtent" };
 /// State property: the CoordinateMode as an integer (0 Cartesian, 1 Polar).
 const juce::Identifier kCoordinateMode { "coordinateMode" };
 /// State property: whether the hints overlay is shown (a bool; off if missing).
-const juce::Identifier kShowHints { "showHints" };
+const juce::Identifier kShowHints[] { "showHints", "showSettingsHints", "showSourcesHints", "showSpeakersHints" };   // by HintsWindow
 /// State property: whether OSC listens.
 const juce::Identifier kOscReceive { "oscReceive" };
 /// State property: the port OSC listens on.
@@ -448,14 +448,14 @@ void SpatialProcessor::setCoordinateMode (CoordinateMode mode)
     apvts.state.setProperty (kCoordinateMode, mode == CoordinateMode::Polar ? 1 : 0, nullptr);
 }
 
-bool SpatialProcessor::getShowHints() const
+bool SpatialProcessor::getShowHints (HintsWindow window) const
 {
-    return (bool) apvts.state.getProperty (kShowHints, false);
+    return (bool) apvts.state.getProperty (kShowHints[(int) window], false);
 }
 
-void SpatialProcessor::setShowHints (bool shouldShow)
+void SpatialProcessor::setShowHints (bool shouldShow, HintsWindow window)
 {
-    apvts.state.setProperty (kShowHints, shouldShow, nullptr);
+    apvts.state.setProperty (kShowHints[(int) window], shouldShow, nullptr);
 }
 
 int SpatialProcessor::getEditorWidth() const

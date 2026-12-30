@@ -121,8 +121,9 @@ field. On, the field grows upwards from the switch, which stays in place, and li
 `helpLine`, muted text `helpText`) reads as help and not as a control, and the mouse passes through it.
 
 With Hints on, resting on a control for 0.6 s also shows a **card** in the same tint with its name and what it does, and a thin outline round the
-control: just left of the column for the column's controls, under the buttons of the header. The settings window has a field of fixed height
-along its bottom for the same, and its sliders carry a small mark at the default (always). Cards say what a control does; they name a mouse
+control: just left of the column for the column's controls, under the buttons of the header. The settings window and the table windows have a
+switch of their own in the lower left corner of a row of fixed height along the bottom, which explains what is under the mouse there. Sliders
+carry a 1 px line across them at the default (always), and a slider that does nothing is faded as a whole. Cards say what a control does; they name a mouse
 action only where nothing on screen suggests it.
 
 The list follows the mouse. The heading says what is under the mouse, with its
