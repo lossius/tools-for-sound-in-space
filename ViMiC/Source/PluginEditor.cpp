@@ -31,7 +31,6 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     addSliderRow ("Decrease per metre", ids::kDistanceDbId, " dB", 1, "The exponential law: how many dB the level falls for every metre of distance.");
     addSliderRow ("Minimum distance", ids::kMinDistanceId, " m", 2, "Distances shorter than this count as this long, so that a source close to a microphone is never amplified.");
 
-    addSettingsGroup ("Patterns");
     addSettingsGroup ("Levels");
     addSliderRow ("Direct sound gain", ids::kDirectGainId, " dB", 1, "The gain of the direct sound.");
     addSliderRow ("Output gain", ids::kOutputGainId, " dB", 1, "The gain of all the microphone signals.");
@@ -42,19 +41,15 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     delayBox.addItem ("Relative, cross-fade", 2);
     delayBox.addItem ("Absolute, Doppler", 3);
     delayBox.addItem ("Absolute, cross-fade", 4);
-    delayBox.setTooltip ("Relative: only the differences between the delays to the microphones are rendered (no latency to speak of; a moving source gives small pitch shifts between the channels). "
-                         "Absolute: the true time of flight (a moving source is shifted in pitch: Doppler).\n"
-                         "Smooth: a changing delay is read with an interpolation. Cross-fade: a delay stays as it is until the new one is further away than the fade threshold, and then the two fade into each other "
-                         "(good for sources that move a little or jump; a source that moves all the time gives a series of fades). Switching may click.");
+    delayBox.setTooltip ("What the delays are relative to, and how a change of delay is rendered.");
     delayAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*apvts.getParameter (ids::kDelayModeId), delayBox, nullptr);
     // The menu of four is two choices: what the delays are relative to, and how a change of delay is rendered. The menu stays as the parameter's control (not shown); the switches drive it.
     delayReference.addItem ("Relative", 1);
     delayReference.addItem ("Absolute", 2);
-    delayReference.setTooltip ("Relative: only the differences between the delays to the microphones are rendered (no latency to speak of). Absolute: the true time of flight.");
+    delayReference.setTooltip ("Relative: only the differences between the delays to the microphones, so there is hardly any latency. Absolute: the true time of flight, so a moving source shifts in pitch (Doppler).");
     delayChange.addItem ("Smooth", 1);
     delayChange.addItem ("Cross-fade", 2);
-    delayChange.setTooltip ("Smooth: a changing delay is read with an interpolation (a moving source is shifted in pitch when the delay is absolute: Doppler). "
-                            "Cross-fade: a delay stays as it is until the new one is further away than the fade threshold, and then the two fade into each other.");
+    delayChange.setTooltip ("Smooth: a changing delay is interpolated. Cross-fade: a delay is held until the new one is further away than the fade threshold, then the two fade into each other. Switching may click.");
     const auto chooseDelay = [this]
     {
         if (! syncingDelay)
@@ -80,8 +75,7 @@ ViMiCAudioProcessorEditor::ViMiCAudioProcessorEditor (ViMiCAudioProcessor& p)
     reflectionBox.addItem ("Reflections: off", 1);
     reflectionBox.addItem ("Reflections: 1st order (6)", 2);
     reflectionBox.addItem ("Reflections: 2nd order (24)", 3);
-    reflectionBox.setTooltip ("The early reflections of the shoebox room, as the paths of the images of every source in the walls. Each one is rendered for every microphone, so the cost "
-                              "grows with the order. There is no late reverb: use an external reverb on the outputs.");
+    reflectionBox.setTooltip ("Early reflections from the walls of the room, rendered for every microphone: the cost grows with the order. For late reverb, use a reverb on the outputs.");
     reflectionAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*apvts.getParameter (ids::kReflOrderId), reflectionBox, nullptr);
     // The reflections and the size of the room are essential: they are in the Panning card of the main window (the "Room" card), not in the tabs.
     addRoomDial ("Width", ids::kRoomWidthId, "The size of the room along x. The room is centred on the listener (the origin) and is always drawn on the pad.");
@@ -133,6 +127,8 @@ void ViMiCAudioProcessorEditor::addSliderRow (const juce::String& caption, const
     auto* parameter = vimicProcessor.getValueTreeState().getParameter (parameterId);
     jassert (parameter != nullptr);
     sliderAttachments.push_back (std::make_unique<juce::SliderParameterAttachment> (*parameter, *slider, nullptr));
+
+    slider->getProperties().set ("defaultValue", parameter->convertFrom0to1 (parameter->getDefaultValue()));
 
     // After the attachment, which installs its own text functions: the unit and the decimals.
     slider->textFromValueFunction = [suffix, decimals] (double v)

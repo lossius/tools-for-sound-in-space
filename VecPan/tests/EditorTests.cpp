@@ -5,6 +5,7 @@
     @brief Editor tests for VecPan: the shared controls are present or hidden as intended, the pad drags through the
     parameters, the pad shows the speaker pairs, VBAP links and the polar grid; optional PNG snapshot (pass an output path as argv[1]). */
 
+#include "../../shared/tests/HelpChecks.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/VecPanParameters.h"
 #include "../Source/PluginProcessor.h"
@@ -12,6 +13,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <iostream>
 
 /** Number of failed checks so far; the exit code of main(). */
 static int failures = 0;
@@ -183,6 +185,18 @@ int main (int argc, char** argv)
         juce::PNGImageFormat png;
         CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
         std::printf ("wrote %s\n", out.getFullPathName().toRawUTF8());
+    }
+
+    // With Hints on, every control of the window explains itself.
+    {
+        p.setShowHints (true);
+        editor->syncControls();
+        auto* content = editor->getField().getParentComponent();
+        juce::StringArray missing;
+        tlos::test::findUnexplained (*content, content, &editor->getField(), missing);
+        CHECK (missing.isEmpty());
+        if (! missing.isEmpty())
+            std::cerr << "Without explanation: " << missing.joinIntoString ("; ") << std::endl;
     }
 
     editor.reset();

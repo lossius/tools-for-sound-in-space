@@ -17,6 +17,7 @@ add_library(TlosUI STATIC
     src/SpatialEditor.cpp
     src/LookAndFeel.cpp
     src/Controls.cpp
+    src/Help.cpp
     src/Hints.cpp
     src/SelectionPanel.cpp)
 

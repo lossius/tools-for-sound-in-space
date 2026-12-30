@@ -64,7 +64,8 @@ private:
 
 /** A dial of the style guide: a rotary slider with its value below it and its name below the value. The slider belongs to the
     caller, which sets its range or attaches it to a parameter and keeps it alive as long as the dial. */
-class Dial final : public juce::Component
+class Dial final : public juce::Component,
+                   public juce::TooltipClient
 {
 public:
     static constexpr int kWidth = 76;    ///< Width in pixels.
@@ -81,6 +82,9 @@ public:
 
     /** Lets the slider take the look of the window it is put in (it may have made its value box before). */
     void parentHierarchyChanged() override { dialled.sendLookAndFeelChange(); }
+
+    /** @return The explanation of the slider, so that the caption explains it too. */
+    juce::String getTooltip() override;
 
 private:
     juce::Slider& dialled;  ///< The slider (not owned).

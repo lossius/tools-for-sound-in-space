@@ -45,6 +45,8 @@ SettingsContent::SettingsContent (SpatialProcessor& p) : processor (p), oscPanel
     addAndMakeVisible (resetButton);
 
     addAndMakeVisible (oscPanel);
+    addMouseListener (this, true);
+    showingHelp = processor.getShowHints();
 
     refresh();
     updateLayoutData();
@@ -64,6 +66,12 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
         auto label = std::make_unique<juce::Label> ("", caption);
         addAndMakeVisible (*label);
         labelPointer = label.get();
+        if (const auto* client = dynamic_cast<juce::TooltipClient*> (&control))     // the caption explains like its control
+        {
+            label->setTooltip (dynamic_cast<juce::TooltipClient*> (&control)->getTooltip());
+            if (control.getTitle().isEmpty() && client != nullptr)
+                setHelpTitle (control, caption);
+        }
         pluginCaptions.push_back (std::move (label));
     }
 
@@ -276,7 +284,7 @@ void SettingsContent::updateLayoutData()
         for (const auto& tab : tabs)
             tallest = std::max (tallest, tab.height);
 
-        const int height = 12 + kTabBarHeight + 10 + tallest + 12;
+        const int height = 12 + kTabBarHeight + 10 + tallest + 12 + (showingHelp ? kHelpHeight : 0);
         if (height != preferredHeight)
         {
             preferredHeight = height;
@@ -295,7 +303,8 @@ void SettingsContent::updateLayoutData()
 
     const int height = 12 + (kRowHeight + 4 + kRowHeight)                          // Layout: header and the button
                      + (pluginHeight > 0 ? 10 + pluginHeight : 0)                  // the plugin's rows
-                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12;     // OSC: header and the panel
+                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12      // OSC: header and the panel
+                     + (showingHelp ? kHelpHeight : 0);
 
     if (height != preferredHeight)
     {
@@ -310,11 +319,64 @@ void SettingsContent::updateLayoutData()
 void SettingsContent::refresh()
 {
     resetButton.setEnabled (processor.canEditSources() || processor.canEditSpeakers());
+
+    if (showingHelp != processor.getShowHints())
+    {
+        showingHelp = processor.getShowHints();
+        explainedTitle = explainedText = {};
+        updateLayoutData();
+        resized();
+        repaint();
+    }
+}
+
+void SettingsContent::showHelp (const Help& help)
+{
+    if (help.title != explainedTitle || help.text != explainedText)
+    {
+        explainedTitle = help.title;
+        explainedText = help.text;
+        repaint();
+    }
+}
+
+void SettingsContent::explain (juce::Component& component)
+{
+    if (showingHelp)
+        showHelp (findHelp (component, component.getLocalBounds().getCentre(), this));
+}
+
+void SettingsContent::mouseEnter (const juce::MouseEvent& e)
+{
+    if (showingHelp && e.eventComponent != nullptr)
+        showHelp (findHelp (*e.eventComponent, e.getPosition(), this));
+}
+
+void SettingsContent::mouseMove (const juce::MouseEvent& e)
+{
+    mouseEnter (e);
 }
 
 void SettingsContent::paint (juce::Graphics& g)
 {
     g.fillAll (colours::background);
+
+    // The field that explains the setting under the mouse, along the bottom.
+    if (showingHelp)
+    {
+        const auto box = juce::Rectangle<int> (12, getHeight() - 12 - (kHelpHeight - 8), getWidth() - 24, kHelpHeight - 8);
+        g.setColour (colours::help.withAlpha (1.0f));
+        g.fillRoundedRectangle (box.toFloat(), 10.0f);
+        g.setColour (colours::helpLine);
+        g.drawRoundedRectangle (box.toFloat().reduced (0.5f), 10.0f, 1.0f);
+
+        auto area = box.reduced (12, 5);
+        g.setColour (colours::text);
+        g.setFont (uiFont (12.0f, true));
+        g.drawText (explainedTitle, area.removeFromTop (14), juce::Justification::centredLeft);
+        g.setFont (uiFont (11.5f));
+        g.drawFittedText (explainedText, area, juce::Justification::topLeft, 4, 0.85f);
+    }
 
     // The cards behind the groups of the tab that shows (as in the main window's column).
     if (! tabs.empty())

@@ -5,6 +5,7 @@
     @brief Editor tests for ViMiC: the shared controls are present or hidden as intended, the settings follow the parameters, the tables have the
     yaw and pattern columns and the word "Microphone", the pickup lobes; optional PNG snapshot (pass an output path as argv[1]). */
 
+#include "../../shared/tests/HelpChecks.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/ViMiCParameters.h"
 #include "vimic/Absorption.h"
@@ -13,6 +14,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <iostream>
 #include <numbers>
 
 /** Number of failed checks so far; the exit code of main(). */
@@ -584,6 +586,29 @@ int main (int argc, char** argv)
         selectionOut.deleteFile();
         juce::FileOutputStream selectionStream (selectionOut);
         CHECK (selectionStream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), selectionStream));
+
+        // With Hints on: the field in the pad and a card at a value (<name>-hints.png), and the Settings window with its field (<name>-settings-hints.png).
+        p.setShowHints (true);
+        editor->syncControls();
+        if (auto* exponent = editor->getSelectionPanel().findField ("Exponent"))
+            editor->explain (*exponent);
+        juce::File hintsOut (juce::String (argv[1]).replace (".png", "-hints.png"));
+        hintsOut.deleteFile();
+        juce::FileOutputStream hintsStream (hintsOut);
+        CHECK (hintsStream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), hintsStream));
+        auto& settings = editor->getSettingsContent();
+        settings.refresh();
+        settings.setActiveTab (0);
+        settings.setSize (settings.getWidth(), settings.getPreferredHeight());
+        if (auto* law = editor->getSlider (vimic::params::kDistancePowerId))
+            settings.explain (*law);
+        juce::File settingsOut (juce::String (argv[1]).replace (".png", "-settings-hints.png"));
+        settingsOut.deleteFile();
+        juce::FileOutputStream settingsStream (settingsOut);
+        CHECK (settingsStream.openedOk() && png.writeImageToStream (settings.createComponentSnapshot (settings.getLocalBounds(), true, 1.0f), settingsStream));
+        editor->hideExplanation();
+        p.setShowHints (false);
+        editor->syncControls();
         field.clearSelection();
         setParam (p, vimic::params::micYawId (0), 0.0f);
         setParam (p, vimic::params::micPitchId (1), 0.0f);
@@ -600,6 +625,47 @@ int main (int argc, char** argv)
         juce::FileOutputStream tableStream (tableOut);
         CHECK (tableStream.openedOk() && png.writeImageToStream (window.getContent().createComponentSnapshot (window.getContent().getLocalBounds(), true, 1.0f), tableStream));
         std::printf ("wrote %s\n", tableOut.getFullPathName().toRawUTF8());
+    }
+
+    // With Hints on, every control of the window explains itself.
+    {
+        p.setShowHints (true);
+        editor->syncControls();
+        auto* content = editor->getField().getParentComponent();
+        juce::StringArray missing;
+        tlos::test::findUnexplained (*content, content, &editor->getField(), missing);
+        CHECK (missing.isEmpty());
+        if (! missing.isEmpty())
+            std::cerr << "Without explanation: " << missing.joinIntoString ("; ") << std::endl;
+
+        // The settings window (the tab buttons name themselves): every setting explains itself in the field at the bottom, sliders mark their default, and the field goes with Hints.
+        auto& settings = editor->getSettingsContent();
+        settings.refresh();
+        CHECK (settings.hasHelpField());
+        const int withField = settings.getPreferredHeight();
+        for (int tab = 0; tab < settings.getTabCount(); ++tab)
+        {
+            settings.setActiveTab (tab);
+            juce::StringArray unexplained;
+            tlos::test::findUnexplained (settings, &settings, nullptr, unexplained);
+            CHECK (settings.getTabCount() == 3);
+            for (int i = unexplained.size(); --i >= 0;)
+                if (unexplained[i].contains ("/ Sound /") || unexplained[i].contains ("/ Room /") || unexplained[i].contains ("/ Layout and OSC /"))   // the tabs
+                    unexplained.remove (i);
+            CHECK (unexplained.isEmpty());
+            if (! unexplained.isEmpty())
+                std::cerr << "Settings without explanation: " << unexplained.joinIntoString ("; ") << std::endl;
+        }
+        settings.setActiveTab (0);
+        auto* slider = editor->getSlider (vimic::params::kDistancePowerId);
+        CHECK (slider != nullptr && std::abs ((double) slider->getProperties()["defaultValue"] - 1.0) < 1e-6);
+        settings.explain (*slider);
+        CHECK (settings.getExplainedTitle() == "Distance exponent" && settings.getExplainedText().isNotEmpty());
+        p.setShowHints (false);
+        settings.refresh();
+        CHECK (! settings.hasHelpField() && settings.getExplainedText().isEmpty() && settings.getPreferredHeight() < withField);
+        settings.explain (*slider);
+        CHECK (settings.getExplainedText().isEmpty());
     }
 
     editor.reset();

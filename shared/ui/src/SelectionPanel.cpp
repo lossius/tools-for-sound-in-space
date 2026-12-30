@@ -167,6 +167,7 @@ void SelectionPanel::build (bool forSpeakers)
         d.isAngle = c.isAngle;
         d.presets = c.presets;
         d.isChoice = c.isChoice;
+        d.help = c.help;
         if (d.unit == juce::String (juce::CharPointer_UTF8 (" \xc2\xb0")))
             d.unit = d.unit.trimStart();
         if (d.isChoice)
@@ -207,6 +208,22 @@ void SelectionPanel::build (bool forSpeakers)
             defs.push_back (d);
         }
 
+    // What each value means; the plugin explains its own columns.
+    for (auto& d : defs)
+    {
+        const auto whom = forSpeakers ? processor.getOutputNoun().toLowerCase() : juce::String ("source");
+        switch (d.kind)
+        {
+            case Def::Kind::X:        d.help = "Position across the room in metres: positive is to the right. For several, their centre."; break;
+            case Def::Kind::Y:        d.help = "Position front to back in metres: positive is to the front. For several, their centre."; break;
+            case Def::Kind::Azimuth:  d.help = "Direction from the listener in degrees, counter-clockwise from the front. For several, that of their centre."; break;
+            case Def::Kind::Distance: d.help = "Distance from the listener in metres. For several, that of their centre."; break;
+            case Def::Kind::Spread:   d.help = "How wide the source is, in metres: it is panned as if it filled a circle of this radius."; break;
+            case Def::Kind::Trim:     d.help = "Level of the " + whom + " in decibels, on top of the panning."; break;
+            case Def::Kind::Column:   break;
+        }
+    }
+
     for (size_t i = 0; i < defs.size(); ++i)
     {
         auto f = std::make_unique<ScrubField> (defs[i].title);
@@ -216,7 +233,8 @@ void SelectionPanel::build (bool forSpeakers)
         f->onTyped = [this, i] (const juce::String& text) { type (defs[i], text); };
         if (! defs[i].presets.empty())
             f->onMenu = [this, i] { showPresetMenu (i); };
-        f->onHover = [this] (bool inside) { if (onFieldHover) onFieldHover (inside); };
+        f->setTooltip (defs[i].help);
+        setHelpTitle (*f, defs[i].title);
         addAndMakeVisible (*f);
         fields.push_back (std::move (f));
     }
@@ -455,6 +473,14 @@ void SelectionPanel::paint (juce::Graphics& g)
         }
         g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (centre));
     }
+}
+
+Help SelectionPanel::helpAt (juce::Point<int> position)
+{
+    if (! picture.has_value() || ! pictureArea.contains (position))
+        return {};
+
+    return { this, pictureArea, "Top view", "The pattern and its direction, seen from above. Drag round the middle to turn the selection." };
 }
 
 void SelectionPanel::resized()

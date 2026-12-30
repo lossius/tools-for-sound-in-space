@@ -16,6 +16,7 @@ constexpr int kMargin = 24;                       ///< Outer margin of the windo
 constexpr int kHeaderHeight = 34;                 ///< Height of the header.
 constexpr int kColumnX = kMargin + SpatialEditor::kPadSize + 12;  ///< Left edge of the column of cards.
 constexpr int kColumnWidth = SpatialEditor::kBaseWidth - kColumnX - kMargin;  ///< Width of the column.
+constexpr int kPadTop = kMargin + kHeaderHeight + 12;     ///< Top edge of the pad and the column.
 }
 
 SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponent> padComponent, const juce::String& overlayItemName)
@@ -49,6 +50,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 
     coordinates.addItem ("x, y", 1);
     coordinates.addItem ("Polar", 2);
+    setHelpTitle (coordinates, "Coordinates");
     coordinates.setTooltip ("How positions are shown and typed: x and y in metres, or azimuth (counter-clockwise from the front) and distance");
     coordinates.onChange = [this]
     {
@@ -69,7 +71,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     ungroupButton.onClick = [this] { field->ungroupSelection(); syncControls(); };
     content.addAndMakeVisible (ungroupButton);
 
-    zoomInButton.setTooltip ("Zoom in");
+    zoomInButton.setTooltip ("Zoom in on the pad");
     focusButton.setTooltip ("Show the area that contains the speakers");
     focusButton.onClick = [this] { field->focus(); syncControls(); };
     content.addAndMakeVisible (focusButton);
@@ -83,7 +85,8 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     // The bar over the column.
     channelLabel.setFont (uiFont (13.0f));
     channelLabel.setColour (juce::Label::textColourId, colours::muted);
-    channelLabel.setTooltip ("The channels of the track");
+    setHelpTitle (channelLabel, "Track channels");
+    channelLabel.setTooltip ("The input and output channels of the track the plug-in is on. The host decides them.");
     content.addAndMakeVisible (channelLabel);
 
     oscButton.setTooltip ("OSC: the lamp shows whether it is on. Opens its settings.");
@@ -108,11 +111,14 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     }
     sourceCount.setTitle ("Number of sources");
     speakerCount.setTitle ("Number of " + noun + "s");
+    sourceCount.setTooltip ("How many of the track's input channels are sources. The others stay silent.");
+    speakerCount.setTooltip ("How many of the track's output channels are " + noun + "s. The others get no signal.");
 
     const auto setUpMode = [this] (SegmentedSwitch& choice, const juce::String& what, std::function<void (bool)> apply)
     {
         choice.addItem ("Edit", 1);
         choice.addItem ("View", 2);
+        setHelpTitle (choice, what.substring (0, 1).toUpperCase() + what.substring (1) + "s: Edit or View");
         choice.setTooltip ("Edit: the " + what + " positions can be moved in this window. View: they are locked.");
         choice.onChange = [this, &choice, apply]
         {
@@ -138,7 +144,8 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     {
         auto& button = getSetupButton (kind);
         const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
-        button.setTooltip ("Choose a setup for the " + what);
+        setHelpTitle (button, "Setup of the " + what);
+        button.setTooltip ("The layout of the " + what + ". Choose a built-in or saved setup, or load and save your own. \"Custom\" means it has been changed since.");
         button.onClick = [this, kind] { showSetupMenu (kind, getSetupButton (kind)); };
         content.addAndMakeVisible (button);
     }
@@ -196,6 +203,8 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     virtualLabel.setColour (juce::Label::textColourId, colours::muted);
     virtualLabel.setJustificationType (juce::Justification::centred);
     virtualLabel.setBorderSize ({});
+    virtualLabel.setTooltip (virtualModeBox.getTooltip());
+    setHelpTitle (virtualLabel, "Virtual speakers");
     content.addAndMakeVisible (virtualModeBox);
     content.addAndMakeVisible (virtualLabel);
     virtualModeBox.setVisible (owner.supportsVirtualSpeakers());
@@ -203,9 +212,8 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 
     content.addAndMakeVisible (selectionPanel);
     content.addAndMakeVisible (hints);          // over the pad, so after it
-    content.addAndMakeVisible (hintStrip);
 
-    hintsButton.setTooltip ("Show all the hints over the pad");
+    hintsButton.setTooltip ("Hints for the mouse and the keys on the pad, and explanations of the controls. Click again to switch them off.");
     hintsButton.onClick = [this]
     {
         owner.setShowHints (! owner.getShowHints());
@@ -217,7 +225,14 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     authorLink.setColour (juce::HyperlinkButton::textColourId, colours::muted);
     content.addAndMakeVisible (authorLink);
 
-    selectionPanel.onFieldHover = [this] (bool inside) { overField = inside; updateHints(); };
+    statusLabel.setFont (uiFont (12.0f));
+    statusLabel.setColour (juce::Label::textColourId, colours::text);
+    statusLabel.setBorderSize ({});
+    content.addAndMakeVisible (statusLabel);
+
+    content.addAndMakeVisible (helpOverlay);    // over everything, so last
+    content.addMouseListener (&helpListener, true);
+
     field->onSelectionChanged = [this] { syncControls(); };
     field->onHintChanged = [this] { updateHints(); };
 
@@ -239,6 +254,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 SpatialEditor::~SpatialEditor()
 {
     stopTimer();
+    content.removeMouseListener (&helpListener);
     sourcesTableWindow.reset();
     speakersTableWindow.reset();
     settingsWindow.reset();
@@ -273,6 +289,8 @@ PositionTableWindow& SpatialEditor::showTableWindow (io::Kind kind)
 void SpatialEditor::addPanningDial (const juce::String& caption, juce::Slider& slider)
 {
     dials.push_back (std::make_unique<Dial> (slider, caption));
+    setHelpTitle (slider, caption);
+    setHelpTitle (*dials.back(), caption);
     content.addAndMakeVisible (*dials.back());
     layoutContent();
 }
@@ -356,30 +374,111 @@ void SpatialEditor::syncControls()
     ungroupButton.setEnabled (field->canUngroupSelection());
 
     const bool showingStatus = statusText.isNotEmpty() && juce::Time::getMillisecondCounter() < statusUntil;
-    hintStrip.setStatus (showingStatus ? statusText : juce::String());
+    statusLabel.setText (showingStatus ? statusText : juce::String(), juce::dontSendNotification);
     hintsButton.setLit (owner.getShowHints());
+    if (! owner.getShowHints())
+        helpOverlay.clear();
     selectionPanel.refresh();
     updateHints();
 }
 
 void SpatialEditor::updateHints()
 {
-    auto hint = field->getHint();
-    if (overField) // the mouse is over a value of the Selection card
-    {
-        hint = {};
-        hint.heading = "Selection";
-        hint.groups.push_back ({ "Change a value", { { { "Drag" }, "Up or down to change the value" },
-                                                      { { "Shift", "Drag" }, "Finer steps" },
-                                                      { { "Double-click" }, "Type a value" } } });
-    }
-    hintStrip.setHint (hint);
+    const auto hint = field->getHint();
     hints.setHint (hint);
-    hints.setVisible (owner.getShowHints());
+    hints.setExpanded (owner.getShowHints());
 
-    // The overlay sits in the lower left corner of the pad and is as tall as the hint needs.
-    const int height = std::min (hints.getPreferredHeight(), kPadSize - 20);
-    hints.setBounds (kMargin + 10, kMargin + kHeaderHeight + 12 + kPadSize - 10 - height, HintsPane::kWidth, height);
+    // The field sits in the lower left corner of the pad; the switch stays where it is while the field grows upwards.
+    constexpr int left = kMargin + 8, bottom = kPadTop + kPadSize - 8;
+    const int height = std::min (hints.getPreferredHeight(), kPadSize - 16);
+    hints.setBounds (left, bottom - height, hints.isExpanded() ? HintsPane::kWidth : HintsPane::kCollapsedWidth, height);
+    hintsButton.setBounds (left + 4, bottom - HintsPane::kToggleRow + 4, HintsPane::kCollapsedWidth - 8, HintsPane::kToggleRow - 8);
+}
+
+void SpatialEditor::explain (juce::Component& component, juce::Point<int> position)
+{
+    const auto help = findHelp (component, position, &content);
+    if (! owner.getShowHints() || help.component == nullptr)
+    {
+        helpOverlay.clear();
+        return;
+    }
+
+    // Beside the column of cards: left of it, level with the control. Over the pad's header: under the control.
+    const auto control = content.getLocalArea (help.component, help.area);
+    constexpr int width = HelpOverlay::kWidth, besideColumn = kColumnX - 12 - width;
+    const int height = HelpOverlay::cardHeight (help.text);
+
+    juce::Rectangle<int> card;
+    auto arrow = HelpOverlay::Arrow::None;
+    if (control.getX() >= kColumnX - 4 && control.getY() >= kPadTop)
+    {
+        card = { besideColumn, juce::jlimit (kPadTop, kPadTop + kPadSize - height, control.getCentreY() - height / 2), width, height };
+        arrow = HelpOverlay::Arrow::Right;
+    }
+    else if (control.getX() >= kColumnX - 4)
+    {
+        card = { besideColumn, kPadTop, width, height };     // the bar over the column: nothing under it may be covered
+    }
+    else
+    {
+        card = { juce::jlimit (kMargin, kBaseWidth - kMargin - width, control.getCentreX() - width / 2), control.getBottom() + 10, width, height };
+        arrow = HelpOverlay::Arrow::Top;
+    }
+
+    helpOverlay.show (control, card, arrow, help.title, help.text);
+}
+
+void SpatialEditor::hideExplanation()
+{
+    explanationDue = false;
+    helpOverlay.clear();
+}
+
+void SpatialEditor::restOn (const juce::MouseEvent& e)
+{
+    auto* component = e.eventComponent;
+    const auto help = component != nullptr ? findHelp (*component, e.getPosition(), &content) : Help();
+    if (help.component == nullptr)
+    {
+        restingOn = nullptr;
+        hideExplanation();
+        return;
+    }
+
+    restingPosition = help.component->getLocalPoint (component, e.getPosition());
+    if (help.component == restingOn.getComponent() && help.area == restingArea)
+        return;
+
+    hideExplanation();
+    restingOn = help.component;
+    restingArea = help.area;
+    restingSince = juce::Time::getMillisecondCounter();
+    explanationDue = true;
+}
+
+void SpatialEditor::explainWhenRested()
+{
+    if (explanationDue && restingOn != nullptr && juce::Time::getMillisecondCounter() - restingSince >= (juce::uint32) kHelpDelayMs)
+    {
+        explanationDue = false;
+        explain (*restingOn, restingPosition);
+    }
+}
+
+void SpatialEditor::HelpListener::mouseExit (const juce::MouseEvent& e)
+{
+    // Moving between the parts of one control is not leaving it.
+    if (auto* resting = editor.restingOn.getComponent(); resting != nullptr && resting->getLocalBounds().contains (e.getEventRelativeTo (resting).getPosition()))
+        return;
+
+    editor.restingOn = nullptr;
+    editor.hideExplanation();
+}
+
+void SpatialEditor::HelpListener::mouseDown (const juce::MouseEvent&)
+{
+    editor.hideExplanation();
 }
 
 SettingsWindow& SpatialEditor::showSettingsWindow()
@@ -564,7 +663,7 @@ void SpatialEditor::resized()
 
 void SpatialEditor::layoutContent()
 {
-    constexpr int padTop = kMargin + kHeaderHeight + 12;
+    constexpr int padTop = kPadTop;
     field->setBounds (kMargin, padTop, kPadSize, kPadSize);
 
     // The header over the pad: groups of buttons that end at the pad's right edge.
@@ -618,11 +717,11 @@ void SpatialEditor::layoutContent()
 
     selectionPanel.setBounds (column);
 
-    // The bottom line: the author's link at the left, then the hint strip, and the Hints switch at the right.
+    // Under the pad: the author's link, and beside it the messages.
     constexpr int bottom = padTop + kPadSize + 6;
     authorLink.setBounds (kMargin, bottom, 84, 20);
-    hintsButton.setBounds (kBaseWidth - kMargin - 72, bottom - 2, 72, 24);
-    hintStrip.setBounds (authorLink.getRight() + 16, bottom, hintsButton.getX() - 12 - authorLink.getRight() - 16, 20);
+    statusLabel.setBounds (authorLink.getRight() + 16, bottom, kBaseWidth - kMargin - authorLink.getRight() - 16, 20);
+    helpOverlay.setBounds (content.getLocalBounds());
     updateHints();
     content.repaint();
 }

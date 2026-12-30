@@ -8,6 +8,7 @@
 
 #include "tlos/Controls.h"
 #include "tlos/FieldComponent.h"
+#include "tlos/Help.h"
 #include "tlos/Polar.h"
 #include "tlos/SpatialProcessor.h"
 
@@ -23,8 +24,9 @@ namespace tlos
     A value is changed by dragging it up or down (Shift: ten times finer) or by typing it after a double-click. The position fields move all the members
     together (the shape is kept, and the group stops at the edge of the room); the others change every member by the same amount when dragged
     and set every member to the typed value. Every change goes through the parameters inside change gestures, so one drag is one undo step.
-    The position is X and Y, or Azimuth and Distance while the processor's coordinate mode is Polar (the parameters are always x and y). The card holds no hints: they are in the hint strip. Message thread only. */
-class SelectionPanel final : public juce::Component
+    The position is X and Y, or Azimuth and Distance while the processor's coordinate mode is Polar (the parameters are always x and y). The fields and the picture carry explanations, which the editor shows while Hints is on. Message thread only. */
+class SelectionPanel final : public juce::Component,
+                             public HelpProvider
 {
 public:
     /** Creates the card. @param owner  The processor. @param pad  The pad whose selection is shown; it must outlive the card. */
@@ -53,8 +55,8 @@ public:
     /** @return Whether the picture of the pattern is shown. */
     bool hasPicture() const noexcept { return picture.has_value(); }
 
-    /** Called when the mouse enters (true) or leaves (false) one of the fields, so that the editor can show how to use them in the hint strip. */
-    std::function<void (bool)> onFieldHover;
+    /** @return The explanation of the picture of the pattern, if `position` is in it. @param position  In the card's coordinates. */
+    Help helpAt (juce::Point<int> position) override;
 
     /** Draws the card. */
     void paint (juce::Graphics& g) override;
@@ -86,6 +88,7 @@ private:
         bool isChoice = false;               ///< One of the presets, shown by name.
         Kind kind = Kind::X;                 ///< Which value.
         juce::String title;                  ///< "X", "Spread", "Height", ...
+        juce::String help;                   ///< What the value means.
         juce::String unit;                   ///< " m", " dB", "" ...
         int decimals = 2;                    ///< Decimals shown.
         int column = 0;                      ///< Index into the plugin's columns for Kind::Column.

@@ -70,7 +70,7 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
     │              pad, 700 x 700             │    │ PANNING              │
     │                                         │    │ SELECTION (rest)     │
     └─────────────────────────────────────────┘    └──────────────────────┘
-      hint strip …………………………………   [Hints]  Trond Lossius
+      Trond Lossius   (load and save messages)
 ```
 
 ### Header
@@ -91,10 +91,9 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
   buttons in the title line (grey; red and amber when on). A choice (ViMiC polarity) stands under Trim beside the large pattern picture.
 - **Selection:** takes the rest of the column. Title, what is selected ("Source 2", "Group G1, 3 sources") and the small M and S; then
   the fields, changed by dragging up or down (Shift = finer) or by typing after a double-click. For several members X and Y are the
-  centre of gravity and a dash stands for values that differ. No hint text in the card (the strip explains it on hover).
+  centre of gravity and a dash stands for values that differ. No hint text in the card.
 
-The bottom line, under the pad and the column: the **hint strip** at the left (what is under the mouse and its first gestures, one line, 12 px; import
-and export messages replace it for 5 s), a **Hints** switch (lamp button) and "Trond Lossius", a small link to trondlossius.no, at the right.
+Under the pad: "Trond Lossius", a small link to trondlossius.no, and beside it the messages of loading and saving (5 s).
 
 ## Pad
 
@@ -117,11 +116,16 @@ rectangle selection, G and Shift+G (also Cmd+G and Cmd+Shift+G where the host pa
 
 ## Hints
 
-The one-line strip shows the heading and position and the first three gestures. The **Hints** switch shows the whole list below as an overlay in the
-lower left corner of the pad: a blue-grey tint (`colours::help`, border `helpLine`, muted text `helpText`) so that it reads as help and not as a control;
-the mouse passes through it. The choice is saved with the session (on by default).
+One switch, **Hints** (lamp button, off by default, saved with the session), in the lower left corner of the pad. Off, it is a small blue-grey
+field. On, the field grows upwards from the switch, which stays in place, and lists the gestures below; the tint (`colours::help`, border
+`helpLine`, muted text `helpText`) reads as help and not as a control, and the mouse passes through it.
 
-The list replaces the long tooltip over the pad, and follows the mouse. The heading says what is under the mouse, with its
+With Hints on, resting on a control for 0.6 s also shows a **card** in the same tint with its name and what it does, and a thin outline round the
+control: just left of the column for the column's controls, under the buttons of the header. The settings window has a field of fixed height
+along its bottom for the same, and its sliders carry a small mark at the default (always). Cards say what a control does; they name a mouse
+action only where nothing on screen suggests it.
+
+The list follows the mouse. The heading says what is under the mouse, with its
 position and group. Below, rows of **gesture** (as key caps) and **what it does**, in short groups with a muted
 subheading and clear air above it.
 

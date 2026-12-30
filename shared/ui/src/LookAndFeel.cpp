@@ -60,6 +60,21 @@ LookAndFeel::LookAndFeel()
     setColour (juce::TooltipWindow::outlineColourId, colours::geometry);
 }
 
+void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float position, float minPosition, float maxPosition,
+                                    juce::Slider::SliderStyle style, juce::Slider& slider)
+{
+    juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, position, minPosition, maxPosition, style, slider);
+
+    if (const auto* value = slider.getProperties().getVarPointer ("defaultValue"))
+    {
+        // Under the track of an ordinary slider, at the lower edge of a bar.
+        const float at = slider.getPositionOfValue ((double) *value);
+        const float bottom = style == juce::Slider::LinearBar ? (float) (y + height) : (float) y + 0.5f * (float) height + 11.0f;
+        g.setColour (colours::text.withAlpha (0.75f));
+        g.fillRect (juce::Rectangle<float> (at - 1.0f, bottom - 5.0f, 2.0f, 5.0f));
+    }
+}
+
 void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
                                     float, float, juce::Slider& slider)
 {

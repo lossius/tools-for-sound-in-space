@@ -48,6 +48,7 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
     allLabel.setColour (juce::Label::textColourId, tlos::colours::text);
     addAndMakeVisible (allLabel);
     fillPresetBox (allBox, "Apply to all...");
+    allBox.setTitle ("All walls");
     allBox.setTooltip ("Gives every wall the same surface.");
     allBox.onChange = [this]
     {
@@ -74,6 +75,7 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
 
         auto box = std::make_unique<juce::ComboBox>();
         fillPresetBox (*box, "custom");
+        box->setTitle (vimic::params::wallName (wall) + juce::String (" surface"));
         box->setTooltip ("The surface of this wall. Changing the three values by hand makes it custom.");
         box->onChange = [this, wall]
         {
@@ -96,6 +98,8 @@ AbsorptionPanel::AbsorptionPanel (ViMiCAudioProcessor& p) : processor (p)
             jassert (parameter != nullptr);
             attachments[(size_t) (3 * wall + band)] = std::make_unique<juce::SliderParameterAttachment> (*parameter, *slider, nullptr);
             slider->textFromValueFunction = [] (double v) { return juce::String (v, 1); };
+            slider->getProperties().set ("defaultValue", parameter->convertFrom0to1 (parameter->getDefaultValue()));
+            slider->setTitle (vimic::params::wallName (wall) + juce::String (", ") + (band == 0 ? "low" : band == 1 ? "mid" : "high"));
             addAndMakeVisible (*slider);
             slider->updateText();
             sliders[(size_t) (3 * wall + band)] = std::move (slider);

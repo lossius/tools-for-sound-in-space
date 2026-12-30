@@ -176,7 +176,8 @@ The window is landscape: a large square pad at the left and a column of cards at
   X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern, exponent and polarity), with **M** (mute) and **S** (solo) at the top. Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
   In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it. Drag the picture of the pattern to turn the microphone or source.
 - **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern is drawn and has a menu of the common microphone characteristics. The **Edit / View** switch at the top is the same as in the main window: in View the table is locked.
-- **Hint strip** along the bottom: what is under the mouse with its position and the first gestures for it. The **Hints** switch next to it shows the whole list over the pad.
+- **Hints**, the switch in the lower left corner of the pad (off by default). On, it grows into a list of the mouse and key gestures for what is under the mouse,
+  and resting on any control outside the pad shows a card that explains it. The Settings window then has a field along the bottom that explains the setting under the mouse.
 
 The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
 its links and the share on each speaker it feeds. Sources are round and speakers square; sources or speakers set to **View** are drawn fainter.
@@ -272,7 +273,7 @@ and the source itself keeps its solid inner circle.
 * **Moving** works as before: drag the inner circle without a modifier.
 * **Only the inner circle takes the mouse.** The spread circle is display only, so a source with a large spread
   never gets in the way of other sources inside it. Sources must be set to Edit.
-* The hint strip at the bottom reminds you of the gestures; the Hints switch shows them all.
+* The **Hints** switch in the corner of the pad lists the gestures.
 
 How it sounds: the source is panned not from one point but from its position plus 8 points evenly spaced on
 the circle (the idea of MDAP, multiple-direction amplitude panning), and the squared gains are averaged, so the

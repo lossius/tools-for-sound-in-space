@@ -48,6 +48,10 @@ public:
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
                            float startAngle, float endAngle, juce::Slider& slider) override;
 
+    /** A slider with the property "defaultValue" (in its own units) gets a small mark where that value is. */
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float position, float minPosition, float maxPosition,
+                           juce::Slider::SliderStyle style, juce::Slider& slider) override;
+
     /** A button is a quiet rounded surface; one with the property "segment" is part of a switch and filled when chosen, one with the
         property "flat" sits on a surface that draws itself and only shows where the mouse is. */
     void drawButtonBackground (juce::Graphics& g, juce::Button& button, const juce::Colour& colour,

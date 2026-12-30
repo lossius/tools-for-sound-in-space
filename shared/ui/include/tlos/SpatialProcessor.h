@@ -68,6 +68,7 @@ struct SpeakerColumn
     std::vector<Preset> presets;                  ///< Named values the Selection card offers in a menu next to the number (which can still be set freely). Empty = none.
     bool isElevation = false;                     ///< An angle of tilt in degrees, positive up (ViMiC's pitch): the table draws a dial for it.
     bool isChoice = false;                        ///< The value is one of the presets and is shown by its name (ViMiC's polarity); a drag steps between them.
+    juce::String help;                            ///< What the value means, for the explanation in the window.
 };
 
 /** An action of the panning method that works on all speakers (VecPan: "Place speakers on circle"). The speakers window shows it

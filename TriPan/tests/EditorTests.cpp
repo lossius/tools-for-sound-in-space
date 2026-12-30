@@ -4,6 +4,7 @@
 /** @file EditorTests.cpp
     @brief Editor tests: hit-testing, dragging through the parameters, and an optional PNG snapshot (pass an output path as argv[1]). */
 
+#include "../../shared/tests/HelpChecks.h"
 #include "tlos/Parameters.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
@@ -118,15 +119,18 @@ static void testGroups (const char* snapshotPath)
             CHECK (c->getX() > plane.getRight() && c->getRight() <= TriPanAudioProcessorEditor::kBaseWidth && c->getBottom() <= TriPanAudioProcessorEditor::kBaseHeight);
         CHECK (editor->getSelectionPanel().getBottom() == plane.getBottom() && editor->getSelectionPanel().getHeight() >= 200);
 
-        // The bottom line: the hint strip, the Hints switch and the author's link, in that order, under the pad.
-        CHECK (editor->getHintStrip().getY() >= plane.getBottom() && editor->getHintStrip().getRight() <= editor->getHintsButton().getX() && editor->getHintStrip().getX() >= editor->getAuthorLink().getRight());
-        CHECK (editor->getAuthorLink().getX() == plane.getX() && editor->getHintsButton().getRight() <= TriPanAudioProcessorEditor::kBaseWidth && editor->getAuthorLink().getBottom() <= TriPanAudioProcessorEditor::kBaseHeight);
-        // The overlay is over the lower left corner of the pad (inside it), and the mouse passes through it.
-        CHECK (! editor->getHintsPane().isVisible());   // off until the user switches it on
+        // Under the pad there is only the author's link and the messages. The Hints switch is in the lower left corner of the pad.
+        CHECK (editor->getAuthorLink().getX() == plane.getX() && editor->getStatusLabel().getY() >= plane.getBottom() && editor->getStatusLabel().getX() >= editor->getAuthorLink().getRight());
+        const auto toggle = editor->getHintsButton().getBounds();
+        auto& pane = editor->getHintsPane();
+        CHECK (plane.contains (toggle) && toggle.getX() - plane.getX() < 20 && plane.getBottom() - toggle.getBottom() < 20);
+        CHECK (! pane.isExpanded() && pane.getWidth() == tlos::HintsPane::kCollapsedWidth && pane.getHeight() == tlos::HintsPane::kToggleRow);
+        const int bottom = pane.getBottom();
         editor->getHintsButton().onClick();
-        CHECK (editor->getHintsPane().isVisible() && editor->getHintsPane().getX() >= plane.getX() && editor->getHintsPane().getBottom() <= plane.getBottom());
+        CHECK (pane.isExpanded() && pane.getBottom() == bottom && pane.getHeight() > 100 && plane.contains (pane.getBounds()));
+        CHECK (editor->getHintsButton().getBounds() == toggle);   // the switch stays where it was
         bool clicks = true, childClicks = true;
-        editor->getHintsPane().getInterceptsMouseClicks (clicks, childClicks);
+        pane.getInterceptsMouseClicks (clicks, childClicks);
         CHECK (! clicks && ! childClicks);
     }
 
@@ -711,19 +715,50 @@ static void testSelectionPanel (const char* snapshotPath)
         editor->syncControls();
     }
 
-    // Over a value of the card the strip explains how to use it (the card itself has no hints).
-    panel.findField ("X")->onHover (true);
-    CHECK (editor->getHintStrip().getHint().heading == "Selection" && editor->getHintStrip().getHint().toText().contains ("Type a value"));
-    panel.findField ("X")->onHover (false);
-    CHECK (editor->getHintStrip().getHint().heading != "Selection");
+    // With Hints off nothing is explained.
+    const auto& card = editor->getHelpOverlay();
+    CHECK (! p.getShowHints());
+    editor->explain (*panel.findField ("X"));
+    CHECK (! card.isShowingCard());
 
-    // The hint strip carries the gestures; the overlay can be switched off and the choice is kept in the state.
+    // With Hints on: a value of the Selection card is explained left of the column, a button over the pad below it.
+    p.setShowHints (true);
     editor->syncControls();
-    CHECK (! editor->getHintStrip().getHint().heading.isEmpty());
+    const int columnLeft = field.getRight();
+    for (juce::Component* control : { (juce::Component*) panel.findField ("X"), (juce::Component*) &editor->getTableButton (tlos::io::Kind::Sources),
+                                      (juce::Component*) &editor->getSettingsButton() })
+    {
+        editor->explain (*control);
+        CHECK (card.isShowingCard() && card.getText().isNotEmpty() && card.getTitle().isNotEmpty());
+        if (! card.isShowingCard())
+            std::cerr << "no card: " << typeid (*control).name() << " " << control->getTitle() << " " << control->getBounds().toString() << std::endl;
+        CHECK (card.getCardArea().getRight() < columnLeft + 12 && card.getControlArea().getX() > columnLeft);
+        CHECK (juce::Rectangle<int> (0, 0, TriPanAudioProcessorEditor::kBaseWidth, TriPanAudioProcessorEditor::kBaseHeight).contains (card.getCardArea()));
+    }
+    editor->explain (editor->getZoomInButton());
+    CHECK (card.getCardArea().getY() > card.getControlArea().getBottom() && card.getTitle() == "Zoom In");
+    editor->hideExplanation();
+    CHECK (! card.isShowingCard());
+
+    // Every control of the window has an explanation.
+    {
+        juce::StringArray missing;
+        tlos::test::findUnexplained (*field.getParentComponent(), field.getParentComponent(), &field, missing);
+        CHECK (missing.isEmpty());
+        if (! missing.isEmpty())
+            std::cerr << "Without explanation: " << missing.joinIntoString ("; ") << std::endl;
+    }
+
+    // Switching Hints off takes the card away; the choice is kept in the state.
+    editor->explain (editor->getZoomInButton());
+    p.setShowHints (false);
+    editor->syncControls();
+    CHECK (! card.isShowingCard());
+    CHECK (! editor->getHintsPane().getHint().heading.isEmpty());
     CHECK (! p.getShowHints());   // off by default
     p.setShowHints (true);
     editor->syncControls();
-    CHECK (editor->getHintsPane().isVisible() && editor->getHintsButton().isLit());
+    CHECK (editor->getHintsPane().isExpanded() && editor->getHintsButton().isLit());
     juce::MemoryBlock saved;
     p.getStateInformation (saved);
     TriPanAudioProcessor q;

@@ -31,7 +31,9 @@ std::vector<tlos::OscParameter> DistPanAudioProcessor::getOscParameters() const
 
 std::vector<tlos::SpeakerColumn> DistPanAudioProcessor::getSpeakerColumns() const
 {
-    return { tlos::SpeakerColumn { "Weight", "weight", [] (int i) { return distpan::params::speakerWeightId (i); }, 0.0, 1.0, 1.0, 2 } };
+    tlos::SpeakerColumn weight { "Weight", "weight", [] (int i) { return distpan::params::speakerWeightId (i); }, 0.0, 1.0, 1.0, 2 };
+    weight.help = "How much this speaker takes part: 1 is fully, 0 not at all. Lower values give its share to the others.";
+    return { weight };
 }
 
 std::vector<float> DistPanAudioProcessor::getWeights (const std::vector<int>& channelOf) const

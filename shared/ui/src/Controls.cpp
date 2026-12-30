@@ -57,6 +57,15 @@ void SegmentedSwitch::resized()
 }
 
 //==============================================================================
+juce::String Dial::getTooltip()
+{
+    for (auto* child : getChildren())
+        if (auto* slider = dynamic_cast<juce::Slider*> (child))
+            return slider->getTooltip();
+
+    return {};
+}
+
 Dial::Dial (juce::Slider& slider, const juce::String& name) : dialled (slider)
 {
     dialled.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);

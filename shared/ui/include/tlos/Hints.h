@@ -44,14 +44,17 @@ struct Hint
     bool operator!= (const Hint& other) const { return ! (*this == other); }
 };
 
-/** The hints overlay: all the gestures for what is under the mouse, drawn over the lower left corner of the pad in a blue-grey tint (so that
-    it reads as help and not as a control). The mouse passes through it. */
+/** The Hints field in the lower left corner of the pad, in a blue-grey tint (so that it reads as help and not as a control). Collapsed it is only the
+    surface behind the Hints switch; expanded it grows upwards from there and lists all the gestures for what is under the mouse. The switch
+    itself is a button of the editor that lies over the bottom of the field, so it stays in the same place. The mouse passes through the field. */
 class HintsPane final : public juce::Component
 {
 public:
-    static constexpr int kWidth = 340;   ///< Width in pixels.
+    static constexpr int kWidth = 340;            ///< Width in pixels when expanded.
+    static constexpr int kCollapsedWidth = 80;    ///< Width in pixels when collapsed.
+    static constexpr int kToggleRow = 32;         ///< Height of the row of the switch, and of the collapsed field.
 
-    /** Creates the overlay; the mouse passes through it. */
+    /** Creates the field; the mouse passes through it. */
     HintsPane() { setInterceptsMouseClicks (false, false); }
 
     /** Shows a hint (repaints only if it differs). @param next  What to show. */
@@ -60,42 +63,20 @@ public:
     /** @return The hint shown. */
     const Hint& getHint() const noexcept { return hint; }
 
-    /** @return The height the shown hint needs, in pixels. */
+    /** Expands the field (the hints are listed) or collapses it. @param shouldBeExpanded  Whether to expand it. */
+    void setExpanded (bool shouldBeExpanded);
+
+    /** @return Whether the hints are listed. */
+    bool isExpanded() const noexcept { return expanded; }
+
+    /** @return The height the field needs, in pixels. */
     int getPreferredHeight() const;
 
-    /** Draws the overlay and the hint. */
+    /** Draws the field and, when expanded, the hint. */
     void paint (juce::Graphics& g) override;
 
 private:
-    Hint hint;            ///< What is shown.
-};
-
-/** The hint strip along the bottom of the window: one line with what is under the mouse and the first few gestures for it, as many as fit.
-    A message (the outcome of an import or export) replaces it for a few seconds. */
-class HintStrip final : public juce::Component
-{
-public:
-    /** Shows a hint (repaints only if it differs). @param next  What to show. */
-    void setHint (const Hint& next);
-
-    /** @return The hint shown. */
-    const Hint& getHint() const noexcept { return hint; }
-
-    /** Shows a message in place of the hint. @param message  The message; empty brings the hint back. */
-    void setStatus (const juce::String& message);
-
-    /** @return The message shown, or empty. */
-    const juce::String& getStatus() const noexcept { return status; }
-
-    /** @return The number of gestures that fitted in the last drawing (for tests). */
-    int getShownRows() const noexcept { return shownRows; }
-
-    /** Draws the line. */
-    void paint (juce::Graphics& g) override;
-
-private:
-    Hint hint;               ///< What is shown.
-    juce::String status;     ///< The message that replaces the hint.
-    int shownRows = 0;       ///< How many gestures fitted in the last drawing.
+    Hint hint;                 ///< What is shown.
+    bool expanded = false;     ///< Whether the hints are listed.
 };
 }
