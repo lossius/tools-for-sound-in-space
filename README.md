@@ -169,7 +169,7 @@ The window is landscape: a large square pad at the left and a column of cards at
 
 - **Above the pad:** the **Show** menu (the plugin's own drawing, links and levels), **x, y / Polar**, **Group** / **Ungroup** and the zoom buttons.
   Over the column: the channels of the track, **OSC** (its lamp shows whether it is on) and **Settings**.
-- **Sources** and **Speakers** cards: how many are in use, **Edit / View**, and the buttons **Import**, **Export** and **Table**.
+- **Sources** and **Speakers** cards: the current **setup** (see *Setups*), how many are in use, **Edit / View**, and the buttons **Import**, **Export** and **Table**.
 - **Panning** card: the dials of the plugin (room size, outside rolloff; DistPan: **DBAP rolloff** and **DBAP blur**; VecPan: **Centre radius** and
   **Place speakers on circle**) and, in TriPan, the virtual speakers menu.
 - **Selection** card: the values of the selected sources or speakers (a group or a selection shows the centre of gravity and a dash where values differ):
@@ -384,6 +384,29 @@ position to **Edit** (can be dragged in the window) and **View** (locked against
 are set to Edit and speakers to View. The choice is saved with the session. It only affects the
 window: automation from the host can still move everything.
 
+## Setups
+
+The button in the Sources card and in the Speakers (ViMiC: Microphones) card shows the current setup and opens a menu of ready-made ones, compiled
+into the plug-ins, so nothing needs to be installed. Setups that fit the track are listed by channel count, those that need more in a submenu; at
+the right of each name is its channel order (for example `L R C LFE Lss Rss Lrs Rrs`). A setup with fewer channels than the track uses the first
+ones and sets the number of speakers or sources. The name reads **Custom** once something differs from the setup.
+
+- **Speakers:** stereo, quad, 5.1 (SMPTE and film order), 7.1 (Dolby and WAVE order), 5.1.4, 7.1.4, hexagons, octagons, grids, a corridor and
+  irregular layouts. The LFE and, in 5.1.4 and 7.1.4, the height speakers are excluded from the panning.
+- **Microphones (ViMiC):** stereo AB, XY, ORTF, NOS and Blumlein, Decca tree, IRT cross, OCT surround, Fukada tree, Hamasaki square, 5.1 and 7.1
+  cardioids, rings, Atmos 5.1.4 and 7.1.4, and an approximation of the 2L cube.
+- **Sources:** every speaker layout can be used as a source setup (the LFE is muted; ViMiC places them at half the size), and two arrangements are
+  computed for the track's channel count: **Ring** and **Front arc**.
+
+A new plug-in instance starts with a setup that suits its channel count (stereo, quad, 5.1, octagon, 7.1.4, otherwise a ring; ViMiC the matching
+microphones) and follows the channel count of the track until you change something.
+
+**Save current setup…** writes your own setups, which appear under **My setups**. They live in `~/Library/Audio/Presets/Trond Lossius/` (macOS) or
+`Documents\Trond Lossius\` (Windows), in the folders `Speakers`, `Microphones` and `Sources`.
+
+Channels have short **labels** (L, LFE, Lss), taken from the setup or file, shown on the pad, in the Selection card and in the Label column of the
+tables, where they can be edited.
+
 ## Saving and loading positions
 **Import** and **Export** with the buttons in the headers of the Sources and Speakers cards save and load source and speaker positions as XML files, with a
 file dialog each time. Sources and speakers are separate files:
@@ -404,6 +427,8 @@ a speaker file restores the setting (and the manual list), replacing the current
 attribute, such as one written by an earlier version, leaves the virtual speaker setting alone.
 The presets in `layouts/speakers/` say `virtual="auto"`, so loading one switches back to Auto, except the `-virtual-centres` ones, which bring their own manual virtual speakers.
 
+The optional attribute `label` names a channel (at most 4 characters). A load replaces all labels of its kind.
+
 The optional attributes `trim` (dB), `mute`, `solo` (0 or 1) and, for speakers, `excluded` (0 or 1) carry the settings above.
 They are written for every entry as soon as one entry has a non-default value. An import where at least one entry has an
 attribute defines it for every channel (channels not in the file go back to the default); a file without it leaves things as they are.
@@ -415,15 +440,18 @@ line says so). Importing sources never changes "Number of Sources". Import and e
 kind is set to Edit or View.
 
 ## Speaker presets
-The `layouts/speakers/` folder has ready-made speaker layouts in the same XML format. Load one with
-"Import speakers…" (Import button). Number of Speakers is adjusted to
-the preset automatically when the track has enough outputs. Angles are azimuths clockwise from the front and speakers are on a 5 m circle. The 5.1 and 7.1
-presets have the usual channel order (L, R, C, LFE, Ls, Rs ...); the LFE is placed halfway between you and the centre speaker
-and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker table, or
-right-click it on the pad) if you want it to be fed.
+The `layouts/speakers/` folder holds the speaker layouts of the setup menu, in the same XML format (they can also be loaded with **Import**).
+Angles are azimuths clockwise from the front and speakers are on a 5 m circle. In the surround presets the LFE is placed halfway between you
+and the centre speaker and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker
+table, or right-click it on the pad) if you want it to be fed.
 
 | File | Speakers | Layout |
 |---|---|---|
+| `Stereo.xml` | 2 | L, R at -30, 30 degrees |
+| `5.1-film.xml` | 5 | as `5.1.xml` in the order L, C, R, Ls, Rs, LFE |
+| `7.1-wave.xml` | 7 | as `7.1.xml` in the order L, R, C, LFE, Lrs, Rrs, Lss, Rss |
+| `5.1.4.xml`, `7.1.4.xml` | 5 / 7 | the Atmos beds; the four height channels are excluded |
+| `Irregular-8.xml` | 8 | unevenly spread positions (fixed seed) |
 | `Quad.xml` | 4 | FL, FR, BL, BR at -45, 45, -135, 135 degrees |
 | `5.1.xml` | 5 | L, R, C, Ls, Rs at -30, 30, 0, -110, 110 degrees |
 | `7.1.xml` | 7 | L, R, C, Lss, Rss, Lrs, Rrs at -30, 30, 0, -90, 90, -150, 150 degrees |

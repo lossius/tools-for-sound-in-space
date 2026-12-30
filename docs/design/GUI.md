@@ -84,7 +84,8 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
 
 ### Cards
 
-- **Sources** and **Speakers:** title and the Import, Export and Table buttons; then the count menu and the Edit/View switch.
+- **Sources** and **Speakers:** title and the Import, Export and Table buttons; then the setup button across the card (the current setup, or "Custom";
+  it opens the menu of setups); then the count menu and the Edit/View switch.
 - **Panning:** room size, the dials of the panning method (TriPan: outside rolloff), and the virtual speaker menu.
 - **Selection:** takes the rest of the column. Title and what is selected ("Source 2", "Group G1, 3 sources"); then fields in two columns
   (X, Y, Spread, the plugin's own, Trim) that are changed by dragging up or down (Shift = finer) or by typing after a double-click. For several
