@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriPanSpeakers version="1" count="8" virtual="auto" name="Irregular, 8" order="60">
+  <!-- 8 irregular positions: 8 speakers at unevenly spread positions, as in an installation (fixed seed) -->
+  <Speaker index=" 1" x=" -4.695" y=" -2.091"/>
+  <Speaker index=" 2" x=" -1.545" y=" -4.211"/>
+  <Speaker index=" 3" x="  1.534" y="  2.574"/>
+  <Speaker index=" 4" x=" -5.101" y="  1.407"/>
+  <Speaker index=" 5" x="  0.663" y=" -2.774"/>
+  <Speaker index=" 6" x="  3.559" y=" -0.037"/>
+  <Speaker index=" 7" x=" -3.386" y=" -4.953"/>
+  <Speaker index=" 8" x="  2.177" y=" -2.860"/>
+</TriPanSpeakers>

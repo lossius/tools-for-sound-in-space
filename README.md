@@ -22,9 +22,9 @@ with constant overall intensity.
 | `DistPan/` | DistPan: `core/` (the DBAP gain law, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
 | `VecPan/` | VecPan: `core/` (the 2D VBAP gain law, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
 | `ViMiC/` | ViMiC: `core/` (virtual microphone model and interpolated delay lines, JUCE-free), `Source/`, `tests/`, and `DESIGN.md`, the design note |
-| `microphone setups/` | Ready-made microphone setups (XML) for ViMiC |
+| `layouts/microphones/` | Ready-made microphone setups (XML) for ViMiC |
 | `TriPan/` | TriPan itself: `core/` (triangulation and gains, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
-| `speaker layouts/` | Ready-made speaker layouts (XML) that any plugin of the family can import |
+| `layouts/speakers/` | Ready-made speaker layouts (XML) that any plugin of the family can import |
 
 More plugins will sit next to the others, reusing `shared/`.
 The built plug-ins end up in `<build folder>/<plugin>/<plugin>_artefacts/`.
@@ -113,7 +113,7 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   On the pad such a source shows its radiation lobe and an arrow along its yaw. (The manual's "center" and "follow" orientation modes and a free-hand directivity curve are not done.)
 - The pad draws the pickup lobe of every microphone, turned by its yaw. In the microphone table (and in the files, as `yaw` and `pattern`) every microphone has its **Yaw** and **Pattern**. The default
   layout points the microphones outwards. The spread of the sources and the outside rolloff are not used by ViMiC and are hidden.
-- `microphone setups/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 7.1.4 and 5.1.4 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
+- `layouts/microphones/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 7.1.4 and 5.1.4 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
 - **Early reflections** (the room): with **Reflections** set to 1st or 2nd order the shoebox room adds, for every source and microphone, the paths of the images of the source in the walls: 6 reflections of the first order and 18 of the second (so up to 25 paths for each pair, counting the direct sound). Every reflection has its own delay and its own gain (the distance law, the
   microphone's pattern for the direction it arrives from, the source's pattern for the direction it left in, and the **1st / 2nd order gain**), and is coloured by the **absorption of the walls** it hits: every wall has an absorption in percent of the energy in a low, a middle and a high band (the crossovers are settings) and a surface preset (concrete, glass, wood, carpet, drywall, audience, ...), with "Apply to all". The reflections also go
   through the damping of the air (**Air absorption**, a low-pass). The room is centred on the listener and drawn on the pad while the reflections are on; its size is set in metres, the height too (sources and microphones are at their own heights). A source or microphone outside the walls fades its reflections out over half a metre. **Render threshold** leaves out the weakest reflections to save processing time. Needs memory for the filtered
@@ -402,7 +402,7 @@ the file lists your own virtual speakers as `<VirtualSpeaker>` entries (at most 
 there is nothing more to store, because automatic virtual speakers are recomputed from the real ones. Importing
 a speaker file restores the setting (and the manual list), replacing the current one. A file without the
 attribute, such as one written by an earlier version, leaves the virtual speaker setting alone.
-The presets in `speaker layouts/` say `virtual="auto"`, so loading one switches back to Auto, except the `-virtual-centres` ones, which bring their own manual virtual speakers.
+The presets in `layouts/speakers/` say `virtual="auto"`, so loading one switches back to Auto, except the `-virtual-centres` ones, which bring their own manual virtual speakers.
 
 The optional attributes `trim` (dB), `mute`, `solo` (0 or 1) and, for speakers, `excluded` (0 or 1) carry the settings above.
 They are written for every entry as soon as one entry has a non-default value. An import where at least one entry has an
@@ -415,7 +415,7 @@ line says so). Importing sources never changes "Number of Sources". Import and e
 kind is set to Edit or View.
 
 ## Speaker presets
-The `speaker layouts/` folder has ready-made speaker layouts in the same XML format. Load one with
+The `layouts/speakers/` folder has ready-made speaker layouts in the same XML format. Load one with
 "Import speakers…" (Import button). Number of Speakers is adjusted to
 the preset automatically when the track has enough outputs. Angles are azimuths clockwise from the front and speakers are on a 5 m circle. The 5.1 and 7.1
 presets have the usual channel order (L, R, C, LFE, Ls, Rs ...); the LFE is placed halfway between you and the centre speaker

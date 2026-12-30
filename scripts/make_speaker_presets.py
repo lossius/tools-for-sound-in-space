@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 Trond Lossius
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Generates the speaker layout presets in "speaker layouts/" (TriPan speaker XML files).
+"""Generates the speaker layout presets in "layouts/speakers/" (TriPan speaker XML files).
 
 Run from anywhere:  python3 scripts/make_speaker_presets.py
 
@@ -17,7 +17,7 @@ import random
 from pathlib import Path
 
 RADIUS = 5.0
-OUT = Path(__file__).resolve().parent.parent / "speaker layouts"
+OUT = Path(__file__).resolve().parent.parent / "layouts" / "speakers"
 
 
 def polar(azimuth_deg, radius=RADIUS):
@@ -36,7 +36,7 @@ def number(v):
     return text.rjust(7)
 
 
-def write(name, title, description, points, virtual_speakers=None, excluded=()):
+def write(name, title, description, points, virtual_speakers=None, excluded=(), labels=(), order=50, menu=None):
     """Writes one preset. Without virtual_speakers the file says virtual="auto" (loading a preset switches the
     virtual speakers to Auto, which most layouts are designed for). With a list of positions it says
     virtual="manual" and lists them as <VirtualSpeaker> entries, like the plugin's own export. `excluded` is a list of
@@ -44,11 +44,12 @@ def write(name, title, description, points, virtual_speakers=None, excluded=()):
     as in the plugin's own export)."""
     lines = ['<?xml version="1.0" encoding="UTF-8"?>', ""]
     mode = "auto" if virtual_speakers is None else "manual"
-    lines.append(f'<TriPanSpeakers version="1" count="{len(points)}" virtual="{mode}">')
+    lines.append(f'<TriPanSpeakers version="1" count="{len(points)}" virtual="{mode}" name="{menu or title}" order="{order}">')
     lines.append(f"  <!-- {title}: {description} -->")
     for i, (x, y) in enumerate(points, start=1):
         flag = f' excluded="{1 if i in excluded else 0}"' if excluded else ""
-        lines.append(f'  <Speaker index="{str(i).rjust(2)}" x="{number(x)}" y="{number(y)}"{flag}/>')
+        label = f' label="{labels[i - 1]}"' if labels else ""
+        lines.append(f'  <Speaker index="{str(i).rjust(2)}" x="{number(x)}" y="{number(y)}"{label}{flag}/>')
     for i, (x, y) in enumerate(virtual_speakers or [], start=1):
         lines.append(f'  <VirtualSpeaker index="{str(i).rjust(2)}" x="{number(x)}" y="{number(y)}"/>')
     lines.append("</TriPanSpeakers>")
@@ -92,33 +93,56 @@ def main():
     OUT.mkdir(exist_ok=True)
 
     write("Quad", "Quad", "FL, FR, BL, BR at -45, 45, -135, 135 degrees",
-          circle([-45, 45, -135, 135]))
+          circle([-45, 45, -135, 135]), labels="FL FR BL BR".split(), order=10, menu="Quad")
+
+    write("Stereo", "Stereo", "L and R at -30 and 30 degrees", circle([-30, 30]), labels=["L", "R"], order=10)
 
     lfe = (0.0, RADIUS / 2)
 
     write("5.1", "5.1 (ITU-R BS.775)",
           "L, R, C, LFE, Ls, Rs; the speakers at -30, 30, 0, -110, 110 degrees; the LFE (4) is excluded from the panning",
-          circle([-30, 30, 0]) + [lfe] + circle([-110, 110]), excluded=(4,))
+          circle([-30, 30, 0]) + [lfe] + circle([-110, 110]), excluded=(4,),
+          labels="L R C LFE Ls Rs".split(), order=10, menu="5.1 (SMPTE order)")
+
+    write("5.1-film", "5.1, film order", "L, C, R, Ls, Rs, LFE; the LFE (6) is excluded from the panning",
+          circle([-30, 0, 30, -110, 110]) + [lfe], excluded=(6,), labels="L C R Ls Rs LFE".split(), order=11, menu="5.1 (film order)")
 
     write("7.1", "7.1",
           "L, R, C, LFE, Lss, Rss, Lrs, Rrs; the speakers at -30, 30, 0, -90, 90, -150, 150 degrees; the LFE (4) is excluded from the panning",
-          circle([-30, 30, 0]) + [lfe] + circle([-90, 90, -150, 150]), excluded=(4,))
+          circle([-30, 30, 0]) + [lfe] + circle([-90, 90, -150, 150]), excluded=(4,),
+          labels="L R C LFE Lss Rss Lrs Rrs".split(), order=30, menu="7.1 (Dolby order)")
+
+    write("7.1-wave", "7.1, WAVE order", "L, R, C, LFE, Lrs, Rrs, Lss, Rss (rears before sides); the LFE (4) is excluded from the panning",
+          circle([-30, 30, 0]) + [lfe] + circle([-150, 150, -90, 90]), excluded=(4,),
+          labels="L R C LFE Lrs Rrs Lss Rss".split(), order=31, menu="7.1 (WAVE order)")
+
+    # Atmos beds in a plane: the height channels are excluded, as these plug-ins would treat them as ear-level speakers.
+    tops = circle([-45, 45, -135, 135])
+    write("5.1.4", "5.1.4", "L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr; the LFE and the four height channels are excluded",
+          circle([-30, 30, 0]) + [lfe] + circle([-110, 110]) + tops, excluded=(4, 7, 8, 9, 10),
+          labels="L R C LFE Ls Rs Ltf Rtf Ltr Rtr".split(), order=10, menu="5.1.4 (heights off)")
+    write("7.1.4", "7.1.4", "L, R, C, LFE, Lss, Rss, Lrs, Rrs, Ltf, Rtf, Ltr, Rtr; the LFE and the four height channels are excluded",
+          circle([-30, 30, 0]) + [lfe] + circle([-90, 90, -150, 150]) + tops, excluded=(4, 9, 10, 11, 12),
+          labels="L R C LFE Lss Rss Lrs Rrs Ltf Rtf Ltr Rtr".split(), order=10, menu="7.1.4 (heights off)")
+
+    write("Irregular-8", "8 irregular positions", "8 speakers at unevenly spread positions, as in an installation (fixed seed)",
+          random_layout(8, seed=20261230), order=60, menu="Irregular, 8")
 
     write("Hexagon-front-centre", "Hexagon, speaker at front centre",
           "6 speakers every 60 degrees clockwise from the front (0, 60, 120, 180, 240, 300)",
-          circle([0, 60, 120, 180, 240, 300]))
+          circle([0, 60, 120, 180, 240, 300]), order=21)
 
     write("Hexagon-symmetric", "Hexagon, symmetric about the front",
           "6 speakers at -30, 30, 90, 150, -150, -90 degrees (clockwise from front-left)",
-          circle([-30, 30, 90, 150, -150, -90]))
+          circle([-30, 30, 90, 150, -150, -90]), order=20)
 
     write("Octagon-front-centre", "Octagon, speaker at front centre",
           "8 speakers every 45 degrees clockwise from the front",
-          circle([0, 45, 90, 135, 180, 225, 270, 315]))
+          circle([0, 45, 90, 135, 180, 225, 270, 315]), order=21)
 
     write("Octagon-symmetric", "Octagon, symmetric about the front",
           "8 speakers at -22.5, 22.5, 67.5, 112.5, 157.5, -157.5, -112.5, -67.5 degrees",
-          circle([-22.5, 22.5, 67.5, 112.5, 157.5, -157.5, -112.5, -67.5]))
+          circle([-22.5, 22.5, 67.5, 112.5, 157.5, -157.5, -112.5, -67.5]), order=20)
 
     write("Grid-3x3", "3x3 grid", "9 speakers on a square grid spanning +-5 m, numbered row by row from the front-left",
           grid(3))

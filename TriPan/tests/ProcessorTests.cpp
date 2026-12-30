@@ -498,7 +498,7 @@ static void testUnusedSpeakersAreSilentImmediately()
     CHECK (energy > 1.0);
 }
 
-/** The speaker layouts in "speaker layouts/" must import cleanly and give a usable triangulation. */
+/** The speaker layouts in "layouts/speakers/" must import cleanly and give a usable triangulation. */
 static void testSpeakerPresets (const juce::File& dir)
 {
     struct Expected { const char* file; int count; int manualVirtual; }; // manualVirtual 0: the file says virtual="auto"
@@ -508,7 +508,9 @@ static void testSpeakerPresets (const juce::File& dir)
                                   { "Grid-3x3.xml", 9, 0 }, { "Grid-4x4.xml", 16, 0 }, { "Random-16.xml", 16, 0 },
                                   { "Grid-3x3-virtual-centres.xml", 9, 4 }, { "Grid-4x4-virtual-centres.xml", 16, 9 },
                                   { "Corridor-8x2.xml", 16, 0 }, { "Corridor-8x2-virtual-centres.xml", 16, 7 },
-                                  { "Grid-8x8.xml", 64, 0 }, { "Grid-8x8-virtual-centres.xml", 64, 49 } };
+                                  { "Grid-8x8.xml", 64, 0 }, { "Grid-8x8-virtual-centres.xml", 64, 49 },
+                                  { "Stereo.xml", 2, 0 }, { "5.1-film.xml", 6, 0 }, { "7.1-wave.xml", 8, 0 }, { "5.1.4.xml", 10, 0 },
+                                  { "7.1.4.xml", 12, 0 }, { "Irregular-8.xml", 8, 0 } };
 
     CHECK (dir.isDirectory());
     CHECK (dir.findChildFiles (juce::File::findFiles, false, "*.xml").size() == (int) std::size (expected));
@@ -547,7 +549,7 @@ static void testSpeakerPresets (const juce::File& dir)
         CHECK (minDistance > 1.0);
 
         const tripan::Triangulation tri (pts);
-        CHECK (! tri.triangles().empty());
+        CHECK (e.count < 3 || ! tri.triangles().empty());
 
         // A virtual speaker at the centre of a cell: its four nearest real speakers (the corners) are equally far away.
         for (const auto& v : p.getManualVirtualSpeakers())

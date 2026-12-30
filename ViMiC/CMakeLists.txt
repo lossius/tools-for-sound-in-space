@@ -61,7 +61,7 @@ target_link_libraries(ViMiCProcessorTests
         juce::juce_audio_utils
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
-add_test(NAME ViMiCProcessorTests COMMAND ViMiCProcessorTests "${CMAKE_SOURCE_DIR}/speaker layouts" "${CMAKE_SOURCE_DIR}/microphone setups")
+add_test(NAME ViMiCProcessorTests COMMAND ViMiCProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers" "${CMAKE_SOURCE_DIR}/layouts/microphones")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
 add_executable(ViMiCEditorTests tests/EditorTests.cpp)

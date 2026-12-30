@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriPanSpeakers version="1" count="6" virtual="auto" name="5.1 (SMPTE order)" order="10">
+  <!-- 5.1 (ITU-R BS.775): L, R, C, LFE, Ls, Rs; the speakers at -30, 30, 0, -110, 110 degrees; the LFE (4) is excluded from the panning -->
+  <Speaker index=" 1" x=" -2.500" y="  4.330" label="L" excluded="0"/>
+  <Speaker index=" 2" x="  2.500" y="  4.330" label="R" excluded="0"/>
+  <Speaker index=" 3" x="  0.000" y="  5.000" label="C" excluded="0"/>
+  <Speaker index=" 4" x="  0.000" y="  2.500" label="LFE" excluded="1"/>
+  <Speaker index=" 5" x=" -4.698" y=" -1.710" label="Ls" excluded="0"/>
+  <Speaker index=" 6" x="  4.698" y=" -1.710" label="Rs" excluded="0"/>
+</TriPanSpeakers>

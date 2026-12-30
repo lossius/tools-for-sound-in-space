@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriPanSpeakers version="1" count="8" virtual="auto" name="7.1 (WAVE order)" order="31">
+  <!-- 7.1, WAVE order: L, R, C, LFE, Lrs, Rrs, Lss, Rss (rears before sides); the LFE (4) is excluded from the panning -->
+  <Speaker index=" 1" x=" -2.500" y="  4.330" label="L" excluded="0"/>
+  <Speaker index=" 2" x="  2.500" y="  4.330" label="R" excluded="0"/>
+  <Speaker index=" 3" x="  0.000" y="  5.000" label="C" excluded="0"/>
+  <Speaker index=" 4" x="  0.000" y="  2.500" label="LFE" excluded="1"/>
+  <Speaker index=" 5" x=" -2.500" y=" -4.330" label="Lrs" excluded="0"/>
+  <Speaker index=" 6" x="  2.500" y=" -4.330" label="Rrs" excluded="0"/>
+  <Speaker index=" 7" x=" -5.000" y="  0.000" label="Lss" excluded="0"/>
+  <Speaker index=" 8" x="  5.000" y="  0.000" label="Rss" excluded="0"/>
+</TriPanSpeakers>
