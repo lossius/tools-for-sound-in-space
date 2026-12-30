@@ -141,6 +141,23 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
         }
     }
 
+    for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
+    {
+        auto& button = getSetupButton (kind);
+        const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
+        button.setTooltip ("Choose a setup for the " + what);
+        button.onClick = [this, kind]
+        {
+            createSetupMenu (kind).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (getSetupButton (kind)),
+                                                  [safe = juce::Component::SafePointer<SpatialEditor> (this), kind] (int item)
+                                                  {
+                                                      if (safe != nullptr && item != 0)
+                                                          safe->chooseSetupItem (kind, item);
+                                                  });
+        };
+        content.addAndMakeVisible (button);
+    }
+
     // The Panning card. First the room: how far the pad reaches and where dragged sources and speakers stop (same for
     // every plugin).
     roomSlider.setRange (params::kMinRoomHalf, params::kMaxRoomHalf, 0.5);
@@ -341,6 +358,7 @@ void SpatialEditor::syncControls()
     {
         const auto* window = getTableWindow (kind);
         getTableButton (kind).setToggleState (window != nullptr && window->isVisible(), juce::dontSendNotification);
+        getSetupButton (kind).setButtonText (owner.getSetupName (kind == io::Kind::Speakers));
     }
 
     const int channelsIn  = std::min (owner.getTotalNumInputChannels(),  tlos::kMaxChannels);
@@ -474,19 +492,20 @@ juce::Result SpatialEditor::importPositionsFrom (io::Kind kind, const juce::File
 
 namespace
 {
-/** The folder last used in a file dialog (starts at the user's Documents folder), shared by all dialogs. */
-juce::File& lastDirectory()
+/** @return Where a file dialog starts: the folder of the user's setups of that kind, else the Documents folder. */
+juce::File dialogDirectory (const SpatialProcessor& processor, io::Kind kind)
 {
-    static juce::File dir = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
-    return dir;
+    const auto folder = processor.getSetupFolder (kind == io::Kind::Speakers);
+    return folder.isDirectory() ? folder : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
 }
 }
 
 void SpatialEditor::chooseFileAndExport (io::Kind kind)
 {
     const auto name = io::describe (kind);
+    owner.getSetupFolder (kind == io::Kind::Speakers).createDirectory(); // created when something is first saved
     fileChooser = std::make_unique<juce::FileChooser> ("Export " + name + " positions",
-                                                       lastDirectory().getChildFile (owner.getName() + "-" + name + "s.xml"),
+                                                       dialogDirectory (owner, kind).getChildFile (owner.getName() + "-" + name + "s.xml"),
                                                        "*.xml", true, false, this);
 
     const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
@@ -501,7 +520,6 @@ void SpatialEditor::chooseFileAndExport (io::Kind kind)
         if (! file.hasFileExtension ("xml"))
             file = file.withFileExtension ("xml");
 
-        lastDirectory() = file.getParentDirectory();
         const auto result = safe->exportPositionsTo (kind, file);
         if (result.failed())
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export failed", result.getErrorMessage());
@@ -511,7 +529,7 @@ void SpatialEditor::chooseFileAndExport (io::Kind kind)
 void SpatialEditor::chooseFileAndImport (io::Kind kind)
 {
     const auto name = io::describe (kind);
-    fileChooser = std::make_unique<juce::FileChooser> ("Import " + name + " positions", lastDirectory(), "*.xml", true, false, this);
+    fileChooser = std::make_unique<juce::FileChooser> ("Import " + name + " positions", dialogDirectory (owner, kind), "*.xml", true, false, this);
 
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
 
@@ -521,7 +539,6 @@ void SpatialEditor::chooseFileAndImport (io::Kind kind)
         if (safe == nullptr || file == juce::File())
             return;
 
-        lastDirectory() = file.getParentDirectory();
         const auto result = safe->importPositionsFrom (kind, file);
         if (result.failed())
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import failed", result.getErrorMessage());
@@ -557,6 +574,11 @@ void SpatialEditor::paintContent (juce::Graphics& g)
     card (sourcesCard, "Sources");
     card (speakersCard, owner.getOutputNoun() + "s");
     card (panningCard, owner.usesOutsideRolloff() ? juce::String ("Panning") : owner.getDisplaySectionTitle());
+
+    // The setup buttons look like fields that open.
+    g.setColour (colours::inset);
+    for (auto area : { sourcesSetup.getBounds(), speakersSetup.getBounds() })
+        g.fillRoundedRectangle (area.toFloat(), 8.0f);
 }
 
 void SpatialEditor::resized()
@@ -602,21 +624,22 @@ void SpatialEditor::layoutContent()
 
     // The cards.
     auto column = juce::Rectangle<int> (kColumnX, padTop, kColumnWidth, kPadSize);
-    const auto takeCard = [&] (int height) { auto area = column.removeFromTop (height); column.removeFromTop (10); return area; };
-    const auto layoutKind = [] (juce::Rectangle<int> card, CardButtons& buttons, juce::Component& count, juce::Component& mode)
+    const auto takeCard = [&] (int height) { auto area = column.removeFromTop (height); column.removeFromTop (8); return area; };
+    const auto layoutKind = [] (juce::Rectangle<int> card, CardButtons& buttons, juce::Component& setup, juce::Component& count, juce::Component& mode)
     {
-        auto header = juce::Rectangle<int> (card.getX() + 12, card.getY() + 9, card.getWidth() - 24, 24);   // right-aligned text buttons
+        auto header = juce::Rectangle<int> (card.getX() + 12, card.getY() + 8, card.getWidth() - 24, 24);   // right-aligned text buttons
         buttons.table.setBounds (header.removeFromRight (50));
         buttons.exporter.setBounds (header.removeFromRight (56));
         buttons.import.setBounds (header.removeFromRight (56));
-        auto row = juce::Rectangle<int> (card.getX() + 12, card.getY() + 46, card.getWidth() - 24, SegmentedSwitch::kHeight);
+        setup.setBounds (card.getX() + 12, card.getY() + 34, card.getWidth() - 24, 26);
+        auto row = juce::Rectangle<int> (card.getX() + 12, card.getY() + 66, card.getWidth() - 24, SegmentedSwitch::kHeight);
         count.setBounds (row.removeFromLeft (96));
         mode.setBounds (row.removeFromRight (112));
     };
-    sourcesCard = takeCard (90);
-    layoutKind (sourcesCard, sourcesButtons, sourceCount, sourcesMode);
-    speakersCard = takeCard (90);
-    layoutKind (speakersCard, speakersButtons, speakerCount, speakersMode);
+    sourcesCard = takeCard (106);
+    layoutKind (sourcesCard, sourcesButtons, sourcesSetup, sourceCount, sourcesMode);
+    speakersCard = takeCard (106);
+    layoutKind (speakersCard, speakersButtons, speakersSetup, speakerCount, speakersMode);
 
     panningCard = takeCard (12 + 18 + 8 + Dial::kHeight + 12 + (panningButton != nullptr ? 40 : 0));
     auto row = juce::Rectangle<int> (panningCard.getX() + 12, panningCard.getY() + 38, panningCard.getWidth() - 24, Dial::kHeight);

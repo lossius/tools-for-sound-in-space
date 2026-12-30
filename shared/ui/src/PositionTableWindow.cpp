@@ -18,6 +18,7 @@ namespace tlos
 namespace
 {
 constexpr int kIndexColumnWidth = 44;   ///< Width of the row number column in pixels.
+constexpr int kLabelColumnWidth = 52;   ///< Width of the channel label column in pixels.
 constexpr int kValueColumnWidth = 108;  ///< Width of the x, y and spread columns in pixels.
 constexpr int kToggleWidth = 190;       ///< Width of a check box of a global setting in the top row in pixels.
 constexpr int kGap = 12;                ///< Space between two tables in pixels.
@@ -190,6 +191,22 @@ private:
     double travelled = 0.0;    ///< Pixels up since the press.
 };
 
+/** A cell with a channel label, edited as text. */
+class LabelCell final : public juce::Label
+{
+public:
+    /** Makes a cell that is edited by a double click. */
+    LabelCell()
+    {
+        setEditable (false, true, false);
+        setJustificationType (juce::Justification::centredRight);
+        setFont (uiFont (13.0f));
+        setColour (juce::Label::textColourId, colours::text);
+    }
+
+    int row = 0;  ///< The row the cell shows.
+};
+
 /** A check box in a table cell (mute, solo, exclude). */
 class SwitchCell final : public juce::ToggleButton
 {
@@ -298,6 +315,8 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
     // Fixed columns that can be neither resized, moved nor sorted.
     const auto flags = juce::TableHeaderComponent::visible;
     table.getHeader().addColumn ("#", indexColumn, kIndexColumnWidth, kIndexColumnWidth, kIndexColumnWidth, flags);
+    if (content != Content::VirtualSpeakers)
+        table.getHeader().addColumn ("Label", labelColumn, kLabelColumnWidth, kLabelColumnWidth, kLabelColumnWidth, flags);
     table.getHeader().addColumn ("X (m)", xColumn, kValueColumnWidth, kValueColumnWidth, kValueColumnWidth, flags);
     table.getHeader().addColumn ("Y (m)", yColumn, kValueColumnWidth, kValueColumnWidth, kValueColumnWidth, flags);
     if (content == Content::Sources && processor.usesSpread())
@@ -334,7 +353,8 @@ int PositionTable::getPreferredWidth() const noexcept
     const int groupWidth = content != Content::VirtualSpeakers ? kGroupColumnWidth : 0;
     const int switches = content == Content::Sources ? 2 : content == Content::Speakers ? 3 : 0;    // mute, solo, (exclude)
     const int extra = (int) extraColumns().size() * kValueColumnWidth;
-    return kIndexColumnWidth + valueColumns * kValueColumnWidth + extra + groupWidth + switches * kSwitchColumnWidth + kScrollBarWidth + 2;
+    const int labelWidth = content != Content::VirtualSpeakers ? kLabelColumnWidth : 0;
+    return labelWidth + kIndexColumnWidth + valueColumns * kValueColumnWidth + extra + groupWidth + switches * kSwitchColumnWidth + kScrollBarWidth + 2;
 }
 
 int PositionTable::getRowCount() const
@@ -686,6 +706,15 @@ void PositionTable::showPresetMenu (int row, int column, juce::Component& cell)
     });
 }
 
+void PositionTable::setLabelText (int row, const juce::String& text)
+{
+    const bool speakers = content == Content::Speakers;
+    juce::StringArray labels;
+    for (int i = 0; i < kMaxChannels; ++i)
+        labels.add (i == row ? text : processor.getLabel (speakers, i));
+    processor.setLabels (speakers, labels);
+}
+
 size_t PositionTable::signature() const
 {
     const int rows = getRowCount();
@@ -701,6 +730,9 @@ size_t PositionTable::signature() const
 
     if (content != Content::VirtualSpeakers)
     {
+        for (int row = 0; row < rows; ++row)
+            hashCombine (seed, (double) processor.getLabel (content == Content::Speakers, row).hashCode());
+
         const auto groups = content == Content::Sources ? processor.getSourceGroups() : processor.getSpeakerGroups();
         for (int row = 0; row < rows; ++row)
             hashCombine (seed, (double) groups.groupOf (row));
@@ -770,6 +802,26 @@ juce::Component* PositionTable::refreshComponentForCell (int row, int column, bo
     {
         delete existing;
         return nullptr;
+    }
+
+    if (column == labelColumn)
+    {
+        auto* text = dynamic_cast<LabelCell*> (existing);
+        if (text == nullptr)
+        {
+            delete existing;
+            text = new LabelCell();
+            text->onTextChange = [this, text]
+            {
+                setLabelText (text->row, text->getText());
+                text->setText (processor.getLabel (content == Content::Speakers, text->row), juce::dontSendNotification);
+            };
+        }
+
+        text->row = row;
+        if (! text->isBeingEdited())
+            text->setText (processor.getLabel (content == Content::Speakers, row), juce::dontSendNotification);
+        return text;
     }
 
     if (column == muteColumn || column == soloColumn || column == excludeColumn)

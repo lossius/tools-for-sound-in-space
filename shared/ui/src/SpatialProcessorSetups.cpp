@@ -55,6 +55,16 @@ void SpatialProcessor::setLabels (bool speakers, const juce::StringArray& labels
         apvts.state.removeProperty (keys (speakers).labels, nullptr);
 }
 
+juce::File SpatialProcessor::getSetupFolder (bool speakers) const
+{
+   #if JUCE_MAC
+    const auto base = juce::File::getSpecialLocation (juce::File::userHomeDirectory).getChildFile ("Library/Audio/Presets");
+   #else
+    const auto base = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+   #endif
+    return base.getChildFile ("Trond Lossius").getChildFile (speakers ? getOutputNoun() + "s" : juce::String ("Sources"));
+}
+
 juce::StringArray SpatialProcessor::getOutputSetupTexts() const { return setups::builtInSpeakerLayouts(); }
 
 std::vector<setups::Setup> SpatialProcessor::getSetups (bool speakers) const
@@ -95,7 +105,7 @@ juce::String SpatialProcessor::positionSignature (bool speakers, int count) cons
             signature << ' ' << value (c.idFor (i));
         if (speakers && isSpeakerExcluded (i))
             signature << " x";
-        signature << ';';
+        signature << ' ' << getLabel (speakers, i) << ';';
     }
     return signature;
 }
@@ -103,6 +113,8 @@ juce::String SpatialProcessor::positionSignature (bool speakers, int count) cons
 void SpatialProcessor::rememberSetup (bool speakers, const juce::String& name, int count, int defaultFor)
 {
     const auto& k = keys (speakers);
+    if (defaultFor > 0)
+        count = kMaxChannels; // a change to any channel, also one not in use, ends the following of the track
     apvts.state.setProperty (k.setupName, name, nullptr);
     apvts.state.setProperty (k.count, count, nullptr);
     apvts.state.setProperty (k.signature, positionSignature (speakers, count), nullptr);

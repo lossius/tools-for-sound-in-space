@@ -269,6 +269,10 @@ public:
         Called by the timer and when playback is prepared. */
     void followChannelCount();
 
+    /** @return The folder for the user's own setups of a kind (in the user's audio presets on macOS, in Documents on Windows).
+        @param speakers  The outputs, else the sources. */
+    juce::File getSetupFolder (bool speakers) const;
+
     /** @return The contents of the setup files offered for the outputs: the speaker layouts, or for ViMiC the microphone setups. */
     virtual juce::StringArray getOutputSetupTexts() const;
     /** @return The name of the setup a new instance with `channels` outputs starts with, or empty for a ring. @param channels  Outputs in use. */

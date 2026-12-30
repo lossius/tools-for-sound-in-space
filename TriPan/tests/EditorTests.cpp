@@ -482,7 +482,7 @@ static void testGroups (const char* snapshotPath)
     // The table shows the group of each source.
     {
         auto& window = editor->showTableWindow (tlos::io::Kind::Sources);
-        CHECK (window.getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 8);
+        CHECK (window.getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 9);
         window.setVisible (false);
     }
 
@@ -663,7 +663,7 @@ static void testSelectionPanel (const char* snapshotPath)
     p.setSpeakersEditable (true);
     field.setSpeakerSelection ({ 0 });
     editor->syncControls();
-    CHECK (panel.getSubject() == "Speaker 1" && panel.getFields().size() == 3 && panel.findField ("Spread") == nullptr);
+    CHECK (panel.getSubject().startsWith ("Speaker 1") && panel.getFields().size() == 3 && panel.findField ("Spread") == nullptr);
 
     // In polar mode the position reads as azimuth and distance, for one source and for the centre of several.
     {
@@ -865,7 +865,7 @@ static void testSpeakerGroups (const char* snapshotPath)
     // The table has a Group column for the speakers.
     {
         auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 8);
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 9);
     }
 
     if (snapshotPath != nullptr)
@@ -1226,6 +1226,52 @@ static void testSettingsWindow (const char* snapshotPath)
     }
 
     editor.reset();
+}
+
+/** The setup menus of the two cards: what they offer for the track, and what choosing does. */
+static void testSetupMenus()
+{
+    TriPanAudioProcessor p;
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add  (juce::AudioChannelSet::discreteChannels (8));
+    layout.outputBuses.add (juce::AudioChannelSet::discreteChannels (8));
+    CHECK (p.setBusesLayout (layout));
+    p.setPlayConfigDetails (8, 8, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+
+    TriPanAudioProcessorEditor editor (p);
+    CHECK (editor.getSetupButton (tlos::io::Kind::Speakers).getButtonText() == "Octagon, symmetric about the front");
+
+    // The ID of the item with a given name, and whether it is in the top level of the menu.
+    const auto find = [&] (tlos::io::Kind kind, const juce::String& name, bool& direct)
+    {
+        auto menu = editor.createSetupMenu (kind);
+        juce::PopupMenu::MenuItemIterator top (menu, false), all (menu, true);
+        direct = false;
+        while (top.next())
+            direct = direct || top.getItem().text == name;
+        while (all.next())
+            if (all.getItem().text.startsWith (name))
+                return all.getItem().itemID;
+        return 0;
+    };
+
+    bool direct = false;
+    CHECK (find (tlos::io::Kind::Speakers, "7.1 (Dolby order)", direct) > 0 && direct);
+    CHECK (find (tlos::io::Kind::Speakers, "Stereo", direct) > 0 && direct);                  // smaller setups too
+    CHECK (find (tlos::io::Kind::Speakers, "7.1.4 (heights off)", direct) > 0 && ! direct);   // needs more channels
+    CHECK (find (tlos::io::Kind::Speakers, "Ring", direct) == 0);                             // computed arrangements are for sources
+    CHECK (find (tlos::io::Kind::Sources, "Front arc", direct) > 0 && direct);
+
+    editor.chooseSetupItem (tlos::io::Kind::Speakers, find (tlos::io::Kind::Speakers, "Quad", direct));
+    CHECK (p.getActiveSpeakers() == 4 && editor.getSetupButton (tlos::io::Kind::Speakers).getButtonText() == "Quad");
+    editor.chooseSetupItem (tlos::io::Kind::Sources, find (tlos::io::Kind::Sources, "Front arc", direct));
+    CHECK (editor.getSetupButton (tlos::io::Kind::Sources).getButtonText() == "Front arc");
+
+    // A label typed into the table is kept, cut to length.
+    auto& table = editor.showTableWindow (tlos::io::Kind::Speakers).getContent().getMainTable();
+    table.setLabelText (1, "Right");
+    CHECK (p.getLabel (true, 1) == "Righ" && p.getLabel (true, 0) == "FL");
 }
 
 /** Runs the editor tests; with argv[1] writes a PNG snapshot of the editor there (argv[2] optionally names a speaker file to load first). @return 0 if every check passed. */
@@ -2018,8 +2064,8 @@ int main (int argc, char** argv)
         CHECK (std::abs (sources.getMainTable().getValue (0, Col::xColumn) - value (p, tlos::params::sourceId (0, 'x'))) < 1e-4);
         CHECK (std::abs (sources.getMainTable().getValue (1, Col::yColumn) - value (p, tlos::params::sourceId (1, 'y'))) < 1e-4);
         CHECK (std::abs (speakers.getMainTable().getValue (2, Col::xColumn) - value (p, tlos::params::speakerId (2, 'x'))) < 1e-4);
-        CHECK (sources.getMainTable().getTable().getHeader().getNumColumns (true) == 8); // #, X, Y, Spread, Group, Trim, Mute, Solo
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 8); // #, X, Y, Trim, Mute, Solo, Excl., Group
+        CHECK (sources.getMainTable().getTable().getHeader().getNumColumns (true) == 9); // #, X, Y, Spread, Group, Trim, Mute, Solo
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 9); // #, X, Y, Trim, Mute, Solo, Excl., Group
 
         // Editing: typed text goes to the parameters, limited to the range; rubbish is rejected.
         CHECK (sources.getMainTable().setValueFromText (1, Col::xColumn, "2.5") == "2.500");
@@ -2275,6 +2321,7 @@ int main (int argc, char** argv)
 
     base.reset();
 
+    testSetupMenus();
     testRoomSize();
     testSettingsWindow (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-calibration.png").getFullPathName().toRawUTF8() : nullptr);
     testCalibrationInterface (argc > 1 ? juce::File (argv[1]).getSiblingFile (juce::File (argv[1]).getFileNameWithoutExtension() + "-calibration.png").getFullPathName().toRawUTF8() : nullptr);

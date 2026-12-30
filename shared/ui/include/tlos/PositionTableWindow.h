@@ -48,7 +48,8 @@ public:
         muteColumn,       ///< Mute switch, a check box (sources and speakers).
         soloColumn,       ///< Solo switch, a check box (sources and speakers).
         excludeColumn,    ///< Exclude from panning, a check box (speakers only).
-        extraColumn       ///< The plugin's own per-channel parameters (SpatialProcessor::getSourceColumns() / getSpeakerColumns()): extraColumn + k is the k-th (zero-based).
+        extraColumn,      ///< The plugin's own per-channel parameters (SpatialProcessor::getSourceColumns() / getSpeakerColumns()): extraColumn + k is the k-th (zero-based).
+        labelColumn = 100 ///< The channel label, edited as text (not for virtual speakers). Shown right after the number.
     };
 
     static constexpr int kRowHeight = 44;       ///< Height of a row in pixels.
@@ -70,6 +71,9 @@ public:
 
     /** @return The number of rows: the sources or speakers in use, or the manual virtual speakers. */
     int getRowCount() const;
+
+    /** Sets the label of a row's channel (cut to the longest allowed). @param row  Zero-based. @param text  The label. */
+    void setLabelText (int row, const juce::String& text);
 
     /** @return The value in a cell: metres for xColumn, yColumn and spreadColumn (in polar mode degrees for
         xColumn and metres for yColumn, see SpatialProcessor::getCoordinateMode()), dB for trimColumn, and 0 or 1 for

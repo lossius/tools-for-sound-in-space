@@ -277,7 +277,7 @@ int main (int argc, char** argv)
         CHECK (speakers.getContent().getVirtualTable() == nullptr);
         auto& sourceHeader = sources.getContent().getMainTable().getTable().getHeader();
         auto& micHeader = speakers.getContent().getMainTable().getTable().getHeader();
-        CHECK (sourceHeader.getNumColumns (true) == 11 && micHeader.getNumColumns (true) == 12);      // sources: no Spread, but Height, Yaw, Pitch and Pattern, Group; microphones: the same, with Group
+        CHECK (sourceHeader.getNumColumns (true) == 12 && micHeader.getNumColumns (true) == 13);      // sources: no Spread, but Height, Yaw, Pitch and Pattern, Group; microphones: the same, with Group
         CHECK (sourceHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")
            && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 2).startsWith ("Pitch") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 3) == "Pattern");
         CHECK (micHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && micHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")

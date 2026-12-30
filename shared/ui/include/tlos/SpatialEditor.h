@@ -120,6 +120,15 @@ public:
     /** Does what an item of a card menu says. @param kind  Which card. @param item  A CardItem. */
     void chooseCardItem (io::Kind kind, int item);
 
+    /** @return The menu of the setup button of a card: the built-in setups, the user's own, load and save. @param kind  Which card. */
+    juce::PopupMenu createSetupMenu (io::Kind kind);
+
+    /** Does what an item of a setup menu says. @param kind  Which card. @param item  An item ID of createSetupMenu(). */
+    void chooseSetupItem (io::Kind kind, int item);
+
+    /** @return The setup button of a card. @param kind  Which card. */
+    MenuButton& getSetupButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesSetup : speakersSetup; }
+
     /** Writes / reads a positions file and shows the outcome in the status text. The buttons call
         these after the user has chosen a file; failures are returned, not shown in a dialog. */
     juce::Result exportPositionsTo (io::Kind kind, const juce::File& file);
@@ -187,6 +196,9 @@ private:
     /** Asks which file to open (async file dialog) and imports. */
     void chooseFileAndImport (io::Kind kind);
 
+    /** @return The user's own setup files of a kind, sorted. */
+    juce::Array<juce::File> userSetups (io::Kind kind) const;
+
     /** Shows a message in the status area for a few seconds. */
     void showStatus (const juce::String& message);
 
@@ -241,6 +253,8 @@ private:
     };
     CardButtons sourcesButtons;    ///< Table, import and export of sources.
     CardButtons speakersButtons;   ///< Table, import and export of speakers.
+    MenuButton sourcesSetup { "Custom" };    ///< The setup of the sources; opens the menu of setups.
+    MenuButton speakersSetup { "Custom" };   ///< The setup of the speakers; opens the menu of setups.
 
     juce::Slider outsideSlider;                              ///< Level drop outside the speakers.
     juce::Slider roomSlider;                                 ///< Half the width of the room in metres.

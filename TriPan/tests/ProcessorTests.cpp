@@ -1881,6 +1881,17 @@ static void testSetups()
         CHECK (std::hypot (raw (p, tlos::params::sourceId (9, 'x')), raw (p, tlos::params::sourceId (9, 'y'))) > 1.0f);
     }
 
+    // Also a change to a channel that is not in use yet, or to a label, ends the following.
+    {
+        TriPanAudioProcessor p;
+        CHECK (configure (p, 2, 2, 256));
+        setParam (p, tlos::params::speakerId (5, 'x'), 3.0f);
+        p.setLabels (false, { "Vox" });
+        CHECK (configure (p, 8, 8, 256));
+        p.followChannelCount();
+        CHECK (std::abs (spk (p, 5, 'x') - 3.0) < 0.01 && p.getLabel (false, 0) == "Vox");
+    }
+
     // A session saved without the marker (an earlier version) is never touched.
     {
         TriPanAudioProcessor p;

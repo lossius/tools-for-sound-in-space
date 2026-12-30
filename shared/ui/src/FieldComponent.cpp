@@ -756,6 +756,8 @@ void FieldComponent::timerCallback()
     mix (processor.canEditSources() ? 1.0 : 0.0);                                                // a kind on View recedes
     mix (processor.canEditSpeakers() ? 2.0 : 0.0);
     mix (overlayStateKey());
+    for (int i = 0; i < 64; ++i)   // the channel labels are drawn with the handles
+        mix ((double) (processor.getLabel (false, i) + "|" + processor.getLabel (true, i)).hashCode());
 
     excludedSpeakers = processor.getExcludedSpeakers();
 
@@ -1233,6 +1235,14 @@ void FieldComponent::paint (juce::Graphics& g)
 
         if (soloed || muted)
             drawBadge (c, muted);
+
+        // The channel's name under the square, in the gap of the share arcs.
+        if (const auto label = processor.getLabel (true, i); label.isNotEmpty())
+        {
+            g.setColour (colours::muted.withAlpha (alpha));
+            g.setFont (uiFont (10.0f, true));
+            g.drawText (label, juce::Rectangle<float> (44.0f, 12.0f).withCentre ({ c.x, c.y + 18.0f }), juce::Justification::centred);
+        }
     }
 
     // Virtual speakers: dashed rings. They are not outputs; their gain goes to the real speakers around them.
@@ -1281,6 +1291,13 @@ void FieldComponent::paint (juce::Graphics& g)
 
         if (soloed || muted)
             drawBadge (c, muted);
+
+        if (const auto label = processor.getLabel (false, s); label.isNotEmpty())
+        {
+            g.setColour (colours::muted);
+            g.setFont (uiFont (10.0f, true));
+            g.drawText (label, juce::Rectangle<float> (44.0f, 12.0f).withCentre ({ c.x, c.y + kSourceRadius + 7.0f }), juce::Justification::centred);
+        }
     }
 
     // While a vertical drag is going on, show its value: next to the circle for spread, at the centre of gravity

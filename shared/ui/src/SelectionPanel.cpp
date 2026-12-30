@@ -365,6 +365,8 @@ void SelectionPanel::refresh()
     if (count == 1)
     {
         text = (forSpeakers ? processor.getOutputNoun() : juce::String ("Source")) + " " + juce::String (selected.front() + 1);
+        if (const auto label = processor.getLabel (forSpeakers, selected.front()); label.isNotEmpty())
+            text << juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) << label;
         if (! forSpeakers)
             subjectColour = FieldComponent::sourceColour (selected.front(), groups);
     }

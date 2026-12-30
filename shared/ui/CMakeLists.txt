@@ -7,6 +7,7 @@ add_library(TlosUI STATIC
     src/SpatialProcessor.cpp
     src/SpatialProcessorSetups.cpp
     src/Setups.cpp
+    src/SpatialEditorSetups.cpp
     src/OscControl.cpp
     src/OscSettingsPanel.cpp
     src/SettingsWindow.cpp
