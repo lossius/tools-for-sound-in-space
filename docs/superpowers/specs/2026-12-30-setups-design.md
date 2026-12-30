@@ -131,5 +131,5 @@ Exact class layout, the label's maximum length (about 4 characters), menu submen
 - 5.1.4 and 7.1.4 are offered for sources only, as flattened beds: the speaker plug-ins pan in one plane, so height
   layouts belong to a 3D plug-in. 12 channels therefore start with a ring of speakers (ViMiC: Atmos 7.1.4 as before).
 - Microphone setups Atmos 7.1.6, 9.1.4 and 9.1.6 added.
-- Ring and Front arc stand under "Arrange the current N sources", with no channel number.
+- Ring and Front arc stand at the top of the Sources menu under "Arrange the current N sources", with no channel number.
 - The menu is one column that scrolls.

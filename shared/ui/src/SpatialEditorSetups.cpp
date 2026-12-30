@@ -107,6 +107,23 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
         shownCount = 0;
     };
 
+    // Not setups of a fixed size: they spread however many sources are in use, so no number stands in the margin.
+    if (! speakers)
+    {
+        const int sources = owner.getActiveSources();
+        heading ("Arrange the current " + juce::String (sources) + (sources == 1 ? " source" : " sources"));
+        for (const auto& [id, name] : { std::pair<int, const char*> { itemRing, "Ring" }, { itemFrontArc, "Front arc" } })
+        {
+            juce::PopupMenu::Item item (name);
+            item.itemID = id;
+            item.isTicked = current == name;
+            item.customComponent = new SetupRow ({}, name, {}, item.isTicked, false);
+            menu.addItem (std::move (item));
+        }
+        menu.addSeparator();
+        shownCount = 0;
+    }
+
     bool tooLarge = false;
     for (int i = 0; i < (int) setups.size(); ++i)
     {
@@ -130,21 +147,6 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
             const auto file = files[i];
             const auto name = file.getFileNameWithoutExtension();
             add (itemUserFirst + i, setups::parse (file.loadFileAsString(), name).channels, name, {});
-        }
-    }
-
-    // Not setups of a fixed size: they spread however many sources are in use, so no number stands in the margin.
-    if (! speakers)
-    {
-        const int sources = owner.getActiveSources();
-        heading ("Arrange the current " + juce::String (sources) + (sources == 1 ? " source" : " sources"));
-        for (const auto& [id, name] : { std::pair<int, const char*> { itemRing, "Ring" }, { itemFrontArc, "Front arc" } })
-        {
-            juce::PopupMenu::Item item (name);
-            item.itemID = id;
-            item.isTicked = current == name;
-            item.customComponent = new SetupRow ({}, name, {}, item.isTicked, false);
-            menu.addItem (std::move (item));
         }
     }
 
