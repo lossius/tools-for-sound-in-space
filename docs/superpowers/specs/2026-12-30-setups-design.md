@@ -45,17 +45,30 @@ SPEAKERS                  Import  Export  Table
 [ 8 v ]                          [ Edit | View ]
 ```
 
+Every setup that fits on the track is listed directly: the ones for its channel count first, then the smaller
+ones, largest first. Only setups needing more channels than the track has are put in a submenu.
+
 ```
-For 8 channels
+8 channels
   Octagon, front pair          FL FR ...
   Octagon, front centre        C ...
   7.1 (Dolby order)            L R C LFE Lss Rss Lrs Rrs
   7.1 (WAVE order)             L R C LFE Lrs Rrs Lss Rss
-Other setups                   >  (grouped by channel count)
-My setups                      >
+6 channels
+  5.1 (SMPTE order)            L R C LFE Ls Rs
+  5.1 (film order)             L C R Ls Rs LFE
+  Hexagon ...
+4 channels
+  Quad                         FL FR BL BR
+2 channels
+  Stereo                       L R
+Needs more than 8 channels  >
+My setups                   >
 Load file...
 Save current setup...
 ```
+
+A smaller setup uses the first channels; "Number of Speakers" is set to its size, so the rest stay silent.
 
 - The name reads "Custom" once positions differ from any setup.
 - Choosing a setup does what Import does today (one undo step), and works in View as Import does.
