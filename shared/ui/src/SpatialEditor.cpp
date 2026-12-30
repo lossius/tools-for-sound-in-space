@@ -69,11 +69,14 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     ungroupButton.onClick = [this] { field->ungroupSelection(); syncControls(); };
     content.addAndMakeVisible (ungroupButton);
 
-    zoomInButton.setTooltip ("Zoom in on the area that contains the speakers");
+    zoomInButton.setTooltip ("Zoom in");
+    focusButton.setTooltip ("Show the area that contains the speakers");
+    focusButton.onClick = [this] { field->focus(); syncControls(); };
+    content.addAndMakeVisible (focusButton);
     zoomInButton.onClick = [this] { field->zoomIn(); syncControls(); };
     content.addAndMakeVisible (zoomInButton);
 
-    zoomOutButton.setTooltip ("Zoom out, back to the entire area");
+    zoomOutButton.setTooltip ("Zoom out, up to the entire area");
     zoomOutButton.onClick = [this] { field->zoomOut(); syncControls(); };
     content.addAndMakeVisible (zoomOutButton);
 
@@ -348,6 +351,7 @@ void SpatialEditor::syncControls()
     settingsContent.refresh();
     zoomInButton.setEnabled (field->canZoomIn());
     zoomOutButton.setEnabled (field->canZoomOut());
+    focusButton.setEnabled (field->canFocus());
     groupButton.setEnabled (field->canGroupSelection());
     ungroupButton.setEnabled (field->canUngroupSelection());
 
@@ -515,13 +519,13 @@ void SpatialEditor::paint (juce::Graphics& g)
 void SpatialEditor::paintContent (juce::Graphics& g)
 {
     g.setColour (colours::text);
-    g.setFont (uiFont (18.0f, true));
+    g.setFont (uiFont (22.0f, true));
     g.drawText (owner.getName(), juce::Rectangle<int> (kMargin, kMargin, 200, kHeaderHeight), juce::Justification::centredLeft);
 
     // The surfaces behind the header groups and the bar over the column.
     g.setColour (colours::inset);
     for (auto area : { showButton.getBounds(), groupButton.getBounds().getUnion (ungroupButton.getBounds()),
-                       zoomOutButton.getBounds().getUnion (zoomInButton.getBounds()) })
+                       zoomOutButton.getBounds().getUnion (zoomInButton.getBounds()) })   // the Focus button lies between them
         g.fillRoundedRectangle (area.expanded (2).toFloat(), 8.0f);
     g.fillRoundedRectangle (juce::Rectangle<int> (kColumnX, kMargin, kColumnWidth, kHeaderHeight).toFloat(), 8.0f);
 
@@ -567,8 +571,9 @@ void SpatialEditor::layoutContent()
     auto header = juce::Rectangle<int> (kMargin, kMargin, kPadSize, kHeaderHeight);
     const auto group = [&] (int width) { auto area = header.removeFromRight (width + 4).reduced (2); header.removeFromRight (12); return area; };
     {
-        auto zoom = group (68);
+        auto zoom = group (102);
         zoomOutButton.setBounds (zoom.removeFromLeft (34));
+        focusButton.setBounds (zoom.removeFromLeft (34));
         zoomInButton.setBounds (zoom);
         auto groups = group (134);
         groupButton.setBounds (groups.removeFromLeft (60));

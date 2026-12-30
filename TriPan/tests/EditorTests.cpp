@@ -1828,6 +1828,16 @@ int main (int argc, char** argv)
             return true;
         };
 
+        // Focus shows the area of the speakers in one step.
+        auto& focus = editor->getFocusButton();
+        CHECK (focus.isEnabled());
+        focus.onClick();
+        CHECK (! focus.isEnabled() && speakersVisible() && zout.isEnabled() && zin.isEnabled());
+        CHECK (field.getViewHalfExtent() < 10.0 && field.getViewHalfExtent() >= 2.0);
+        CHECK (std::abs (field.getViewCentre().x - centreX) < 1e-6 && std::abs (field.getViewCentre().y - centreY) < 1e-6);
+        const double fitted = field.getViewHalfExtent();
+
+        // The magnifiers go on in both directions: closer than the fitted view, down to +-2 m, and out to the whole room.
         double previousHalf = field.getViewHalfExtent();
         int steps = 0;
         while (zin.isEnabled() && steps < 20)
@@ -1836,13 +1846,10 @@ int main (int argc, char** argv)
             ++steps;
             CHECK (field.getViewHalfExtent() < previousHalf); // every press zooms in
             previousHalf = field.getViewHalfExtent();
-            CHECK (speakersVisible());                        // never cuts off a speaker
-            CHECK (zout.isEnabled());
         }
-        CHECK (steps >= 1 && steps < 20);
-        CHECK (! zin.isEnabled());                            // fully zoomed in: the speakers fill the view
-        CHECK (field.getViewHalfExtent() < 10.0 && field.getViewHalfExtent() >= 2.0);
-        CHECK (std::abs (field.getViewCentre().x - centreX) < 1e-6 && std::abs (field.getViewCentre().y - centreY) < 1e-6);
+        CHECK (steps >= 1 && steps < 20 && std::abs (field.getViewHalfExtent() - 2.0) < 1e-9 && focus.isEnabled());
+        focus.onClick();
+        CHECK (std::abs (field.getViewHalfExtent() - fitted) < 1e-9);
 
         // Dragging works through the zoomed mapping, and hit testing too.
         CHECK (field.toView (field.getViewCentre().x, field.getViewCentre().y).getDistanceFrom (field.getLocalBounds().toFloat().getCentre()) < 1.0f);

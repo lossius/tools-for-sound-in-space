@@ -21,7 +21,8 @@ public:
     {
         ZoomIn,    ///< A magnifying glass with a plus.
         ZoomOut,   ///< A magnifying glass with a minus.
-        More       ///< Three dots in a row: a menu with more.
+        More,      ///< Three dots in a row: a menu with more.
+        Focus      ///< Four corners round a dot: show what matters.
     };
 
     /** Creates the button.
@@ -50,6 +51,23 @@ public:
         {
             for (int i = -1; i <= 1; ++i)
                 g.fillEllipse (juce::Rectangle<float> (3.0f, 3.0f).withCentre (bounds.getCentre().translated (6.0f * (float) i, 0.0f)));
+            return;
+        }
+
+        if (iconToDraw == Icon::Focus)
+        {
+            const float half = juce::jmin (bounds.getWidth(), bounds.getHeight()) * 0.27f, arm = half * 0.6f;
+            const auto c = bounds.getCentre();
+            juce::Path corners;
+            for (const float x : { -1.0f, 1.0f })
+                for (const float y : { -1.0f, 1.0f })
+                {
+                    corners.startNewSubPath (c.x + x * half, c.y + y * (half - arm));
+                    corners.lineTo (c.x + x * half, c.y + y * half);
+                    corners.lineTo (c.x + x * (half - arm), c.y + y * half);
+                }
+            g.strokePath (corners, juce::PathStrokeType (1.5f));
+            g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (c));
             return;
         }
 

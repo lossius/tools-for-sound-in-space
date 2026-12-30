@@ -700,8 +700,24 @@ std::optional<FieldComponent::View> FieldComponent::fittedView() const
 
 bool FieldComponent::canZoomIn() const
 {
+    return viewHalf > std::min (kMinHalf, roomHalf()) + 1e-6;
+}
+
+bool FieldComponent::canFocus() const
+{
     const auto fit = fittedView();
-    return fit && fit->half < viewHalf - 1e-6;
+    return fit && (std::abs (fit->half - viewHalf) > 1e-6 || std::abs (fit->centre.x - viewCentre.x) > 1e-6 || std::abs (fit->centre.y - viewCentre.y) > 1e-6);
+}
+
+void FieldComponent::focus()
+{
+    if (! canFocus())
+        return;
+
+    const auto fit = *fittedView();
+    viewCentre = fit.centre;
+    viewHalf = fit.half;
+    repaint();
 }
 
 bool FieldComponent::canZoomOut() const
@@ -714,10 +730,14 @@ void FieldComponent::zoomIn()
     if (! canZoomIn())
         return;
 
-    const auto fit = *fittedView();
-    const double newHalf = std::max (fit.half, viewHalf / kZoomStep);
-    const double fraction = (viewHalf - newHalf) / (viewHalf - fit.half); // how far to the fitted view
-    viewCentre += (fit.centre - viewCentre) * fraction;
+    const double newHalf = std::max (std::min (kMinHalf, roomHalf()), viewHalf / kZoomStep);
+
+    // On the way in to the speakers the view centres on them; closer than that it stays where it is.
+    if (const auto fit = fittedView(); fit && viewHalf > fit->half + 1e-9)
+    {
+        const double fraction = std::min (1.0, (viewHalf - newHalf) / (viewHalf - fit->half));
+        viewCentre += (fit->centre - viewCentre) * fraction;
+    }
     viewHalf = newHalf;
     repaint();
 }
@@ -815,9 +835,18 @@ void FieldComponent::timerCallback()
 
     updateOverlay (processor.getIncludedSpeakers(), virtualSpeakers);
 
+    // A meter that is off still empties the peak holders, so that switching it on does not show the loudest moment since it was last on.
+    for (int i = 0; i < kMaxChannels; ++i)
+    {
+        if (! showSourceLevels)
+            processor.takeInputPeak (i);
+        if (! showSpeakerLevels)
+            processor.takeOutputPeak (i);
+    }
+
     if (showSourceLevels || showSpeakerLevels)
     {
-        // Peak levels on a -60..0 dB scale for sources and a -48..0 dB scale for speakers: they rise at once and fall by 0.05 of the
+        // Peak levels on a -60..0 dB scale: they rise at once and fall by 0.05 of the
         // scale per tick; a speaker's hold mark stays for 1 s and then falls with the level.
         const auto toScale = [] (float peak, float rangeDb) { return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -rangeDb) + rangeDb) / rangeDb); };
         for (int s = 0; showSourceLevels && s < kMaxChannels; ++s)

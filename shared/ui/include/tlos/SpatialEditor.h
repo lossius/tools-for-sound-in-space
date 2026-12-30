@@ -88,6 +88,7 @@ public:
     juce::TextButton& getResetButton() noexcept { return settingsContent.getResetButton(); }  ///< "Reset layout" (in the settings window).
     juce::TextButton& getZoomInButton() noexcept { return zoomInButton; }              ///< "Zoom In".
     juce::TextButton& getZoomOutButton() noexcept { return zoomOutButton; }            ///< "Zoom Out".
+    juce::TextButton& getFocusButton() noexcept { return focusButton; }                ///< "Focus".
     juce::TextButton& getGroupButton() noexcept { return groupButton; }                ///< "Group".
     juce::TextButton& getUngroupButton() noexcept { return ungroupButton; }            ///< "Ungroup".
     juce::TextButton& getTableButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesTable : speakersTable; }       ///< "Table" of a card.
@@ -222,7 +223,8 @@ private:
     juce::TextButton groupButton { "Group" };                ///< Groups the selected sources.
     juce::TextButton ungroupButton { "Ungroup" };            ///< Dissolves the groups of the selected sources.
     IconButton zoomOutButton { IconButton::Icon::ZoomOut, "Zoom Out" };  ///< Zooms the pad back out.
-    IconButton zoomInButton { IconButton::Icon::ZoomIn, "Zoom In" };     ///< Zooms the pad towards the speakers.
+    IconButton zoomInButton { IconButton::Icon::ZoomIn, "Zoom In" };     ///< Zooms the pad in.
+    IconButton focusButton { IconButton::Icon::Focus, "Focus" };         ///< Shows the area of the speakers.
     juce::Label channelLabel;                                ///< The channels of the track.
     LampButton oscButton { "OSC" };                          ///< Whether OSC is on; opens its settings.
     juce::TextButton settingsButton { "Settings" };          ///< Opens the settings window.

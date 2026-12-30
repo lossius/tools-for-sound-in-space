@@ -94,7 +94,7 @@ public:
     static constexpr float kSourceMeterRangeDb = 60.0f;
 
     /** Range of a speaker's level meter in dB below full scale (-36..0 dB): shorter, so that small differences between speakers show. */
-    static constexpr float kSpeakerMeterRangeDb = 36.0f;
+    static constexpr float kSpeakerMeterRangeDb = 60.0f;
 
     /** Side of a speaker's square, in pixels: speakers are squares and sources are discs, so the shape tells them apart. */
     static constexpr float kSpeakerSide = 19.0f;
@@ -206,12 +206,16 @@ public:
     /// @}
 
     /** Zoom. The full view shows the whole room (+-10 m by default, see SpatialProcessor::getRoomHalfExtent());
-        it comes back by itself when the room size is changed. Zoom in moves a step towards the area that
-        contains all speakers in use (and stops there); zoom out moves a step back towards the full
-        view. The view is fixed once set, so it does not shift while speakers are dragged. */
+        it comes back by itself when the room size is changed. Zoom in moves a step closer (towards the area that
+        contains all speakers in use, and on from there, down to +-2 m); zoom out moves a step back towards the full
+        view; focus() goes straight to the area of the speakers. The view is fixed once set, so it does not shift while speakers are dragged. */
     void zoomIn();
     /** @copydoc zoomIn() */
     void zoomOut();
+    /** Shows the area that contains all speakers in use, in one step. */
+    void focus();
+    /** @return Whether focus() would change the view. */
+    bool canFocus() const;
     /** @return Whether zoomIn() would change the view. */
     bool canZoomIn() const;
     /** @return Whether zoomOut() would change the view. */
