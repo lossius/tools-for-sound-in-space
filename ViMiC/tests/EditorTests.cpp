@@ -78,13 +78,6 @@ int main (int argc, char** argv)
     CHECK (editor->createShowMenu().getNumItems() == 4);                  // microphone patterns (on), links and two kinds of levels
     CHECK (editor->getField().getShowOverlay());
     CHECK (editor->getSettingsButton().isVisible());   // (the reset button is in the last settings tab)
-    {
-        juce::StringArray items;
-        const auto menu = editor->createCardMenu (tlos::io::Kind::Speakers);
-        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
-            items.add (it.getItem().text);
-        CHECK (items.joinIntoString ("|").contains ("Export microphones") && items.joinIntoString ("|").contains ("Import microphones"));
-    }
     CHECK (editor->getSourceCountBox().getSelectedId() == 4 && editor->getSpeakerCountBox().getSelectedId() == 6);
 
     // The settings window: ViMiC's rows, no outside rolloff, polar coordinates.

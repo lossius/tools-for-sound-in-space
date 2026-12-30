@@ -61,14 +61,6 @@ public:
         showSpeakerLevels ///< The level rings of the speakers.
     };
 
-    /** The items of the menu of the Sources and Speakers cards. */
-    enum CardItem
-    {
-        menuTable = 1,  ///< Open or close the table window.
-        menuImport,     ///< Import positions from a file.
-        menuExport      ///< Export positions to a file.
-    };
-
     /** Fills the background. */
     void paint (juce::Graphics&) override;
 
@@ -98,9 +90,7 @@ public:
     juce::TextButton& getZoomOutButton() noexcept { return zoomOutButton; }            ///< "Zoom Out".
     juce::TextButton& getGroupButton() noexcept { return groupButton; }                ///< "Group".
     juce::TextButton& getUngroupButton() noexcept { return ungroupButton; }            ///< "Ungroup".
-    juce::TextButton& getTableButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.table : speakersButtons.table; }       ///< "Table" of a card.
-    juce::TextButton& getImportButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.import : speakersButtons.import; }    ///< "Import" of a card.
-    juce::TextButton& getExportButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesButtons.exporter : speakersButtons.exporter; } ///< "Export" of a card.
+    juce::TextButton& getTableButton (io::Kind kind) noexcept { return kind == io::Kind::Sources ? sourcesTable : speakersTable; }       ///< "Table" of a card.
     HintsPane& getHintsPane() noexcept { return hints; }                               ///< The hints overlay over the pad.
     HintStrip& getHintStrip() noexcept { return hintStrip; }                           ///< The one-line hints at the bottom.
     SelectionPanel& getSelectionPanel() noexcept { return selectionPanel; }            ///< The Selection card.
@@ -113,12 +103,6 @@ public:
 
     /** Switches an item of the Show menu. @param item  A ShowItem. */
     void chooseShowItem (int item);
-
-    /** @return The menu of the Sources or Speakers card. @param kind  Which card. */
-    juce::PopupMenu createCardMenu (io::Kind kind);
-
-    /** Does what an item of a card menu says. @param kind  Which card. @param item  A CardItem. */
-    void chooseCardItem (io::Kind kind, int item);
 
     /** @return The menu of the setup button of a card: the built-in setups, the user's own, load and save. @param kind  Which card. */
     juce::PopupMenu createSetupMenu (io::Kind kind);
@@ -247,15 +231,8 @@ private:
     CountMenu speakerCount;                                  ///< Number of speakers in use.
     SegmentedSwitch sourcesMode { "Sources" };               ///< Edit / View for sources.
     SegmentedSwitch speakersMode { "Speakers" };             ///< Edit / View for speakers.
-    /** The three flat text buttons in the header of a Sources or Speakers card. */
-    struct CardButtons
-    {
-        juce::TextButton table { "Table" };       ///< Opens or closes the table window.
-        juce::TextButton import { "Import" };     ///< Imports positions from a file.
-        juce::TextButton exporter { "Export" };   ///< Exports positions to a file.
-    };
-    CardButtons sourcesButtons;    ///< Table, import and export of sources.
-    CardButtons speakersButtons;   ///< Table, import and export of speakers.
+    juce::TextButton sourcesTable { "Table" };    ///< Opens or closes the table of the sources.
+    juce::TextButton speakersTable { "Table" };   ///< Opens or closes the table of the speakers.
     MenuButton sourcesSetup { "Custom" };    ///< The setup of the sources; opens the menu of setups.
     MenuButton speakersSetup { "Custom" };   ///< The setup of the speakers; opens the menu of setups.
 

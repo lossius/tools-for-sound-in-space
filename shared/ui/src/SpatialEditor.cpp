@@ -123,22 +123,12 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 
     for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
     {
-        const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
-        const struct { juce::TextButton& button; int item; juce::String tip; } buttons[]
-        {
-            { getTableButton (kind),  menuTable,  "Open or close the table of the " + what },
-            { getImportButton (kind), menuImport, "Import " + what + " from a file" },
-            { getExportButton (kind), menuExport, "Export " + what + " to a file" },
-        };
-        for (const auto& entry : buttons)
-        {
-            entry.button.getProperties().set ("flat", true);
-            if (entry.item == menuTable)
-                entry.button.getProperties().set ("latched", true);   // lit while the table window is open
-            entry.button.setTooltip (entry.tip);
-            entry.button.onClick = [this, kind, item = entry.item] { chooseCardItem (kind, item); };
-            content.addAndMakeVisible (entry.button);
-        }
+        auto& table = getTableButton (kind);
+        table.getProperties().set ("flat", true);
+        table.getProperties().set ("latched", true);   // lit while the table window is open
+        table.setTooltip ("Open or close the table of the " + (kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s"));
+        table.onClick = [this, kind] { toggleTableWindow (kind); };
+        content.addAndMakeVisible (table);
     }
 
     for (const auto kind : { io::Kind::Sources, io::Kind::Speakers })
@@ -322,29 +312,6 @@ void SpatialEditor::chooseShowItem (int item)
         field->setShowSourceLevels (! field->getShowSourceLevels());
 }
 
-juce::PopupMenu SpatialEditor::createCardMenu (io::Kind kind)
-{
-    const auto what = kind == io::Kind::Sources ? juce::String ("sources") : owner.getOutputNoun().toLowerCase() + "s";
-    const auto* window = getTableWindow (kind);
-
-    juce::PopupMenu menu;
-    menu.addItem (menuTable, juce::String (juce::CharPointer_UTF8 ("Table\xe2\x80\xa6")), true, window != nullptr && window->isVisible());
-    menu.addSeparator();
-    menu.addItem (menuImport, "Import " + what + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
-    menu.addItem (menuExport, "Export " + what + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6")));
-    return menu;
-}
-
-void SpatialEditor::chooseCardItem (io::Kind kind, int item)
-{
-    if (item == menuTable)
-        toggleTableWindow (kind);
-    else if (item == menuImport)
-        chooseFileAndImport (kind);
-    else if (item == menuExport)
-        chooseFileAndExport (kind);
-}
-
 void SpatialEditor::syncControls()
 {
     const juce::ScopedValueSetter<bool> guard (syncing, true);
@@ -499,7 +466,7 @@ void SpatialEditor::chooseFileAndExport (io::Kind kind)
 {
     const auto name = io::describe (kind);
     owner.getSetupFolder (kind == io::Kind::Speakers).createDirectory(); // created when something is first saved
-    fileChooser = std::make_unique<juce::FileChooser> ("Export " + name + " positions",
+    fileChooser = std::make_unique<juce::FileChooser> ("Save " + name + " setup",
                                                        dialogDirectory (owner, kind).getChildFile (owner.getName() + "-" + name + "s.xml"),
                                                        "*.xml", true, false, this);
 
@@ -517,14 +484,14 @@ void SpatialEditor::chooseFileAndExport (io::Kind kind)
 
         const auto result = safe->exportPositionsTo (kind, file);
         if (result.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Export failed", result.getErrorMessage());
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Save failed", result.getErrorMessage());
     });
 }
 
 void SpatialEditor::chooseFileAndImport (io::Kind kind)
 {
     const auto name = io::describe (kind);
-    fileChooser = std::make_unique<juce::FileChooser> ("Import " + name + " positions", dialogDirectory (owner, kind), "*.xml", true, false, this);
+    fileChooser = std::make_unique<juce::FileChooser> ("Load " + name + " setup", dialogDirectory (owner, kind), "*.xml", true, false, this);
 
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
 
@@ -536,7 +503,7 @@ void SpatialEditor::chooseFileAndImport (io::Kind kind)
 
         const auto result = safe->importPositionsFrom (kind, file);
         if (result.failed())
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Import failed", result.getErrorMessage());
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Load failed", result.getErrorMessage());
     });
 }
 
@@ -620,21 +587,19 @@ void SpatialEditor::layoutContent()
     // The cards.
     auto column = juce::Rectangle<int> (kColumnX, padTop, kColumnWidth, kPadSize);
     const auto takeCard = [&] (int height) { auto area = column.removeFromTop (height); column.removeFromTop (8); return area; };
-    const auto layoutKind = [] (juce::Rectangle<int> card, CardButtons& buttons, juce::Component& setup, juce::Component& count, juce::Component& mode)
+    const auto layoutKind = [] (juce::Rectangle<int> card, juce::Component& table, juce::Component& setup, juce::Component& count, juce::Component& mode)
     {
-        auto header = juce::Rectangle<int> (card.getX() + 12, card.getY() + 8, card.getWidth() - 24, 24);   // right-aligned text buttons
-        buttons.table.setBounds (header.removeFromRight (50));
-        buttons.exporter.setBounds (header.removeFromRight (56));
-        buttons.import.setBounds (header.removeFromRight (56));
+        auto header = juce::Rectangle<int> (card.getX() + 12, card.getY() + 8, card.getWidth() - 24, 24);   // the Table button at the right
+        table.setBounds (header.removeFromRight (50));
         setup.setBounds (card.getX() + 12, card.getY() + 34, card.getWidth() - 24, 26);
         auto row = juce::Rectangle<int> (card.getX() + 12, card.getY() + 66, card.getWidth() - 24, SegmentedSwitch::kHeight);
         count.setBounds (row.removeFromLeft (96));
         mode.setBounds (row.removeFromRight (112));
     };
     sourcesCard = takeCard (106);
-    layoutKind (sourcesCard, sourcesButtons, sourcesSetup, sourceCount, sourcesMode);
+    layoutKind (sourcesCard, sourcesTable, sourcesSetup, sourceCount, sourcesMode);
     speakersCard = takeCard (106);
-    layoutKind (speakersCard, speakersButtons, speakersSetup, speakerCount, speakersMode);
+    layoutKind (speakersCard, speakersTable, speakersSetup, speakerCount, speakersMode);
 
     panningCard = takeCard (12 + 18 + 8 + Dial::kHeight + 12 + (panningButton != nullptr ? 40 : 0));
     auto row = juce::Rectangle<int> (panningCard.getX() + 12, panningCard.getY() + 38, panningCard.getWidth() - 24, Dial::kHeight);

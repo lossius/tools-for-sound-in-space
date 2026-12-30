@@ -169,7 +169,7 @@ The window is landscape: a large square pad at the left and a column of cards at
 
 - **Above the pad:** the **Show** menu (the plugin's own drawing, links and levels), **x, y / Polar**, **Group** / **Ungroup** and the zoom buttons.
   Over the column: the channels of the track, **OSC** (its lamp shows whether it is on) and **Settings**.
-- **Sources** and **Speakers** cards: the current **setup** (see *Setups*), how many are in use, **Edit / View**, and the buttons **Import**, **Export** and **Table**.
+- **Sources** and **Speakers** cards: the current **setup** (see *Setups*), how many are in use, **Edit / View**, and the **Table** button.
 - **Panning** card: the dials of the plugin (room size, outside rolloff; DistPan: **DBAP rolloff** and **DBAP blur**; VecPan: **Centre radius** and
   **Place speakers on circle**) and, in TriPan, the virtual speakers menu.
 - **Selection** card: the values of the selected sources or speakers (a group or a selection shows the centre of gravity and a dash where values differ):
@@ -409,7 +409,7 @@ Channels have short **labels** (L, LFE, Lss), taken from the setup or file, show
 tables, where they can be edited.
 
 ## Saving and loading positions
-**Import** and **Export** with the buttons in the headers of the Sources and Speakers cards save and load source and speaker positions as XML files, with a
+**Load file…** and **Save current setup…** in the setup menu load and save source and speaker positions as XML files, with a
 file dialog each time. Sources and speakers are separate files:
 ```xml
 <TriPanSpeakers version="1" count="3" virtual="manual">
@@ -441,7 +441,7 @@ line says so). Importing sources never changes "Number of Sources". Import and e
 kind is set to Edit or View.
 
 ## Speaker presets
-The `layouts/speakers/` folder holds the speaker layouts of the setup menu, in the same XML format (they can also be loaded with **Import**).
+The `layouts/speakers/` folder holds the speaker layouts of the setup menu, in the same XML format (they can also be loaded with **Load file…**).
 Angles are azimuths clockwise from the front and speakers are on a 5 m circle. In the surround presets the LFE is placed halfway between you
 and the centre speaker and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker
 table, or right-click it on the pad) if you want it to be fed.

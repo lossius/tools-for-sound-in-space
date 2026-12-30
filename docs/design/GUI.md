@@ -50,7 +50,7 @@ to come). Not yet judged in a host; see "Open points".
   (virtual speakers). A count menu offers only what fits the track.
 - **Segmented switch:** for two or three choices that should be visible (Edit/View, x,y/Polar).
 - **Header group:** related buttons on one rounded surface without outlines, 34 px high.
-- **Card buttons:** at the top right of a Sources or Speakers card, three flat 13 px text buttons without a background until hovered: "Import", "Export" and, furthest to the right, "Table" (opens or closes the table window).
+- **Card buttons:** at the top right of a Sources or Speakers card, one flat 13 px text button without a background until hovered: "Table" (opens or closes the table window). Loading and saving are in the setup menu.
 - **Disabled:** grey arc and muted text. It stays in place, so the layout does not jump.
 - **Type:** the system sans-serif. 18 px name, 13 px values, 12 px card titles in capitals with letter spacing,
   11 px control names.
@@ -84,7 +84,7 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
 
 ### Cards
 
-- **Sources** and **Speakers:** title and the Import, Export and Table buttons; then the setup button across the card (the current setup, or "Custom";
+- **Sources** and **Speakers:** title and the Table button; then the setup button across the card (the current setup, or "Custom";
   it opens the menu of setups); then the count menu and the Edit/View switch.
 - **Panning:** room size, the dials of the panning method (TriPan: outside rolloff), and the virtual speaker menu.
 - **Selection:** takes the rest of the column. Title and what is selected ("Source 2", "Group G1, 3 sources"); then fields in two columns
@@ -151,7 +151,7 @@ speaker", and a virtual speaker "Double-click: remove it".
 
 Same colours and type as the main window. A title, the count menu and the x,y/Polar switch over one table on a
 panel. Rows 34 px with thin dividers, numbers right-aligned, the source's colour beside its number, mute and solo
-as small M and S toggles, the selected row raised grey. Import and export are **not** here: they are buttons in the card header.
+as small M and S toggles, the selected row raised grey. Loading and saving are **not** here: they are in the setup menu.
 
 ## Implementing in JUCE
 

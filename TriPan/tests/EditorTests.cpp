@@ -111,8 +111,8 @@ static void testGroups (const char* snapshotPath)
 
         const juce::Component* column[] { &editor->getSettingsButton(), &editor->getOscButton(), &editor->getSourceCountBox(), &editor->getSpeakerCountBox(),
                                           &editor->getSourcesModeSwitch(), &editor->getSpeakersModeSwitch(), &editor->getVirtualModeBox(),
-                                          &editor->getTableButton (tlos::io::Kind::Sources), &editor->getImportButton (tlos::io::Kind::Sources), &editor->getExportButton (tlos::io::Kind::Sources),
-                                          &editor->getTableButton (tlos::io::Kind::Speakers), &editor->getImportButton (tlos::io::Kind::Speakers), &editor->getExportButton (tlos::io::Kind::Speakers),
+                                          &editor->getTableButton (tlos::io::Kind::Sources),
+                                          &editor->getTableButton (tlos::io::Kind::Speakers),
                                           &editor->getSelectionPanel() };
         for (const auto* c : column)
             CHECK (c->getX() > plane.getRight() && c->getRight() <= TriPanAudioProcessorEditor::kBaseWidth && c->getBottom() <= TriPanAudioProcessorEditor::kBaseHeight);
@@ -1720,15 +1720,14 @@ int main (int argc, char** argv)
         setParam (p, tlos::params::speakerId (11, 'y'), 0.0f);
         setParam (p, tlos::params::speakerId (11, 'x'), 0.0f);
 
-        // Import and export are available whether a kind is set to Edit or View (View only locks dragging and reset).
+        // Loading and saving are available whether a kind is set to Edit or View (View only locks dragging and reset).
         for (int combination = 0; combination < 4; ++combination)
         {
             const bool editSources = (combination & 1) != 0, editSpeakers = (combination & 2) != 0;
             editor->getSourcesModeSwitch().setSelectedId (editSources ? 1 : 2, juce::sendNotificationSync);
             editor->getSpeakersModeSwitch().setSelectedId (editSpeakers ? 1 : 2, juce::sendNotificationSync);
             for (const auto kind : { Kind::Sources, Kind::Speakers })
-                CHECK (menuHas (editor->createCardMenu (kind), TriPanAudioProcessorEditor::menuImport)
-                       && menuHas (editor->createCardMenu (kind), TriPanAudioProcessorEditor::menuExport));
+                CHECK (menuHas (editor->createSetupMenu (kind), 1002) && menuHas (editor->createSetupMenu (kind), 1003)); // "Load file" and "Save current setup"
 
             // Importing really changes the positions, even for a kind that is set to View.
             setParam (p, tlos::params::sourceId (0, 'x'), -9.0f);
@@ -2095,8 +2094,8 @@ int main (int argc, char** argv)
         using Col = tlos::PositionTable::Column;
         CHECK (editor->getTableWindow (Kind::Sources) == nullptr && editor->getTableWindow (Kind::Speakers) == nullptr);
 
-        editor->chooseCardItem (Kind::Sources, TriPanAudioProcessorEditor::menuTable);
-        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
+        editor->toggleTableWindow (Kind::Sources);
+        editor->toggleTableWindow (Kind::Speakers);
         auto* sourcesWindow = editor->getTableWindow (Kind::Sources);
         auto* speakersWindow = editor->getTableWindow (Kind::Speakers);
         CHECK (sourcesWindow != nullptr && speakersWindow != nullptr && sourcesWindow != speakersWindow);
@@ -2236,16 +2235,16 @@ int main (int argc, char** argv)
         // Closing only hides; the button brings the same window back, and closes it when it is open.
         speakersWindow->closeButtonPressed();
         CHECK (! speakersWindow->isVisible());
-        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
+        editor->toggleTableWindow (Kind::Speakers);
         CHECK (speakersWindow->isVisible() && editor->getTableWindow (Kind::Speakers) == speakersWindow);
-        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
+        editor->toggleTableWindow (Kind::Speakers);
         CHECK (! speakersWindow->isVisible() && editor->getTableWindow (Kind::Speakers) == speakersWindow);
         CHECK (sourcesWindow->isVisible()); // the other window is not affected
-        editor->chooseCardItem (Kind::Speakers, TriPanAudioProcessorEditor::menuTable);
+        editor->toggleTableWindow (Kind::Speakers);
         CHECK (speakersWindow->isVisible());
-        editor->chooseCardItem (Kind::Sources, TriPanAudioProcessorEditor::menuTable);
+        editor->toggleTableWindow (Kind::Sources);
         CHECK (! sourcesWindow->isVisible() && speakersWindow->isVisible());
-        editor->chooseCardItem (Kind::Sources, TriPanAudioProcessorEditor::menuTable);
+        editor->toggleTableWindow (Kind::Sources);
         CHECK (sourcesWindow->isVisible());
 
         editor->getVirtualModeBox().setSelectedId ((int) tlos::VirtualMode::Auto, juce::sendNotificationSync);
