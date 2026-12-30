@@ -16,7 +16,7 @@
 #include <vector>
 
 /** ViMiC's editor window. All the controls of the family come from tlos::SpatialEditor; ViMiC adds its pad (with the pickup lobes) and, in the settings
-    window under Panning, the controls of the model: distance law, exponents, minimum distance, polarity, delay mode, temperature, heights and gains. */
+    window under Panning, the controls of the model: distance law, its exponent, minimum distance, delay mode, temperature, heights and gains. */
 class ViMiCAudioProcessorEditor final : public tlos::SpatialEditor
 {
 public:

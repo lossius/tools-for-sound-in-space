@@ -84,8 +84,7 @@ public:
     bool usesSpread() const override { return false; }
     /** @return false: the level of ViMiC follows its distance law, not the outside rolloff. */
     bool usesOutsideRolloff() const override { return false; }
-    /** @return "Display": the first section of the settings window is about the pad, not about the room (which has its own section). */
-    /** @return For microphones the global "Restrict polarity (global)" switch, so that it is at hand where the pattern is set. */
+    /** @return "Room": the title of the card with the pad size and the room dials. */
     juce::String getDisplaySectionTitle() const override { return "Room"; }
     /** @return A pad that shows the whole room of the default size (10 x 10 m) with a metre to spare, so 6 m. */
     double defaultRoomHalfExtent() const override { return 6.0; }

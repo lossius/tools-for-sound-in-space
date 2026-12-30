@@ -52,9 +52,9 @@ to come). Not yet judged in a host; see "Open points".
 - **Header group:** related buttons on one rounded surface without outlines, 34 px high.
 - **Card buttons:** at the top right of a Sources or Speakers card, one flat 13 px text button without a background until hovered: "Table" (opens or closes the table window). Loading and saving are in the setup menu.
 - **Disabled:** grey arc and muted text. It stays in place, so the layout does not jump.
-- **Type:** the system sans-serif. 18 px name, 13 px values, 12 px card titles in capitals with letter spacing,
+- **Type:** the system sans-serif. 22 px name, 13 px values, 12 px card titles in capitals with letter spacing,
   11 px control names.
-- **Icons:** only where the picture cannot be mistaken (the magnifiers for zoom). Otherwise a word.
+- **Icons:** only where the picture cannot be mistaken (the magnifiers for zoom, four corners round a dot for Focus). Otherwise a word.
 
 ## Layout
 
@@ -77,7 +77,7 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
 
 - The plug-in's name stands top left, the same in every plug-in.
 - The pad's controls are grouped and **end at the pad's right edge**: **Show** menu (Triangles or the plug-in's
-  own overlay, Links, Levels), **x, y / Polar**, **Group | Ungroup**, **zoom out | in**.
+  own overlay, Links, Levels), **x, y / Polar**, **Group | Ungroup**, **zoom out | Focus | zoom in**.
 - Over the column, one bar exactly as wide as the column: the track's channel count at the left; **OSC** with a
   lamp that shows whether it is on, and **Settings**, at the right.
 - "Reset layout" moves to the settings window.
@@ -87,9 +87,11 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
 - **Sources** and **Speakers:** title and the Table button; then the setup button across the card (the current setup, or "Custom";
   it opens the menu of setups); then the count menu and the Edit/View switch.
 - **Panning:** room size, the dials of the panning method (TriPan: outside rolloff), and the virtual speaker menu.
-- **Selection:** takes the rest of the column. Title and what is selected ("Source 2", "Group G1, 3 sources"); then fields in two columns
-  (X, Y, Spread, the plugin's own, Trim) that are changed by dragging up or down (Shift = finer) or by typing after a double-click. For several
-  members X and Y are the centre of gravity and a dash stands for values that differ. No hint text in the card (the strip explains it on hover).
+- **Selection card:** related values share one grey area (position; pattern; level), fields keep their width, and M and S are small
+  buttons in the title line (grey; red and amber when on). A choice (ViMiC polarity) stands under Trim beside the large pattern picture.
+- **Selection:** takes the rest of the column. Title, what is selected ("Source 2", "Group G1, 3 sources") and the small M and S; then
+  the fields, changed by dragging up or down (Shift = finer) or by typing after a double-click. For several members X and Y are the
+  centre of gravity and a dash stands for values that differ. No hint text in the card (the strip explains it on hover).
 
 The bottom line, under the pad and the column: the **hint strip** at the left (what is under the mouse and its first gestures, one line, 12 px; import
 and export messages replace it for 5 s), a **Hints** switch (lamp button) and "Trond Lossius", a small link to trondlossius.no, at the right.
@@ -149,9 +151,9 @@ speaker", and a virtual speaker "Double-click: remove it".
 
 ## Table windows
 
-Same colours and type as the main window. A title, the count menu and the x,y/Polar switch over one table on a
-panel. Rows 34 px with thin dividers, numbers right-aligned, the source's colour beside its number, mute and solo
-as small M and S toggles, the selected row raised grey. Loading and saving are **not** here: they are in the setup menu.
+Same colours and type as the main window. A title, the count menu, the setup button, Edit/View and the x,y/Polar switch over one table on a
+panel, with a 1 px grey edge round the window; in View the table is muted and locked. Rows 34 px with thin dividers, numbers right-aligned, the source's colour beside its number, mute and solo
+as small M and S toggles (red and amber when on), the selected row raised grey. Loading and saving are **not** here: they are in the setup menu.
 
 ## Implementing in JUCE
 

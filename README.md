@@ -97,7 +97,7 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
 
 - **Gain** for every source and microphone: the distance law times the microphone's directivity `(a + (1 - a) cos δ)^w`, where δ is the angle between the
   microphone's axis and the source, `a` the pattern of that microphone (1 omni, 0.7 subcardioid, 0.5 cardioid, 0.33 supercardioid, 0.3 hypercardioid, 0 figure-8) and
-  `w` the **Microphone exponent** (1 gives the pattern as it is; more makes it sharper). With **Restrict polarity** on (default) the anti-phase rear lobe of figure-8 and
+  `w` that microphone's **exponent** (1 gives the pattern as it is; more makes it sharper). With its **Polarity** set to *Restricted* (default) the anti-phase rear lobe of figure-8 and
   hypercardioid microphones is removed. The distance law is **Inverse** (1 / d^q, q = 1 is the free field) or **Exponential** (a number of dB per metre); distances
   shorter than the **Minimum distance** (1 m) count as that. Every source and microphone has its own **height** (metres above the floor, default 1.5), and a **pitch** (the tilt of its axis up or down, next to its yaw), so the paths are 3D; the microphone setups include Atmos beds from 5.1.4 to 9.1.6 with the top microphones tilted up.
 - **Delay** for every source and microphone: the time of flight at the speed of sound of the **Temperature**. One menu has the four modes (what the delay is, and how a change of it is rendered):
@@ -173,9 +173,9 @@ The window is landscape: a large square pad at the left and a column of cards at
 - **Panning** card: the dials of the plugin (room size, outside rolloff; DistPan: **DBAP rolloff** and **DBAP blur**; VecPan: **Centre radius** and
   **Place speakers on circle**) and, in TriPan, the virtual speakers menu.
 - **Selection** card: the values of the selected sources or speakers (a group or a selection shows the centre of gravity and a dash where values differ):
-  X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern). Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
-  In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it.
-- **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern has a menu of the common microphone characteristics; the microphone table has the global "Restrict polarity" switch at the top.
+  X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern, exponent and polarity), with **M** (mute) and **S** (solo) at the top. Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
+  In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it. Drag the picture of the pattern to turn the microphone or source.
+- **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern is drawn and has a menu of the common microphone characteristics. The **Edit / View** switch at the top is the same as in the main window: in View the table is locked.
 - **Hint strip** along the bottom: what is under the mouse with its position and the first gestures for it. The **Hints** switch next to it shows the whole list over the pad.
 
 The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
