@@ -42,13 +42,6 @@ target_link_libraries(ChannelOrder PUBLIC ChannelOrderCore)
 
 # Offline processor and editor tests (no DAW needed).
 foreach(test ProcessorTests EditorTests)
-    add_executable(ChannelOrder${test} tests/${test}.cpp)
-    target_include_directories(ChannelOrder${test} PRIVATE Source)
-    target_link_libraries(ChannelOrder${test}
-        PRIVATE
-            ChannelOrder
-            juce::juce_audio_utils
-            juce::juce_recommended_config_flags
-            juce::juce_recommended_warning_flags)
+    tlos_add_plugin_test(ChannelOrder${test} ChannelOrder tests/${test}.cpp)
     add_test(NAME ChannelOrder${test} COMMAND ChannelOrder${test})
 endforeach()
