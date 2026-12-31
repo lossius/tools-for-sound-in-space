@@ -199,6 +199,9 @@ juce::String ChannelOrderAudioProcessorEditor::noticeText() const
                 name = before.name;
         if (followed != 0)
             lines.add ("Follows " + name + " and does the opposite.");
+        else if (! order.getBefores().empty())
+            lines.add (order.getMapping() != channelorder::identity() ? "Choose a Before. Until then: what the last one asked for."
+                                                                        : "Choose a Before.");
         else if (order.getMapping() != channelorder::identity())
             lines.add ("The Before is missing: doing what it last asked for.");
         else

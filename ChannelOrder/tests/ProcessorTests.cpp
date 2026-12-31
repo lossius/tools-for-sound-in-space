@@ -7,6 +7,15 @@
 #include "PluginProcessor.h"
 #include "TrackChannels.h"
 
+#include <juce_audio_processors_headless/format_types/juce_VST3Headers.h>
+#include <juce_audio_processors_headless/format_types/juce_VST3Utilities.h>
+#include <juce_audio_processors_headless/format_types/juce_VST3Common.h>
+
+#if JUCE_MAC
+ #include <CoreAudio/CoreAudioTypes.h>
+ #include <juce_audio_basics/native/juce_CoreAudioLayouts_mac.h>
+#endif
+
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -349,6 +358,125 @@ static void testTrackChannels()
     CHECK (out[4] == 10 && out[10] == 4 && out[5] == 5 && out[11] == 11);
 }
 
+/** @return The state of a processor. @param p  The processor. */
+static juce::MemoryBlock stateOf (Processor& p)
+{
+    juce::MemoryBlock data;
+    p.getStateInformation (data);
+    return data;
+}
+
+/** Restores a state into a processor on a 12-channel track. @param p  The processor. @param data  The state. */
+static void load (Processor& p, const juce::MemoryBlock& data)
+{
+    configure (p, 12);
+    p.setStateInformation (data.getData(), (int) data.getSize());
+}
+
+/** An After that joined the only Before stays with it when more Befores appear, also after reopening. */
+static void testStaysJoined()
+{
+    Processor before, after, other;
+    configure (after, 12);
+    after.setRole (Role::After);
+    makeBefore (before);
+    CHECK (through (before, after) == straight (12));
+
+    configure (other, 12);
+    other.setRole (Role::Before);   // a second pair is being set up
+    CHECK (after.getFollowed() == before.getIdentity());
+    set (before, "from", 2);
+    CHECK (through (before, after) == straight (12));
+
+    // Reopening: another track's Before is there first.
+    const auto saved = stateOf (after);
+    Processor reopened;
+    load (reopened, saved);
+    const auto undo = after.getMapping();
+    CHECK (reopened.getFollowed() == before.getIdentity() && reopened.getMapping() == undo);
+}
+
+/** A duplicated pair follows itself, whichever end is loaded first, and leaves the original alone. */
+static void testDuplicatedPair (bool afterFirst)
+{
+    Processor before, after;
+    configure (after, 12);
+    after.setRole (Role::After);
+    makeBefore (before);
+    CHECK (through (before, after) == straight (12));
+    const auto beforeState = stateOf (before), afterState = stateOf (after);
+
+    Processor before2, after2;
+    if (afterFirst)
+        load (after2, afterState);
+    load (before2, beforeState);
+    if (! afterFirst)
+        load (after2, afterState);
+
+    CHECK (before2.getIdentity() != before.getIdentity() && after2.getIdentity() != after.getIdentity());
+    set (before2, "from", 2);
+    CHECK (through (before2, after2) == straight (12));
+    CHECK (through (before, after) == straight (12));
+    CHECK (after2.getFollowed() == before2.getIdentity() && after.getFollowed() == before.getIdentity());
+
+    after.setStateInformation (afterState.getData(), (int) afterState.getSize());   // a preset reload is no copy
+    CHECK (after.getFollowed() == before.getIdentity());
+}
+
+/** Pass-through needs the same layout on both sides. */
+static void testLayouts()
+{
+    Processor p;
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add (juce::AudioChannelSet::create7point1point4());
+    layout.outputBuses.add (juce::AudioChannelSet::discreteChannels (12));
+    CHECK (! p.checkBusesLayoutSupported (layout));
+}
+
+/** The channel numbers agree with JUCE's own for every layout a host can name. */
+static void testAgainstJuce()
+{
+    int wrong = 0;
+    for (int n = 1; n <= 64; ++n)
+    {
+        const auto arrangement = n == 64 ? ~(Steinberg::Vst::SpeakerArrangement) 0 : ((Steinberg::Vst::SpeakerArrangement) 1 << n) - 1;
+        const auto layout = juce::getChannelSetForSpeakerArrangement (arrangement);   // the first n speakers, as Reaper hands them
+        if (! layout.has_value() || layout->size() != n || layout->isDiscreteLayout())
+            continue;
+        const juce::ChannelMapping mapping (*layout);
+        const auto ours = trackChannels (*layout, juce::AudioProcessor::wrapperType_VST3);
+        for (int track = 0; track < n; ++track)
+            if (ours[(size_t) mapping.getJuceChannelForVst3Channel (track)] != track)
+            {
+                std::printf ("VST3 %d speakers differ at track channel %d\n", n, track + 1);
+                ++wrong;
+                break;
+            }
+    }
+    CHECK (wrong == 0);
+
+   #if JUCE_MAC
+    int wrongTags = 0;
+    for (const auto tag : juce::CoreAudioLayouts::getKnownCoreAudioTags())
+    {
+        const auto set = juce::CoreAudioLayouts::fromCoreAudio (tag);
+        if (set.isDiscreteLayout() || set.getAmbisonicOrder() >= 0 || set.size() > 64)
+            continue;
+        AudioChannelLayout named {};
+        named.mChannelLayoutTag = juce::CoreAudioLayouts::toCoreAudio (set);
+        const auto host = juce::CoreAudioLayouts::getCoreAudioLayoutChannels (named);
+        const auto ours = trackChannels (set, juce::AudioProcessor::wrapperType_AudioUnit);
+        for (int i = 0; i < set.size(); ++i)
+            if (const int track = host.indexOf (set.getTypeOfChannel (i)); track >= 0 && ours[(size_t) i] != track)
+            {
+                ++wrongTags;
+                break;
+            }
+    }
+    CHECK (wrongTags == 0);
+   #endif
+}
+
 /** Runs the tests. @return 0 if all passed. */
 int main()
 {
@@ -361,6 +489,11 @@ int main()
     testPair();
     testSeveral();
     testTrackChannels();
+    testStaysJoined();
+    testDuplicatedPair (false);
+    testDuplicatedPair (true);
+    testLayouts();
+    testAgainstJuce();
     if (failures == 0)
         std::printf ("All tests passed\n");
     return failures == 0 ? 0 : 1;

@@ -58,8 +58,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ChannelOrderAudioProcessor::
 
 bool ChannelOrderAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    const int in = layouts.getMainInputChannelSet().size();
-    return in > 0 && in <= channelorder::kChannels && layouts.getMainOutputChannelSet().size() == in;
+    const auto in = layouts.getMainInputChannelSet();
+    return in.size() > 0 && in.size() <= channelorder::kChannels && layouts.getMainOutputChannelSet() == in;
 }
 
 void ChannelOrderAudioProcessor::prepareToPlay (double sampleRate, int blockSize)
@@ -122,12 +122,19 @@ bool ChannelOrderAudioProcessor::fits (const Mapping& mapping, int needed) const
 ChannelOrderAudioProcessor::~ChannelOrderAudioProcessor()
 {
     channelorder::Befores::shared().release (slot.exchange (-1));
+    channelorder::Befores::afters().release (afterSlot.exchange (-1));
 }
 
 bool ChannelOrderAudioProcessor::readFollowed (channelorder::Announced& announced) const noexcept
 {
     const auto& befores = channelorder::Befores::shared();
-    return befores.read (befores.find (getFollowed()), announced);
+    const auto followed = getFollowed();
+    if (! befores.read (befores.find (followed), announced))
+        return false;
+    // Join it: Befores that appear later, or load first next time, do not take its place.
+    if (getRole() == Role::After && chosen.exchange (followed) != followed)
+        duplicated.store (false);   // found its own Before
+    return true;
 }
 
 void ChannelOrderAudioProcessor::keepCopy (const Mapping& mapping, int needed) const noexcept
@@ -197,24 +204,38 @@ void ChannelOrderAudioProcessor::setRole (Role newRole)
 void ChannelOrderAudioProcessor::updateSlot()
 {
     auto& befores = channelorder::Befores::shared();
+    auto& afters = channelorder::Befores::afters();
     if (getRole() != Role::Before)
-    {
         befores.release (slot.exchange (-1));
-        return;
-    }
+    if (getRole() != Role::After)
+        afters.release (afterSlot.exchange (-1));
 
-    if (slot.load() < 0)
+    if (getRole() == Role::Before && slot.load() < 0)
     {
         int claimed = befores.claim (identity);
         if (claimed < 0)   // a duplicated track brings the identity of the original
         {
+            const auto origin = identity;
             identity = newIdentity();
             claimed = befores.claim (identity);
+            befores.setOrigin (claimed, origin);
         }
         befores.setName (claimed, trackName.toStdString());
         slot.store (claimed);
     }
-    apvts.state.setProperty ("identity", juce::String (identity), nullptr);
+    if (getRole() == Role::After && afterSlot.load() < 0)
+    {
+        int claimed = afters.claim (identity);
+        if (claimed < 0)
+        {
+            duplicated.store (true);
+            identity = newIdentity();
+            claimed = afters.claim (identity);
+        }
+        afterSlot.store (claimed);
+    }
+    if (getRole() != Role::Alone)
+        apvts.state.setProperty ("identity", juce::String (identity), nullptr);
 }
 
 void ChannelOrderAudioProcessor::updateTrackProperties (const TrackProperties& properties)
@@ -250,6 +271,7 @@ std::vector<ChannelOrderAudioProcessor::Choice> ChannelOrderAudioProcessor::getB
 void ChannelOrderAudioProcessor::setChosenBefore (std::uint64_t id)
 {
     chosen.store (id);
+    duplicated.store (false);
     apvts.state.setProperty ("before", juce::String (id), nullptr);
 }
 
@@ -259,6 +281,9 @@ std::uint64_t ChannelOrderAudioProcessor::getFollowed() const noexcept
     const auto id = chosen.load();
     if (id == 0)
         return befores.only();
+    if (duplicated.load())
+        if (const auto copied = befores.findCopyOf (id); copied != 0)
+            return copied;
     return befores.find (id) >= 0 ? id : 0;   // a missing choice is not replaced by another
 }
 
@@ -393,6 +418,7 @@ void ChannelOrderAudioProcessor::getStateInformation (juce::MemoryBlock& destina
             numbers.add (juce::String ((int) input.load()));
         apvts.state.setProperty ("followed", numbers.joinIntoString (" "), nullptr);
         apvts.state.setProperty ("followedNeeds", copyNeeded.load(), nullptr);
+        apvts.state.setProperty ("before", juce::String (chosen.load()), nullptr);
     }
     if (const auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destination);
@@ -406,6 +432,8 @@ void ChannelOrderAudioProcessor::setStateInformation (const void* data, int size
     apvts.replaceState (juce::ValueTree::fromXml (*xml));
 
     channelorder::Befores::shared().release (slot.exchange (-1));
+    channelorder::Befores::afters().release (afterSlot.exchange (-1));
+    duplicated.store (false);
     role.store (juce::jlimit (0, 2, (int) apvts.state.getProperty ("role", 0)));
     chosen.store ((std::uint64_t) apvts.state.getProperty ("before", "0").toString().getLargeIntValue());
     if (const auto saved = (std::uint64_t) apvts.state.getProperty ("identity", "0").toString().getLargeIntValue(); saved != 0)

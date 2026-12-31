@@ -46,6 +46,9 @@ public:
     /** @return The list of this process. */
     static Befores& shared();
 
+    /** @return The After instances of this process: only their identities are kept, to tell a copy apart. */
+    static Befores& afters();
+
     /** Takes a slot for an identity. @param id  Not 0. @return The slot, or -1 if the identity is taken or no slot is free. */
     int claim (std::uint64_t id);
 
@@ -54,6 +57,12 @@ public:
 
     /** Sets the name of a slot. @param slot  From claim(). @param name  The track's name. */
     void setName (int slot, const std::string& name);
+
+    /** Notes that a Before is a copy (a duplicated track). @param slot  From claim(). @param origin  The identity it was copied with. */
+    void setOrigin (int slot, std::uint64_t origin);
+
+    /** @return The identity of the latest Before copied from another, or 0. @param origin  The other's identity. */
+    std::uint64_t findCopyOf (std::uint64_t origin) const noexcept;
 
     /** @return The Befores, in the order of their slots. */
     std::vector<Before> list() const;
@@ -76,6 +85,8 @@ private:
     struct Slot
     {
         std::atomic<std::uint64_t> id { 0 };         ///< 0 = free.
+        std::atomic<std::uint64_t> origin { 0 };     ///< The identity this one was copied with, or 0.
+        std::atomic<std::uint64_t> order { 0 };      ///< When it was noted as a copy: larger is later.
         std::atomic<std::uint32_t> sequence { 0 };   ///< Odd while being written.
         std::array<std::atomic<std::uint8_t>, kChannels> mapping {};   ///< The reordering.
         std::atomic<int> channels { 0 };             ///< 0 = nothing published.
@@ -85,6 +96,7 @@ private:
 
     std::array<Slot, kSlots> slots;            ///< The Befores.
     std::array<std::string, kSlots> names;     ///< Their names (guarded by `mutex`).
+    std::uint64_t copies = 0;                  ///< Copies noted so far (guarded by `mutex`).
     mutable std::mutex mutex;                  ///< For claiming and naming.
 };
 

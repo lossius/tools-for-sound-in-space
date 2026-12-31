@@ -124,7 +124,8 @@ public:
     std::vector<Choice> getBefores() const;
     /** Chooses the Before to follow. @param id  Its identity. */
     void setChosenBefore (std::uint64_t id);
-    /** @return The Before followed: the chosen one, or without a choice the only one; 0 if it is not there. */
+    /** @return The Before followed: the chosen or joined one (for a duplicated pair, its copy), or without one the only one;
+        0 if it is not there. */
     std::uint64_t getFollowed() const noexcept;
     /** @return Whether the followed Before is bypassed by the host. */
     bool isFollowedBypassed() const noexcept;
@@ -177,7 +178,9 @@ private:
     std::uint64_t identity;                 ///< Names this instance to the others.
     std::atomic<int> role { 0 };            ///< The Role.
     std::atomic<int> slot { -1 };           ///< Slot in the list of Befores while Before.
-    std::atomic<std::uint64_t> chosen { 0 };   ///< The Before chosen to follow.
+    std::atomic<int> afterSlot { -1 };      ///< Slot in the list of Afters while After.
+    mutable std::atomic<std::uint64_t> chosen { 0 };   ///< The Before chosen, or joined by itself.
+    mutable std::atomic<bool> duplicated { false };   ///< Whether this After is a copy of another, and looks for its copy of the Before.
     juce::String trackName;                 ///< The name of the host's track.
     mutable std::array<std::atomic<std::uint8_t>, channelorder::kChannels> copy;   ///< What was last followed.
     mutable std::atomic<int> copyNeeded { 0 };   ///< The channels that needs.

@@ -4,14 +4,19 @@
 /** @file TrackChannels.cpp
     @brief The host orders of the layouts JUCE reorders.
 
-    The rows are those of JUCE 9.0.7 whose order is not JUCE's own: the VST3 ones from `getSpeakerOrder`
-    (juce_VST3Common.h), the AU ones from the tags of juce_CoreAudioLayouts_mac.h. Check them when JUCE is updated. */
+    For VST3 the rows and the speaker list are those of JUCE 9.0.7 (`getSpeakerOrder` in juce_VST3Common.h); the processor
+    tests compare the result with JUCE's own mapping. For AU the order is read from JUCE's table of CoreAudio layouts. */
 
 #include "TrackChannels.h"
 
 #include <algorithm>
 #include <numeric>
 #include <vector>
+
+#if JUCE_MAC
+ #include <CoreAudio/CoreAudioTypes.h>
+ #include <juce_audio_basics/native/juce_CoreAudioLayouts_mac.h>
+#endif
 
 namespace
 {
@@ -44,28 +49,21 @@ const std::vector<Row>& vst3Rows()
     return rows;
 }
 
-/** @return The AU layouts that are not in JUCE's order. */
-const std::vector<Row>& auRows()
-{
-    static const std::vector<Row> rows {
-        { L, R, Ls, Rs, C, Cs },
-        { Sl, Sr, L, R, Ls, Rs },
-        { Sl, Sr, L, R, Ls, Rs, Lfe },
-        { L, R, Sl, Sr, C, Lr, Rr },
-        { L, R, Ls, Rs, C, Lc, Rc },
-        { L, R, Lr, Rr, C },
-        { L, R, Lr, Rr, C, Cs },
-        { L, R, Ls, Rs, C, Cs, Lw, Rw },
-        { L, R, C, Lfe, Sl, Sr, Lr, Rr, Tfl, Tfr, Trl, Trr },
-        { L, R, C, Lfe, Sl, Sr, Lr, Rr, Lw, Rw, Tfl, Tfr, Tsl, Tsr, Trl, Trr } };
-    return rows;
-}
-
-/** @return Where VST3's speaker list puts a speaker; speakers not listed come last, as they come. @param type  It. */
+/** @return Where VST3's speaker list puts a speaker (in the order of its bits); unknown ones come last. @param type  It. */
 int vst3Rank (Type type) noexcept
 {
-    static constexpr Type list[] { L, R, C, Lfe, Ls, Rs, Lc, Rc, Cs, Sl, Sr, Set::topMiddle, Tfl, Set::topFrontCentre, Tfr,
-                                   Trl, Set::topRearCentre, Trr, Set::LFE2, Tsl, Tsr, Lr, Rr };
+    static constexpr Type list[] {
+        L, R, C, Lfe, Ls, Rs, Lc, Rc, Cs, Sl, Sr, Set::topMiddle, Tfl, Set::topFrontCentre, Tfr, Trl, Set::topRearCentre, Trr,
+        Set::LFE2, Set::discreteChannel0,   // VST3's mono speaker, where a centre is already named
+        Set::ambisonicACN0, Set::ambisonicACN1, Set::ambisonicACN2, Set::ambisonicACN3,
+        Tsl, Tsr, Lr, Rr, Set::bottomFrontLeft, Set::bottomFrontCentre, Set::bottomFrontRight, Set::proximityLeft,
+        Set::proximityRight, Set::bottomSideLeft, Set::bottomSideRight, Set::bottomRearLeft, Set::bottomRearCentre,
+        Set::bottomRearRight,
+        Set::ambisonicACN4, Set::ambisonicACN5, Set::ambisonicACN6, Set::ambisonicACN7, Set::ambisonicACN8, Set::ambisonicACN9,
+        Set::ambisonicACN10, Set::ambisonicACN11, Set::ambisonicACN12, Set::ambisonicACN13, Set::ambisonicACN14,
+        Set::ambisonicACN15, Set::ambisonicACN16, Set::ambisonicACN17, Set::ambisonicACN18, Set::ambisonicACN19,
+        Set::ambisonicACN20, Set::ambisonicACN21, Set::ambisonicACN22, Set::ambisonicACN23, Set::ambisonicACN24,
+        Lw, Rw };
     return (int) (std::find (std::begin (list), std::end (list), type) - std::begin (list));
 }
 } // namespace
@@ -81,25 +79,37 @@ std::array<int, 64> trackChannels (const juce::AudioChannelSet& set, juce::Audio
         return result;
 
     Row order;
-    for (const auto& row : vst3 ? vst3Rows() : auRows())
+    if (vst3)
     {
-        Set rowSet;
-        for (const auto type : row)
-            rowSet.addChannel (type);
-        if (rowSet == set)
+        for (const auto& row : vst3Rows())
         {
-            order = row;
-            break;
+            Set rowSet;
+            for (const auto type : row)
+                rowSet.addChannel (type);
+            if (rowSet == set)
+                order = row;
+        }
+        if (order.empty())
+        {
+            for (const auto type : set.getChannelTypes())
+                order.push_back (type);
+            std::stable_sort (order.begin(), order.end(), [] (Type a, Type b) { return vst3Rank (a) < vst3Rank (b); });
         }
     }
-
-    if (order.empty())
+    else
     {
-        if (! vst3)
-            return result;
-        for (const auto type : set.getChannelTypes())
+       #if JUCE_MAC
+        // As JUCE's AU wrapper does it: the host's order is that of the layout tag the set stands for.
+        AudioChannelLayout layout {};
+        layout.mChannelLayoutTag = juce::CoreAudioLayouts::toCoreAudio (set);
+        for (const auto type : juce::CoreAudioLayouts::getCoreAudioLayoutChannels (layout))
             order.push_back (type);
-        std::stable_sort (order.begin(), order.end(), [] (Type a, Type b) { return vst3Rank (a) < vst3Rank (b); });
+        for (const auto type : set.getChannelTypes())
+            if (std::find (order.begin(), order.end(), type) == order.end())
+                return result;   // no tag names this set
+       #else
+        return result;
+       #endif
     }
 
     for (int i = 0; i < set.size(); ++i)

@@ -150,8 +150,8 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 ## ChannelOrder (channel reordering utility; spec `docs/superpowers/specs/2026-12-31-channelorder-design.md`)
 - An ordinary `juce::AudioProcessor`; plugin code `ChOr`, state tag `ChannelOrder`; parameters `format` (the named formats, then Custom), `from`, `to` (index of an order), `map<N>` (custom input of output N); role (Alone/Before/After), followed Before, identity, the copy of what was followed and hints are session state. In = out channels, 1..64. The output is always a permutation.
 - Core (`ChannelOrder/core`, `channelorder`, JUCE-free): `Orders` (speaker labels, the tables of named orders, `between/inverse/assign`; a `Mapping` element is the input an output takes) and `Link` (`Befores`: 32 slots, a seqlock per slot). Orders are matched by label; add a row only with a source (the spec's table).
-- The After applies the inverse of what the Before announces; a bypassed Before (`processBlockBypassed`) makes it pass through; a chosen Before that is missing is not replaced by another. An order that names channels the track lacks passes through (`isTooNarrow`).
-- Mappings speak of **track** channels. `Source/TrackChannels` undoes JUCE's reordering under named layouts (VST3 and AU tables copied from JUCE 9.0.7: recheck them when JUCE is updated).
+- The After applies the inverse of what the Before announces; a bypassed Before (`processBlockBypassed`) makes it pass through; a chosen or once joined Before that is missing is not replaced by another; a duplicated pair follows its own copy (`Befores::afters`, `findCopyOf`). An order that names channels the track lacks passes through (`isTooNarrow`).
+- Mappings speak of **track** channels. `Source/TrackChannels` undoes JUCE's reordering under named layouts (VST3: the table and speaker list of JUCE 9.0.7, compared with JUCE's own mapping by the processor tests; AU: read from JUCE's CoreAudio layout table). AAX is not handled.
 - A change is cross-faded over 20 ms; a change during a fade waits for its end.
 
 ## Real-time rules (processBlock)

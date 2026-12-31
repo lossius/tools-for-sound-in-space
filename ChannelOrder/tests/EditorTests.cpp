@@ -109,6 +109,18 @@ int main (int argc, char** argv)
     CHECK (! editor.getFormatMenu().isEnabled() && ! editor.getFromMenu().isEnabled() && ! editor.getToMenu().isEnabled() && ! editor.getSwapButton().isEnabled());
     CHECK (editor.getNotice().contains ("Follows") && editor.getNotice().contains ("another number of channels"));
 
+    // A second Before does not take over; a fresh After between two says to choose.
+    Processor second;
+    configure (second, 12);
+    second.setRole (Processor::Role::Before);
+    editor.refresh();
+    CHECK (editor.getNotice().contains ("Follows"));
+    Processor fresh;
+    configure (fresh, 12);
+    fresh.setRole (Processor::Role::After);
+    std::unique_ptr<juce::AudioProcessorEditor> other (fresh.createEditor());
+    CHECK (dynamic_cast<Editor&> (*other).getNotice().contains ("Choose a Before"));
+
     editor.getHelpBar().getButton().onClick();
     CHECK (editor.getHelpBar().isOn() && p.getShowHints());
 

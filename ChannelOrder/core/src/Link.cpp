@@ -15,6 +15,35 @@ Befores& Befores::shared()
     return befores;
 }
 
+Befores& Befores::afters()
+{
+    static Befores afters;
+    return afters;
+}
+
+void Befores::setOrigin (int slot, std::uint64_t origin)
+{
+    const std::lock_guard lock (mutex);
+    if (slot >= 0 && slot < kSlots)
+    {
+        slots[(size_t) slot].order.store (++copies);
+        slots[(size_t) slot].origin.store (origin);
+    }
+}
+
+std::uint64_t Befores::findCopyOf (std::uint64_t origin) const noexcept
+{
+    std::uint64_t found = 0, latest = 0;
+    if (origin != 0)
+        for (const auto& slot : slots)
+            if (const auto id = slot.id.load(); id != 0 && slot.origin.load() == origin && slot.order.load() > latest)
+            {
+                found = id;
+                latest = slot.order.load();
+            }
+    return found;
+}
+
 int Befores::claim (std::uint64_t id)
 {
     const std::lock_guard lock (mutex);
@@ -25,6 +54,7 @@ int Befores::claim (std::uint64_t id)
         if (slots[(size_t) i].id.load() == 0)
         {
             slots[(size_t) i].channels.store (0);
+            slots[(size_t) i].origin.store (0);
             names[(size_t) i].clear();
             slots[(size_t) i].id.store (id);
             return i;

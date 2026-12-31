@@ -55,6 +55,7 @@ jobs:
             build/ViMiC/ViMiC_artefacts/Release/VST3/ViMiC.vst3
           ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 120000 \
             build/ChannelCheck/ChannelCheck_artefacts/Release/VST3/ChannelCheck.vst3
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 10 --timeout-ms 120000 \
             build/ChannelOrder/ChannelOrder_artefacts/Release/VST3/ChannelOrder.vst3
 
       # Signing and notarization run only when the repository has the signing secrets
