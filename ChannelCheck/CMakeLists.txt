@@ -38,13 +38,6 @@ target_link_libraries(ChannelCheck PUBLIC ChannelCheckCore)
 
 # Offline processor and editor tests (no DAW needed); the editor test writes a PNG when given a path.
 foreach(test ProcessorTests EditorTests)
-    add_executable(ChannelCheck${test} tests/${test}.cpp)
-    target_include_directories(ChannelCheck${test} PRIVATE Source)
-    target_link_libraries(ChannelCheck${test}
-        PRIVATE
-            ChannelCheck
-            juce::juce_audio_utils
-            juce::juce_recommended_config_flags
-            juce::juce_recommended_warning_flags)
+    tlos_add_plugin_test(ChannelCheck${test} ChannelCheck tests/${test}.cpp)
     add_test(NAME ChannelCheck${test} COMMAND ChannelCheck${test})
 endforeach()

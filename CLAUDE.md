@@ -31,7 +31,8 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 
 ### Adding a plugin
 Copy the shape of `DistPan/` (the simplest one): its own `core/` (only the panning method), `Source/` and `tests/`; call `juce_add_plugin(... FORMATS ${TLOS_PLUGIN_FORMATS})`, then `tlos_finish_plugin(<target>)`; add the folder
-in the root `CMakeLists.txt`. Choose a new plugin code (TriPan `TrPn`, DistPan `DsPn`, VecPan `VcPn`, ViMiC `ViMc`); the manufacturer code stays `Tlos`.
+in the root `CMakeLists.txt`. Add its processor and editor tests with `tlos_add_plugin_test(<name> <target> <source>)`, which links no JUCE module of its own.
+Link JUCE modules and `TlosUI` PRIVATE (never PUBLIC): whatever links a module compiles it again. Choose a new plugin code (TriPan `TrPn`, DistPan `DsPn`, VecPan `VcPn`, ViMiC `ViMc`); the manufacturer code stays `Tlos`.
 Parameters of the panning method are passed to the `SpatialProcessor` constructor (they follow the shared ones); controls for them
 are added in the editor with `addPanningDial()` (or `addSettingsRow()` for what is set once). The processor derives from `tlos::SpatialProcessor` and implements `processBlock`, `refreshLayout()`
 (called by a 30 Hz timer and after layout changes: build what the audio thread needs and hand it over with `tlos::Exchange<T>`),

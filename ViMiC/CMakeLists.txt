@@ -57,25 +57,9 @@ set_target_properties(ViMiCMicrophoneSetups PROPERTIES POSITION_INDEPENDENT_CODE
 target_link_libraries(ViMiC PRIVATE ViMiCMicrophoneSetups)
 
 # Offline processor tests (no DAW needed)
-add_executable(ViMiCProcessorTests tests/ProcessorTests.cpp)
-target_include_directories(ViMiCProcessorTests PRIVATE Source)
-# The OSC loopback test runs the message loop for a moment.
-target_compile_definitions(ViMiCProcessorTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(ViMiCProcessorTests
-    PRIVATE
-        ViMiC
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(ViMiCProcessorTests ViMiC tests/ProcessorTests.cpp)
 add_test(NAME ViMiCProcessorTests COMMAND ViMiCProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers" "${CMAKE_SOURCE_DIR}/layouts/microphones")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
-add_executable(ViMiCEditorTests tests/EditorTests.cpp)
-target_include_directories(ViMiCEditorTests PRIVATE Source)
-target_link_libraries(ViMiCEditorTests
-    PRIVATE
-        ViMiC
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(ViMiCEditorTests ViMiC tests/EditorTests.cpp)
 add_test(NAME ViMiCEditorTests COMMAND ViMiCEditorTests)
