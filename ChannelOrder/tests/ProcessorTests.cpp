@@ -335,7 +335,9 @@ static void testTrackChannels()
     };
     CHECK ((first (Set::create7point1(), vst3) == std::vector<int> { 0, 1, 2, 3, 6, 7, 4, 5 }));
     CHECK ((first (Set::create7point1point4(), vst3) == std::vector<int> { 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 4, 5 }));
+   #if JUCE_MAC   // Audio Units, and JUCE's table of their layouts, exist only there
     CHECK ((first (Set::create7point1point4(), au) == std::vector<int> { 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 6, 7 }));
+   #endif
     CHECK (first (Set::create7point1(), au) == straight (8));
     CHECK (first (Set::create7point1SDDS(), vst3) == straight (8));
     CHECK (first (Set::discreteChannels (16), vst3) == straight (16));
