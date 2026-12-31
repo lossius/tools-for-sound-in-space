@@ -125,19 +125,20 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
 ## ChannelCheck
 
 A small utility for finding out how another plug-in maps its channels. It passes the audio through untouched until
-you mute, solo or test something, adds no latency, and has for every channel (up to 64) a meter and **T** (test
-signal), **M** and **S**. **Test all** sends one burst of pink noise to each channel in turn.
+you mute, solo or test something, adds no latency, and has for every channel (up to 64) a strip with a meter and
+**M**, **S** and **T** (test signal). The strips stand side by side in groups of eight, up to 32 in a row. **Test all** sends one burst of pink noise to each channel in turn.
 
 To map a plug-in, put one instance before it and one after it, set the first to **Send** and the second to
-**Return**, and press **Test all** in either of them. The Return shows, for each channel, which sent channel it
-**came from**, and lists those that came back nowhere. A Return joins the only Send by itself; with several, choose
-one by its track's name.
+**Return**, and press **Test all** in either of them. The Return shows under each meter which sent channel it
+came **from** (amber if not its own number; **+** if more than one, the loudest shown), and lists those that came back nowhere. A Return joins the only Send by itself; with several, choose
+one by its track's name. Rest the mouse on a meter to see every source and its level.
 
 - Both instances must be the same format (VST3 with VST3) and run in one process: not with Reaper's "run as separate process".
 - Other sound on the track during a test spoils the map; the Return says so if it hears any before the test.
 - A test keeps running when the window is closed. A single **T** stops by itself after 30 seconds.
 - An ambisonic decoder cannot be mapped with noise on one channel.
-- The window grows and shrinks with the channel count, up to 16 rows; beyond that the rows scroll.
+- The window follows the channel count: one row up to 32 channels, two rows above that.
+- Meters show -60 to 0 dBFS, green through yellow and orange to red, with marks at -12 and -3 dB.
 - **Host layout** (under the title) is the speaker layout the host told ChannelCheck the track is. If it names one,
   such as 7.1.4, the plug-in gets its channels in another order than the track has them, so the numbers shown may not
   be the track's: rest the mouse on the line to see the order.

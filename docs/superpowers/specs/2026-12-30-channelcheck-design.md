@@ -18,25 +18,27 @@ order it returns them. ChannelCheck is a light utility to find out. It is put be
 
 ## The window
 
-```
-ChannelCheck        Channels [16]     Role [Send | Return | Alone]        Test all
- #   meter                                   T  M  S
- 1   ████████░░░░░░░░                        T  M  S
- 2   ░░░░░░░░░░░░░░░░                        T  M  S
-```
-
-In **Return**, a column **Came from** is added, with a menu **Send** above it:
+Revised 31 December 2026, to take less of the screen: a strip per channel instead of a row.
 
 ```
-Send [ Atmos master ]                                                    Test all
- #   meter                    Came from
- 2   ████████░░░░             3
- 6   ██████░░░░░░             4
- 7   ████░░░░░░░░             7 (-6 dB)
- 8   ████░░░░░░░░             7 (-6 dB)
+ChannelCheck                      [16]  Test all
+[Alone | Send | Return]  [ Send menu ]
+Host layout: ...
+       1  2  3  4  5  6  7  8    9 10 ...
+  -3   |  |  |  |  |  |  |  |    meters
+ -12   |  |  |  |  |  |  |  |
+ From  1  3  2  4+ 5  6  7  8    (Return only)
+       M  M  M  ...
+       S  S  S  ...
+       T  T  T  ...
 ```
 
-and a list of sent channels that came back nowhere. The map stays on screen until the next pass.
+- Strips in groups of 8, up to 32 in a row, then a second row. The window has a fixed size that follows the count.
+- M, S and, a little apart, T.
+- Meter colour is a gradient fixed to the scale (green, yellow at -12, orange at -6, red from -3), marks at -12 and -3.
+- From: the loudest source, `+` if there are more, amber if not the channel's own number. Resting on the meter lists
+  every source with its level, with or without Hints.
+- A Return also lists the sent channels that came back nowhere. The map stays until the next pass.
 
 ## Behaviour
 - **Channels:** 1..64, limited to the track's. Channels above the count pass through untouched.

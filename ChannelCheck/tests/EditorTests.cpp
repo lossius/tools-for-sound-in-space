@@ -59,18 +59,18 @@ int main (int argc, char** argv)
     CHECK (editor.getHostLayoutLabel().getTooltip() == back.getHostLayoutExplanation());
 
     // T, M and S.
-    editor.getRow (2).getTestButton().onClick();
+    editor.getStrip (2).getTestButton().onClick();
     a.clear();
     back.processBlock (a, midi);
     editor.refresh();
-    CHECK (back.getTestChannel() == 2 && editor.getRow (2).getTestButton().getToggleState());
-    editor.getRow (2).getTestButton().onClick();
+    CHECK (back.getTestChannel() == 2 && editor.getStrip (2).getTestButton().getToggleState());
+    editor.getStrip (2).getTestButton().onClick();
     back.processBlock (a, midi);
     CHECK (back.getTestChannel() == -1);
-    editor.getRow (0).getMuteButton().onClick();
+    editor.getStrip (0).getMuteButton().onClick();
     editor.refresh();
-    CHECK (editor.getRow (0).getMuteButton().getToggleState() && editor.getNotice().contains ("1 muted"));
-    editor.getRow (0).getMuteButton().onClick();
+    CHECK (editor.getStrip (0).getMuteButton().getToggleState() && editor.getNotice().contains ("1 muted"));
+    editor.getStrip (0).getMuteButton().onClick();
 
     // A Return finds the only Send and shows where its channels arrive.
     send.setRole (Role::Send);
@@ -86,45 +86,75 @@ int main (int argc, char** argv)
             moved.copyFrom (ch == 1 ? 2 : ch == 2 ? 1 : ch, 0, a, ch, 0, 480);
         if (block > 1100 && block < 1110)
             editor.refresh();
+        moved.addFrom (3, 0, a, 4, 0, 480, 0.2f);   // some of channel 5 also arrives on 4
         back.processBlock (moved, midi);
     }
     editor.refresh();
-    CHECK (editor.getRow (1).getCameFrom() == "3" && editor.getRow (2).getCameFrom() == "2" && editor.getRow (0).getCameFrom() == "1");
+    CHECK (editor.getStrip (1).getCameFrom() == "3" && editor.getStrip (2).getCameFrom() == "2" && editor.getStrip (0).getCameFrom() == "1");
+    CHECK (editor.getStrip (3).getCameFrom() == "4+");
+    CHECK (editor.getStrip (3).getSources().contains ("4  (0 dB)") && editor.getStrip (3).getSources().contains ("5  (-14 dB)"));
+    CHECK (! editor.getSourcesCard().isVisible() && ! back.getShowHints());
+    editor.showSources (3);
+    CHECK (editor.getSourcesCard().isVisible());   // without Hints
+    if (argc > 1)
+        snapshot (editor, juce::File (argv[1]).getSiblingFile ("check-from.png"));
+    editor.showSources (-1);
+    CHECK (! editor.getSourcesCard().isVisible());
     CHECK (editor.getTestAllButton().getButtonText() == "Test all");
-    CHECK (editor.getRow (7).isVisible() && ! editor.getRow (8).isVisible());
+    CHECK (editor.getStrip (7).isVisible() && ! editor.getStrip (8).isVisible());
 
-    // The window follows the track's channel count, up to the rows it opens with.
-    const auto heightFor = [] (int rows)
-    {
-        using E = ChannelCheckAudioProcessorEditor;
-        return E::kHeaderHeight + rows * ChannelRow::kHeight + 8 + E::kHelpHeight + E::kMargin;
-    };
-    CHECK (editor.getHeight() == heightFor (8));
-    const auto channels = [&back] (int n)
+    // The window follows the track's channel count: one row up to 32 channels, two above.
+    const auto channels = [&back, &editor] (int n)
     {
         juce::AudioProcessor::BusesLayout layout;
         layout.inputBuses.add (juce::AudioChannelSet::discreteChannels (n));
         layout.outputBuses.add (juce::AudioChannelSet::discreteChannels (n));
         CHECK (back.setBusesLayout (layout));
-    };
-    for (const auto& [count, rows] : { std::pair { 2, 2 }, { 12, 12 }, { 32, ChannelCheckAudioProcessorEditor::kRowsAtStart } })
-    {
-        channels (count);
         editor.refresh();
-        CHECK (editor.getHeight() == heightFor (rows));
-    }
-    editor.setSize (editor.getWidth(), heightFor (20));   // dragged by hand: stays until the count changes
-    editor.refresh();
-    CHECK (editor.getHeight() == heightFor (20));
+    };
+    using E = ChannelCheckAudioProcessorEditor;
+    const auto step = [&editor] (int i) { return editor.getStrip (i).getX() - editor.getStrip (i - 1).getX(); };
     channels (8);
-    editor.refresh();
-    CHECK (editor.getHeight() == heightFor (8));
+    const int height = editor.getHeight(), width = editor.getWidth();
+    CHECK (width == E::kMinWidth);
+    channels (16);
+    CHECK (editor.getHeight() == height && editor.getWidth() == 2 * E::kMargin + E::kScaleWidth + 16 * ChannelStrip::kWidth + E::kGroupGap);
+    CHECK (step (7) == ChannelStrip::kWidth && step (8) == ChannelStrip::kWidth + E::kGroupGap);
+    channels (32);
+    CHECK (editor.getHeight() == height && editor.getStrip (31).getY() == editor.getStrip (0).getY());
+    const int wide = editor.getWidth();
+    channels (48);
+    CHECK (editor.getWidth() == wide && editor.getStrip (32).getX() == editor.getStrip (0).getX()
+           && editor.getStrip (32).getY() == editor.getStrip (0).getBottom() + E::kBankGap);
+    CHECK (editor.getHeight() == height + editor.getStrip (0).getHeight() + E::kBankGap);
+    channels (8);
+
+    // M, S and, a little apart, T.
+    auto& strip = editor.getStrip (0);
+    CHECK (strip.getSoloButton().getY() > strip.getMuteButton().getY());
+    CHECK (strip.getTestButton().getY() - strip.getSoloButton().getY() > strip.getSoloButton().getY() - strip.getMuteButton().getY());
+
+    // Outside Return there is no row for source numbers.
+    const int returnHeight = editor.getHeight();
+    editor.getRoleSwitch().setSelectedId (1);
+    CHECK (editor.getHeight() == returnHeight - ChannelStrip::kCameHeight);
+    editor.getRoleSwitch().setSelectedId (3);
+
+    // A gradient fixed to the scale.
+    const auto at = [] (float db) { return ChannelStrip::colourAt (db); };
+    CHECK (at (-60.0f) == at (-24.0f) && at (-3.0f) == at (0.0f));
+    CHECK (at (-12.0f) != at (-24.0f) && at (-6.0f) != at (-12.0f) && at (-3.0f) != at (-6.0f));
+    CHECK (at (-18.0f) != at (-24.0f) && at (-18.0f) != at (-12.0f));
 
     editor.getHelpBar().getButton().onClick();
     CHECK (editor.getHelpBar().isOn() && back.getShowHints());
 
     if (argc > 1)
+    {
         snapshot (editor, juce::File (argv[1]));
+        channels (32);
+        snapshot (editor, juce::File (argv[1]).getSiblingFile ("check32.png"));
+    }
 
     if (failures == 0)
         std::printf ("All editor tests passed\n");
