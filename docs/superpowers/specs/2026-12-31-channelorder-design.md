@@ -27,21 +27,24 @@ named orders and the linked pair.
 
 ## The window
 
+Revised 31 December 2026: smaller, and listed by input.
+
 ```
-ChannelOrder   [16 channels]                          Link [ Alone | Before | After ]
-Format [ 7.1.4 ▾ ]
-From   [ L R C LFE · sides · tops · rears ▾ ]
-To     [ L R C LFE · sides · rears · tops ▾ ]                                 Swap
- in            out
-  1  L    ──►   1
-  7  Ltf  ──►   9
- 11  Lrs  ──►   7
+ChannelOrder   12 channels            [ 7.1.4 ▾ ]  Swap
+From  [ L R C LFE · sides · tops · rears ▾ ]
+To    [ L R C LFE · sides · rears · tops ▾ ]
+Link  [ Alone | Before | After ]        [ Before ▾ ]
+ In        Out      In        Out
+  1 L    →   1       9 Lrs  →  11
+  2 R    →   2      10 ...
 ```
 
-- One row per channel of the track: where it comes from, its label, where it goes. Moved rows are bright, unmoved ones
-  faint. Channels beyond the format read "passes through".
+- One row per input: number, speaker, output. Blocks of 8, up to three side by side, then underneath. A channel that
+  moves is bright with an amber output; the others are faint. Inputs beyond the format show a dash.
+- **Custom:** each row has a menu of outputs.
 - **Swap** exchanges From and To.
-- The Hints switch and explanations as in ChannelCheck. The window grows with its rows, up to 16, then scrolls.
+- The Hints switch and explanations as in ChannelCheck, the author's name lower left. The window has a fixed size that
+  follows the track's channel count.
 
 ## Orders
 Channels are matched **by label only**, never by angle. An order is named by its blocks, so the name is the content.
@@ -77,8 +80,8 @@ Before building, each row is checked again against its source; a row that cannot
 **From** is the order the signal arrives in, **To** the order it leaves in. Choosing another format sets both to its
 first order.
 
-**Custom** (a choice in the Format menu, without From and To): any number of channels, 1 to 64. Each output row has a menu "takes input n". Choosing an input that another
-output has swaps the two, so the order is always a permutation and nothing is lost or doubled.
+**Custom** (a choice in the Format menu, without From and To): any number of channels, 1 to 64. Each input row has a menu of outputs. Choosing an output that another
+input has swaps the two, so the order is always a permutation and nothing is lost or doubled.
 
 ## Behaviour
 - **Channel n in the window is track channel n**, whatever layout the host names. JUCE reorders channels for named

@@ -9,28 +9,29 @@
 namespace colours = tlos::colours;
 using Role = ChannelOrderAudioProcessor::Role;   ///< What an instance does in a pair.
 
-OrderRow::OrderRow (int index) : channel (index), input (index)
+OrderRow::OrderRow (int index) : channel (index), output (index)
 {
     const auto number = juce::String (index + 1);
-    menu.setTitle ("Input of output " + number);
-    menu.setTooltip ("The input that goes out on channel " + number + ". The output that had it takes this one's old input.");
+    menu.setTitle ("Output of input " + number);
+    menu.setTooltip ("The output that input " + number + " goes to. The input that had it takes this one's old output.");
     addChildComponent (menu);
 }
 
-void OrderRow::refresh (int newInput, const juce::String& label, bool inFormat, int menuInputs)
+void OrderRow::refresh (int newOutput, const juce::String& label, bool inFormat, int menuOutputs)
 {
-    if (menu.getNumItems() != menuInputs && ! menu.isPopupActive())
+    if (menu.getNumItems() != menuOutputs && ! menu.isPopupActive())
     {
         menu.clear (juce::dontSendNotification);
-        for (int i = 1; i <= menuInputs; ++i)
-            menu.addItem ("input " + juce::String (i), i);
+        for (int i = 1; i <= menuOutputs; ++i)
+            menu.addItem (juce::String (i), i);
     }
-    menu.setVisible (menuInputs > 0);
-    menu.setSelectedId (newInput + 1, juce::dontSendNotification);
+    menu.setVisible (menuOutputs > 0);
+    menu.setSelectedId (newOutput + 1, juce::dontSendNotification);
+    menu.setColour (juce::ComboBox::textColourId, newOutput != channel ? colours::soloOn : colours::text);
 
-    if (newInput != input || label != speaker || inFormat != part)
+    if (newOutput != output || label != speaker || inFormat != part)
     {
-        input = newInput;
+        output = newOutput;
         speaker = label;
         part = inFormat;
         repaint();
@@ -39,28 +40,40 @@ void OrderRow::refresh (int newInput, const juce::String& label, bool inFormat, 
 
 juce::String OrderRow::getText() const
 {
-    auto text = juce::String (input + 1) + "  ";
+    auto text = juce::String (channel + 1) + "  ";
     if (speaker.isNotEmpty())
         text << speaker << " ";
-    return text + juce::String::fromUTF8 ("\xe2\x86\x92 ") + juce::String (channel + 1);
+    return text + juce::String::fromUTF8 ("\xe2\x86\x92 ") + juce::String (output + 1);
 }
 
 void OrderRow::paint (juce::Graphics& g)
 {
-    const bool moved = input != channel;
-    g.setFont (tlos::uiFont (12.5f, moved));
+    const bool moved = output != channel;
+    g.setFont (tlos::uiFont (12.0f));
+    g.setColour (colours::muted);
+    g.drawText (juce::String (channel + 1), 0, 0, 24, getHeight(), juce::Justification::centredRight);
+
     g.setColour (moved ? colours::text : colours::muted);
+    if (part)
+        g.drawText (speaker, 32, 0, 30, getHeight(), juce::Justification::centredLeft);
+    else
+        g.drawText (juce::String::fromUTF8 ("\xe2\x80\x93"), 32, 0, 30, getHeight(), juce::Justification::centredLeft);
+
+    g.setColour (moved ? colours::muted : colours::muted.withAlpha (0.4f));
+    g.drawText (juce::String::fromUTF8 ("\xe2\x86\x92"), 60, 0, 20, getHeight(), juce::Justification::centred);
+
     if (! menu.isVisible())
-        g.drawText (juce::String (input + 1), 0, 0, 40, getHeight(), juce::Justification::centredRight);
-    g.drawText (part ? speaker : juce::String ("passes through"), 110, 0, 130, getHeight(), juce::Justification::centredLeft);
-    if (moved)
-        g.drawText (juce::String::fromUTF8 ("\xe2\x94\x80\xe2\x94\x80\xe2\x96\xb6"), 250, 0, 50, getHeight(), juce::Justification::centred);
-    g.drawText (juce::String (channel + 1), 310, 0, 40, getHeight(), juce::Justification::centredRight);
+    {
+        // Amber for a channel that moves, so the changes stand out.
+        g.setColour (moved ? colours::soloOn : colours::muted);
+        g.setFont (tlos::uiFont (12.0f, moved));
+        g.drawText (juce::String (output + 1), 78, 0, 28, getHeight(), juce::Justification::centredRight);
+    }
 }
 
 void OrderRow::resized()
 {
-    menu.setBounds (8, 2, kMenuWidth, getHeight() - 4);
+    menu.setBounds (82, 0, kMenuWidth - 22, getHeight() - 1);
 }
 
 ChannelOrderAudioProcessorEditor::ChannelOrderAudioProcessorEditor (ChannelOrderAudioProcessor& owner)
@@ -141,15 +154,12 @@ ChannelOrderAudioProcessorEditor::ChannelOrderAudioProcessorEditor (ChannelOrder
         rows.push_back (std::make_unique<OrderRow> (i));
         rows.back()->getMenu().onChange = [this, i]
         {
-            order.assignCustom (i, rows[(size_t) i]->getMenu().getSelectedId() - 1);
+            // The mapping is kept per output: the chosen output takes this row's input.
+            order.assignCustom (rows[(size_t) i]->getMenu().getSelectedId() - 1, i);
             refresh();
         };
-        list.addChildComponent (*rows.back());
+        addChildComponent (*rows.back());
     }
-    viewport.setViewedComponent (&list, false);
-    viewport.setScrollBarsShown (true, false);
-    viewport.setScrollBarThickness (10);
-    addAndMakeVisible (viewport);
 
     helpBar.onSwitch = [this] (bool on)
     {
@@ -157,11 +167,10 @@ ChannelOrderAudioProcessorEditor::ChannelOrderAudioProcessorEditor (ChannelOrder
         refresh();
     };
     addAndMakeVisible (helpBar);
+    addAndMakeVisible (authorLink);
     addMouseListener (this, true);
 
-    setResizable (true, false);
-    setResizeLimits (kWidth, heightFor (2), kWidth, heightFor (channelorder::kChannels));
-    setSize (kWidth, heightFor (juce::jlimit (2, kRowsAtStart, order.getTotalNumInputChannels())));
+    setResizable (false, false);
     refresh();
     startTimerHz (15);
 }
@@ -171,9 +180,15 @@ ChannelOrderAudioProcessorEditor::~ChannelOrderAudioProcessorEditor()
     stopTimer();
 }
 
-int ChannelOrderAudioProcessorEditor::heightFor (int rowCount) noexcept
+void ChannelOrderAudioProcessorEditor::fitWindow()
 {
-    return kHeaderHeight + rowCount * kRowHeight + 8 + kHelpHeight + kMargin;
+    const int blocks = (std::max (1, shownRows) + kGroupSize - 1) / kGroupSize;
+    const int blockRows = (blocks + kBlocksAcross - 1) / kBlocksAcross;
+    const int longest = blockRows > 1 ? kGroupSize : std::min (std::max (1, shownRows), kGroupSize);
+    const int rowsHeight = (blockRows - 1) * (kGroupSize * kRowHeight + kCaptionHeight + kBlockGap) + longest * kRowHeight;
+    setSize (kWidth, kHeaderHeight + rowsHeight + 8 + kHelpHeight + tlos::AuthorLink::kHeight + kMargin / 2);
+    resized();   // the size may be unchanged
+    repaint();
 }
 
 void ChannelOrderAudioProcessorEditor::setParameter (const juce::String& id, int value)
@@ -295,20 +310,25 @@ void ChannelOrderAudioProcessorEditor::refresh()
         shownRows = width;
         for (int i = 0; i < channelorder::kChannels; ++i)
             rows[(size_t) i]->setVisible (i < width);
-        // The window follows the track, whatever size it was dragged to.
-        setSize (kWidth, heightFor (juce::jlimit (2, kRowsAtStart, width)));
-        resized();
+        fitWindow();
     }
 
-    const auto mapping = order.getMapping();
+    const channelorder::Order* from = nullptr;
+    if (to != nullptr)
+    {
+        const auto orders = channelorder::formats()[(size_t) format].orders;
+        from = &orders[(size_t) juce::jlimit (0, (int) orders.size() - 1, value (ChannelOrderAudioProcessor::fromId()))];
+    }
+
+    const auto outputOf = channelorder::inverse (order.getMapping());   // listed by input
     const bool narrow = order.isTooNarrow();
     for (int i = 0; i < width; ++i)
     {
-        const bool inFormat = following || custom || narrow || i < (int) to->speakers.size();
+        const bool inFormat = following || custom || narrow || i < (int) from->speakers.size();
         juce::String label;
         if (! following && ! custom && ! narrow && inFormat)
-            label = channelorder::labelOf (to->speakers[(size_t) i]);
-        rows[(size_t) i]->refresh (mapping[(size_t) i], label, inFormat, custom && ! following ? width : 0);
+            label = channelorder::labelOf (from->speakers[(size_t) i]);
+        rows[(size_t) i]->refresh (outputOf[(size_t) i], label, inFormat, custom && ! following ? width : 0);
     }
 
     if (const auto text = noticeText(); text != notice)
@@ -328,43 +348,50 @@ void ChannelOrderAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setFont (tlos::uiFont (12.0f));
     g.setColour (colours::muted);
-    g.drawText (juce::String (shownRows) + " channels", area.withTrimmedTop (8).removeFromTop (30).withTrimmedLeft (140), juce::Justification::centredLeft);
-    int y = 46;
-    for (const auto* caption : { "Format", "From", "To" })
+    g.drawText (juce::String (shownRows) + " channels", area.withTrimmedTop (8).removeFromTop (30).withTrimmedLeft (132), juce::Justification::centredLeft);
+    if (fromMenu.isVisible())
     {
-        if (y == 46 || fromMenu.isVisible())
-            g.drawText (caption, kMargin, y, 56, 26, juce::Justification::centredLeft);
-        y += 30;
+        g.drawText ("From", kMargin, 44, 40, 24, juce::Justification::centredLeft);
+        g.drawText ("To", kMargin, 72, 40, 24, juce::Justification::centredLeft);
     }
-    g.drawText ("in", kMargin, kHeaderHeight - 16, 40, 14, juce::Justification::centredRight);
-    g.drawText ("out", kMargin + 310, kHeaderHeight - 16, 40, 14, juce::Justification::centredRight);
+    g.drawText ("Link", kMargin, 100, 40, 24, juce::Justification::centredLeft);
+
+    g.setFont (tlos::uiFont (11.0f));
+    const int blocks = (std::max (1, shownRows) + kGroupSize - 1) / kGroupSize;
+    for (int block = 0; block < blocks; ++block)
+    {
+        const int x = kMargin + (block % kBlocksAcross) * kBlockWidth;
+        const int y = kHeaderHeight + (block / kBlocksAcross) * (kGroupSize * kRowHeight + kCaptionHeight + kBlockGap) - kCaptionHeight;
+        g.drawText ("In", x, y, 24, 14, juce::Justification::centredRight);
+        g.drawText ("Out", x + 78, y, 28, 14, juce::Justification::centredRight);
+    }
 
     g.setColour (colours::soloOn);
     g.setFont (tlos::uiFont (11.5f));
-    g.drawFittedText (notice, area.withTrimmedTop (134).removeFromTop (32), juce::Justification::centredLeft, 2);
+    g.drawFittedText (notice, area.withTrimmedTop (128).removeFromTop (30), juce::Justification::centredLeft, 2);
 }
 
 void ChannelOrderAudioProcessorEditor::resized()
 {
-    auto area = getLocalBounds().reduced (kMargin, 0);
-    auto top = area.withTrimmedTop (8).removeFromTop (30);
-    roleSwitch.setBounds (top.removeFromRight (210).reduced (0, 1));
-    formatMenu.setBounds (kMargin + 60, 46, 130, 26);
-    beforeMenu.setBounds (getWidth() - kMargin - 210, 46, 210, 26);
-    fromMenu.setBounds (kMargin + 60, 76, getWidth() - 2 * kMargin - 60, 26);
-    toMenu.setBounds (kMargin + 60, 106, getWidth() - 2 * kMargin - 60 - 74, 26);
-    swap.setBounds (getWidth() - kMargin - 66, 106, 66, 26);
+    const int right = getWidth() - kMargin;
+    swap.setBounds (right - 66, 9, 66, 24);
+    formatMenu.setBounds (right - 66 - 8 - 150, 9, 150, 24);
+    fromMenu.setBounds (kMargin + 36, 44, right - kMargin - 36, 24);
+    toMenu.setBounds (kMargin + 36, 72, right - kMargin - 36, 24);
+    roleSwitch.setBounds (kMargin + 36, 100, 190, 24);
+    beforeMenu.setBounds (right - 182, 100, 182, 24);
 
-    area.removeFromTop (kHeaderHeight);
-    area.removeFromBottom (kMargin);
-    helpBar.setBounds (area.removeFromBottom (kHelpHeight));
-    area.removeFromBottom (8);
-    viewport.setBounds (area);
+    authorLink.setBounds (kMargin, getHeight() - kMargin / 2 - tlos::AuthorLink::kHeight, tlos::AuthorLink::kWidth, tlos::AuthorLink::kHeight);
+    helpBar.setBounds (kMargin, authorLink.getY() - kHelpHeight, right - kMargin, kHelpHeight);
 
-    const int width = area.getWidth() - 10;
-    list.setSize (width, shownRows * kRowHeight);
     for (int i = 0; i < channelorder::kChannels; ++i)
-        rows[(size_t) i]->setBounds (0, i * kRowHeight, width, kRowHeight);
+    {
+        const int block = i / kGroupSize;
+        rows[(size_t) i]->setBounds (kMargin + (block % kBlocksAcross) * kBlockWidth,
+                                     kHeaderHeight + (block / kBlocksAcross) * (kGroupSize * kRowHeight + kCaptionHeight + kBlockGap)
+                                         + (i % kGroupSize) * kRowHeight,
+                                     kBlockWidth, kRowHeight);
+    }
 }
 
 void ChannelOrderAudioProcessorEditor::mouseMove (const juce::MouseEvent& e)

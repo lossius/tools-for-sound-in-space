@@ -198,6 +198,7 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
         refresh();
     };
     addAndMakeVisible (helpBar);
+    addAndMakeVisible (authorLink);
     addMouseListener (this, true);
 
     addChildComponent (sourcesCard);
@@ -216,7 +217,7 @@ void ChannelCheckAudioProcessorEditor::fitWindow()
     const int perRow = juce::jlimit (1, kPerRow, shownChannels);
     const int rows = (std::max (1, shownChannels) + kPerRow - 1) / kPerRow;
     const int width = 2 * kMargin + kScaleWidth + perRow * ChannelStrip::kWidth + (perRow - 1) / kGroupSize * kGroupGap;
-    const int height = kHeaderHeight + rows * ChannelStrip::heightFor (shownSources) + (rows - 1) * kBankGap + 8 + kHelpHeight + kMargin;
+    const int height = kHeaderHeight + rows * ChannelStrip::heightFor (shownSources) + (rows - 1) * kBankGap + 8 + kHelpHeight + tlos::AuthorLink::kHeight + kMargin / 2;
     setSize (std::max (kMinWidth, width), height);
     resized();   // the size may be unchanged
     repaint();
@@ -402,7 +403,8 @@ void ChannelCheckAudioProcessorEditor::resized()
     hostLayout.setBounds (area.withTrimmedTop (74).removeFromTop (16));
 
     sourcesCard.setBounds (getLocalBounds());
-    helpBar.setBounds (area.getX(), getHeight() - kMargin - kHelpHeight, area.getWidth(), kHelpHeight);
+    authorLink.setBounds (kMargin, getHeight() - kMargin / 2 - tlos::AuthorLink::kHeight, tlos::AuthorLink::kWidth, tlos::AuthorLink::kHeight);
+    helpBar.setBounds (area.getX(), authorLink.getY() - kHelpHeight, area.getWidth(), kHelpHeight);
     for (int i = 0; i < tlos::kMaxChannels; ++i)
         strips[(size_t) i]->setBounds (kMargin + kScaleWidth + (i % kPerRow) * ChannelStrip::kWidth + (i % kPerRow) / kGroupSize * kGroupGap,
                                        kHeaderHeight + (i / kPerRow) * (ChannelStrip::heightFor (shownSources) + kBankGap),

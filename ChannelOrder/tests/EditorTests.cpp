@@ -33,12 +33,6 @@ static void configure (Processor& p, int channels)
     p.prepareToPlay (48000.0, 480);
 }
 
-/** @return The height that shows a number of rows. @param rows  The rows. */
-static int heightFor (int rows)
-{
-    return Editor::kHeaderHeight + rows * Editor::kRowHeight + 8 + Editor::kHelpHeight + Editor::kMargin;
-}
-
 /** Runs the tests. @return 0 if every check passed, otherwise 1. */
 int main (int argc, char** argv)
 {
@@ -49,15 +43,29 @@ int main (int argc, char** argv)
     std::unique_ptr<juce::AudioProcessorEditor> base (p.createEditor());
     auto& editor = dynamic_cast<Editor&> (*base);
 
-    CHECK (editor.getRowText (6) == juce::String::fromUTF8 ("7  \xe2\x86\x92 7"));   // no format's label yet: 5.1 has six channels
+    auto* link = tlos::test::findAuthorLink (editor);
+    CHECK (link != nullptr && link->getX() == Editor::kMargin && link->getBottom() > editor.getHeight() - 16
+           && link->getY() >= editor.getHelpBar().getBottom());
+
+    // Rows are listed by input: input, speaker, output.
+    const auto row = [&editor] (int input) { return editor.getRowText (input - 1); };
+    const auto text = [] (const char* utf8) { return juce::String::fromUTF8 (utf8); };
+    CHECK (row (7) == text ("7  \xe2\x86\x92 7"));   // no format's label yet: 5.1 has six channels
     editor.getFormatMenu().setSelectedId (k714 + 1, juce::sendNotificationSync);
     CHECK (editor.getFromMenu().getNumItems() == 4 && editor.getToMenu().getNumItems() == 4);
-    CHECK (editor.getRowText (6) == juce::String::fromUTF8 ("7  Lrs \xe2\x86\x92 7"));
+    CHECK (row (7) == text ("7  Lrs \xe2\x86\x92 7"));
     editor.getFromMenu().setSelectedId (2, juce::sendNotificationSync);
-    CHECK (editor.getRowText (6) == juce::String::fromUTF8 ("11  Lrs \xe2\x86\x92 7"));
+    CHECK (row (11) == text ("11  Lrs \xe2\x86\x92 7"));
+    CHECK (row (7) != text ("7  Lrs \xe2\x86\x92 7"));
     editor.getSwapButton().onClick();
     CHECK (editor.getFromMenu().getSelectedId() == 1 && editor.getToMenu().getSelectedId() == 2);
-    CHECK (editor.getNotice().isEmpty() && ! editor.getInputMenu (0).isVisible());
+    CHECK (row (7) == text ("7  Lrs \xe2\x86\x92 11"));
+
+    // Groups of eight side by side, at most three across.
+    const auto at = [&editor] (int input) { return editor.getRowBounds (input - 1); };
+    CHECK (at (2).getX() == at (1).getX() && at (2).getY() == at (1).getBottom() && Editor::kRowHeight <= 20);
+    CHECK (at (9).getY() == at (1).getY() && at (9).getX() == at (1).getX() + Editor::kBlockWidth);
+    CHECK (editor.getNotice().isEmpty() && ! editor.getOutputMenu (0).isVisible());
 
     juce::StringArray missing;
     tlos::test::findUnexplained (editor, &editor, nullptr, missing);
@@ -76,9 +84,20 @@ int main (int argc, char** argv)
 
     // A custom order: a menu per row instead of From and To.
     editor.getFormatMenu().setSelectedId (Processor::customFormat() + 1, juce::sendNotificationSync);
-    CHECK (editor.getInputMenu (0).isVisible() && ! editor.getFromMenu().isVisible() && ! editor.getToMenu().isVisible());
-    editor.getInputMenu (0).setSelectedId (3, juce::sendNotificationSync);
-    CHECK (editor.getInputMenu (0).getSelectedId() == 3 && editor.getInputMenu (2).getSelectedId() == 1);
+    CHECK (editor.getOutputMenu (0).isVisible() && ! editor.getFromMenu().isVisible() && ! editor.getToMenu().isVisible());
+    editor.getOutputMenu (0).setSelectedId (3, juce::sendNotificationSync);   // input 1 to output 3, and 3 to 1
+    CHECK (editor.getOutputMenu (0).getSelectedId() == 3 && editor.getOutputMenu (2).getSelectedId() == 1);
+    CHECK (editor.getOutputMenu (0).findColour (juce::ComboBox::textColourId) == tlos::colours::soloOn
+           && editor.getOutputMenu (1).findColour (juce::ComboBox::textColourId) != tlos::colours::soloOn);
+
+    if (argc > 1)
+    {
+        const auto file = juce::File (argv[1]).getSiblingFile ("order-custom.png");
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        juce::PNGImageFormat png;
+        CHECK (stream.openedOk() && png.writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds()), stream));
+    }
 
     // Too few channels.
     editor.getFormatMenu().setSelectedId (k714 + 1, juce::sendNotificationSync);
@@ -86,13 +105,18 @@ int main (int argc, char** argv)
     editor.refresh();
     CHECK (editor.getNotice().contains ("needs 12"));
 
-    // The height follows the track.
-    for (const auto& [channels, rows] : { std::pair { 2, 2 }, { 12, 12 }, { 32, Editor::kRowsAtStart } })
+    // The height follows the track: up to 24 channels in one row of blocks, then more underneath.
+    const auto heightWith = [&] (int channels)
     {
         configure (p, channels);
         editor.refresh();
-        CHECK (editor.getHeight() == heightFor (rows));
-    }
+        return editor.getHeight();
+    };
+    const int eight = heightWith (8);
+    CHECK (heightWith (16) == eight && heightWith (24) == eight && editor.getWidth() == Editor::kWidth);
+    CHECK (heightWith (32) == eight + 8 * Editor::kRowHeight + Editor::kCaptionHeight + Editor::kBlockGap);
+    CHECK (at (25).getX() == at (1).getX() && at (25).getY() > at (8).getBottom());
+    CHECK (heightWith (2) == eight - 6 * Editor::kRowHeight);
 
     // As After everything is read-only, and it says what it follows.
     Processor before;

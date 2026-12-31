@@ -221,8 +221,6 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
     };
     content.addAndMakeVisible (hintsButton);
 
-    authorLink.setFont (uiFont (11.0f), false, juce::Justification::centredLeft);
-    authorLink.setColour (juce::HyperlinkButton::textColourId, colours::muted);
     content.addAndMakeVisible (authorLink);
 
     statusLabel.setFont (uiFont (12.0f));

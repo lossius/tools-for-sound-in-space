@@ -41,6 +41,9 @@ switched in the Show menu) and `getLinkGains` (which speakers a source feeds, dr
 (`<Name>Sources` / `<Name>Speakers`) and any plugin of the family imports the other's files. Parameter IDs (`src1x`, ...) and the
 state tags are part of saved sessions: do not change them. Do not put anything plugin-specific in `shared/`.
 
+## Every plug-in window
+- **The author's name "Trond Lossius", linking to https://trondlossius.no, is in the lower left corner of every plug-in's window.** Use `tlos::AuthorLink` (`shared/ui` `Controls.h`); `SpatialEditor` has it already. A plug-in with its own editor adds it below the Hints row, and its editor test checks it with `tlos::test::findAuthorLink` (`shared/tests/HelpChecks.h`).
+
 ## Build and test
 ```
 git submodule update --init
@@ -154,6 +157,7 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 - The After applies the inverse of what the Before announces; a bypassed Before (`processBlockBypassed`) makes it pass through; a chosen or once joined Before that is missing is not replaced by another; a duplicated pair follows its own copy (`Befores::afters`, `findCopyOf`). An order that names channels the track lacks passes through (`isTooNarrow`).
 - Mappings speak of **track** channels. `Source/TrackChannels` undoes JUCE's reordering under named layouts (VST3: the table and speaker list of JUCE 9.0.7, compared with JUCE's own mapping by the processor tests; AU: read from JUCE's CoreAudio layout table). No AAX build (its `CMakeLists.txt` removes the format).
 - A change is cross-faded over 20 ms; a change during a fade waits for its end.
+- Window: a row per **input** (the mapping itself is per output; the editor shows its inverse), blocks of 8, up to 3 across, fixed size that follows the channel count. Moved channels have an amber output number.
 
 ## Real-time rules (processBlock)
 - No allocation, locks, file/network I/O, or logging.

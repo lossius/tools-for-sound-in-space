@@ -152,6 +152,7 @@ private:
     tlos::HelpOverlay sourcesCard;                ///< What arrived on the channel under the mouse.
     int cardChannel = -1;                         ///< That channel, or -1.
     tlos::HelpBar helpBar;                        ///< The Hints switch and explanation.
+    tlos::AuthorLink authorLink;                  ///< The author's name, lower left.
     juce::String notice;                          ///< Warnings and what came back nowhere.
     int shownChannels = 0;                        ///< Strips laid out.
     bool shownSources = false;                    ///< Whether they have the source row.

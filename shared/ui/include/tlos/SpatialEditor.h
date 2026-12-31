@@ -99,7 +99,7 @@ public:
     juce::Label& getStatusLabel() noexcept { return statusLabel; }                     ///< The messages under the pad.
     SelectionPanel& getSelectionPanel() noexcept { return selectionPanel; }            ///< The Selection card.
     LampButton& getHintsButton() noexcept { return hintsButton; }                      ///< The switch for the hints overlay.
-    juce::HyperlinkButton& getAuthorLink() noexcept { return authorLink; }              ///< The link to the author at the bottom right.
+    juce::HyperlinkButton& getAuthorLink() noexcept { return authorLink; }              ///< The link to the author in the lower left corner.
     /// @}
 
     /** Shows the card that explains what is at `position` in `component`, at once (the mouse does so after a short rest). Nothing is shown with Hints off.
@@ -285,7 +285,7 @@ private:
     SelectionPanel selectionPanel;                           ///< The values of the selected sources or speakers.
     SettingsContent settingsContent;                         ///< What the settings window shows (owned here so that its controls always exist).
     std::unique_ptr<SettingsWindow> settingsWindow;          ///< The settings window, created on first use.
-    juce::HyperlinkButton authorLink { "Trond Lossius", juce::URL ("https://trondlossius.no") };  ///< The author's site.
+    AuthorLink authorLink;                  ///< The author's site.
 
     juce::Rectangle<int> sourcesCard;    ///< Bounds of the Sources card.
     juce::Rectangle<int> speakersCard;   ///< Bounds of the Speakers card.

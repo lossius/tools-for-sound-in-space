@@ -5,6 +5,7 @@
     @brief ChannelCheck's window; with a path argument it also writes PNG pictures of it. */
 
 #include "PluginEditor.h"
+#include "../../shared/tests/HelpChecks.h"
 
 #include <cstdio>
 
@@ -57,6 +58,11 @@ int main (int argc, char** argv)
 
     CHECK (editor.getHostLayoutLabel().getText() == back.getHostLayoutText());
     CHECK (editor.getHostLayoutLabel().getTooltip() == back.getHostLayoutExplanation());
+
+    // The author's name, in the lower left corner.
+    auto* link = tlos::test::findAuthorLink (editor);
+    CHECK (link != nullptr && link->getButtonText() == "Trond Lossius" && link->getX() == ChannelCheckAudioProcessorEditor::kMargin
+           && link->getBottom() > editor.getHeight() - 16 && link->getY() >= editor.getHelpBar().getBottom());
 
     // T, M and S.
     editor.getStrip (2).getTestButton().onClick();

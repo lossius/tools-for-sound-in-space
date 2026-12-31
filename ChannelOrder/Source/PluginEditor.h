@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /** @file PluginEditor.h
-    @brief ChannelOrder's window: the orders, and a row per channel saying where it comes from and goes. */
+    @brief ChannelOrder's window: the orders, and a row per input saying which output it goes to. */
 
 #pragma once
 
@@ -16,23 +16,23 @@
 #include <memory>
 #include <vector>
 
-/** One channel of the track: the input it takes, the speaker, and its output; for a custom order a menu of inputs. */
+/** One channel of the track: the input, the speaker, and the output it goes to; for a custom order a menu of outputs. */
 class OrderRow final : public juce::Component
 {
 public:
-    static constexpr int kMenuWidth = 90;   ///< Width of the menu of inputs.
+    static constexpr int kMenuWidth = 74;   ///< Width of the menu of outputs.
 
-    /** Creates the row. @param channel  The zero-based output. */
+    /** Creates the row. @param channel  The zero-based input. */
     explicit OrderRow (int channel);
 
-    /** Brings the row up to date. @param input  The zero-based input. @param label  The speaker, or empty.
+    /** Brings the row up to date. @param output  The zero-based output. @param label  The speaker, or empty.
         @param inFormat  Whether the channel is part of the chosen format or custom order.
-        @param menuInputs  Channels to offer in the menu; 0 hides it. */
-    void refresh (int input, const juce::String& label, bool inFormat, int menuInputs);
+        @param menuOutputs  Channels to offer in the menu; 0 hides it. */
+    void refresh (int output, const juce::String& label, bool inFormat, int menuOutputs);
 
     /** @return The row as text: input, speaker, arrow, output. */
     juce::String getText() const;
-    /** @return The menu of inputs. */
+    /** @return The menu of outputs. */
     juce::ComboBox& getMenu() noexcept { return menu; }
 
     /** Draws the row. */
@@ -41,11 +41,11 @@ public:
     void resized() override;
 
 private:
-    int channel;              ///< The output.
-    int input;                ///< The input it takes.
+    int channel;              ///< The input.
+    int output;               ///< The output it goes to.
     juce::String speaker;     ///< Its label.
     bool part = true;         ///< Whether the order says anything about it.
-    juce::ComboBox menu;      ///< Chooses the input of a custom order.
+    juce::ComboBox menu;      ///< Chooses the output of a custom order.
 };
 
 /** The window. */
@@ -53,12 +53,16 @@ class ChannelOrderAudioProcessorEditor final : public juce::AudioProcessorEditor
                                                private juce::Timer
 {
 public:
-    static constexpr int kWidth = 540;          ///< Width of the window.
+    static constexpr int kWidth = 440;          ///< Width of the window.
     static constexpr int kMargin = 12;          ///< Space round the content.
-    static constexpr int kHeaderHeight = 184;   ///< Height above the rows.
-    static constexpr int kRowHeight = 26;       ///< Height of a row.
+    static constexpr int kHeaderHeight = 176;   ///< Height above the rows.
+    static constexpr int kRowHeight = 19;       ///< Height of a row.
+    static constexpr int kGroupSize = 8;        ///< Rows in a block.
+    static constexpr int kBlocksAcross = 3;     ///< Most blocks side by side.
+    static constexpr int kBlockWidth = 138;     ///< Width of a block.
+    static constexpr int kCaptionHeight = 16;   ///< Height of the In and Out captions under each row of blocks.
+    static constexpr int kBlockGap = 8;         ///< Space between two rows of blocks.
     static constexpr int kHelpHeight = 56;      ///< Height of the Hints row.
-    static constexpr int kRowsAtStart = 16;     ///< Most rows the window grows to by itself.
 
     /** Creates the window. @param processor  The processor. */
     explicit ChannelOrderAudioProcessorEditor (ChannelOrderAudioProcessor& processor);
@@ -76,8 +80,9 @@ public:
     juce::TextButton& getSwapButton() noexcept { return swap; }              ///< Exchanges them.
     tlos::SegmentedSwitch& getRoleSwitch() noexcept { return roleSwitch; }   ///< Alone / Before / After.
     juce::ComboBox& getBeforeMenu() noexcept { return beforeMenu; }          ///< The Before followed.
-    juce::String getRowText (int channel) const { return rows[(size_t) channel]->getText(); }   ///< A row.
-    juce::ComboBox& getInputMenu (int channel) noexcept { return rows[(size_t) channel]->getMenu(); }   ///< A row's menu.
+    juce::String getRowText (int input) const { return rows[(size_t) input]->getText(); }   ///< The row of an input.
+    juce::Rectangle<int> getRowBounds (int input) const { return rows[(size_t) input]->getBounds(); }   ///< Where it is.
+    juce::ComboBox& getOutputMenu (int input) noexcept { return rows[(size_t) input]->getMenu(); }   ///< Its menu.
     const juce::String& getNotice() const noexcept { return notice; }        ///< What to know.
     tlos::HelpBar& getHelpBar() noexcept { return helpBar; }                 ///< Hints.
     /// @}
@@ -95,8 +100,8 @@ private:
     /** Follows the parameters and the link. */
     void timerCallback() override { refresh(); }
 
-    /** @return The window height that shows a number of rows. @param rowCount  The rows. */
-    static int heightFor (int rowCount) noexcept;
+    /** Sizes the window for the number of channels. */
+    void fitWindow();
 
     /** Sets a parameter in one gesture. @param id  Its ID. @param value  In its units. */
     void setParameter (const juce::String& id, int value);
@@ -115,10 +120,9 @@ private:
     std::vector<std::uint64_t> beforeIds;     ///< Identities of its items.
     juce::String beforeNames;                 ///< Its items, to notice changes.
     int listedFormat = -1;                    ///< The format whose orders the menus hold.
-    juce::Component list;                     ///< Holds the rows.
-    juce::Viewport viewport;                  ///< Scrolls them.
-    std::vector<std::unique_ptr<OrderRow>> rows;   ///< One per possible channel.
+    std::vector<std::unique_ptr<OrderRow>> rows;   ///< One per possible input.
     tlos::HelpBar helpBar;                    ///< The Hints switch and explanation.
+    tlos::AuthorLink authorLink;              ///< The author's name, lower left.
     juce::String notice;                      ///< What to know.
     int shownRows = 0;                        ///< Rows laid out.
 

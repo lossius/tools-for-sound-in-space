@@ -150,8 +150,11 @@ exactly one output, with no gain change and no latency, and a new instance chang
 
 Choose the **Format** (5.1 to 9.1.6), the order the channels arrive in (**From**) and the order they should leave in
 (**To**). Orders are named by their channel sequence, because makers use different orders for the same format and
-format names do not tell them apart. **Swap** exchanges the two. **Custom** lets you pick the input of every output,
+format names do not tell them apart. **Swap** exchanges the two. **Custom** lets you pick the output of every input,
 on up to 64 channels.
+
+The window lists the channels by input, in blocks of eight: input, speaker, output. A channel that moves has its
+output number in amber.
 
 To reorder round a plug-in, put one instance before it set to **Before** and one after it set to **After**. The After
 does the opposite of the Before and follows its changes; its own controls are locked. It keeps a copy of what it last
