@@ -9,23 +9,6 @@
 namespace colours = tlos::colours;
 using Role = ChannelCheckAudioProcessor::Role;   ///< What an instance does.
 
-namespace
-{
-/** @return The meter's gradient over a strip: fixed to the scale, so a height always has the same colour. */
-juce::ColourGradient meterGradient()
-{
-    const juce::Colour green (0xff5fd38d), yellow (0xfff0d04b), orange (0xfff08c3c);
-    juce::ColourGradient gradient (green, 0.0f, ChannelStrip::yFor (-ChannelStrip::kRangeDb), colours::muteOn, 0.0f,
-                                   ChannelStrip::yFor (0.0f), false);
-    const auto at = [] (float db) { return (double) ((db + ChannelStrip::kRangeDb) / ChannelStrip::kRangeDb); };
-    gradient.addColour (at (-24.0f), green);
-    gradient.addColour (at (-12.0f), yellow);
-    gradient.addColour (at (-6.0f), orange);
-    gradient.addColour (at (-3.0f), colours::muteOn);
-    return gradient;
-}
-} // namespace
-
 float ChannelStrip::yFor (float db) noexcept
 {
     return (float) (kNumberHeight + 4) - db / kRangeDb * (float) kMeterHeight;
@@ -33,7 +16,7 @@ float ChannelStrip::yFor (float db) noexcept
 
 juce::Colour ChannelStrip::colourAt (float db) noexcept
 {
-    return meterGradient().getColourAtPosition (juce::jlimit (0.0, 1.0, (double) ((db + kRangeDb) / kRangeDb)));
+    return tlos::meterColour (db);
 }
 
 ChannelStrip::ChannelStrip (ChannelCheckAudioProcessor& owner, int index) : processor (owner), channel (index)
@@ -70,7 +53,7 @@ void ChannelStrip::toggle (const juce::String& id)
 void ChannelStrip::refresh (bool showSource, const juce::String& cameFrom, const juce::String& sourceList, bool sounding)
 {
     const float peak = processor.takePeak (channel);
-    const float now = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -kRangeDb) + kRangeDb) / kRangeDb);
+    const float now = tlos::meterLevel (peak);
     const float shown = std::max (now, level - 0.05f);
 
     test.setToggleState (sounding, juce::dontSendNotification);
@@ -106,16 +89,7 @@ void ChannelStrip::paint (juce::Graphics& g)
 
     const auto middle = (float) getWidth() * 0.5f;
     const juce::Rectangle<float> track (middle - 4.0f, yFor (0.0f), 8.0f, (float) kMeterHeight);
-    g.setColour (colours::inset);
-    g.fillRoundedRectangle (track, 2.0f);
-    if (level > 0.0f)
-    {
-        g.setGradientFill (meterGradient());
-        g.fillRect (track.withTop (track.getBottom() - track.getHeight() * level));
-    }
-    g.setColour (colours::muted.withAlpha (0.6f));
-    for (const float db : { -12.0f, -3.0f })
-        g.fillRect (middle - 7.0f, yFor (db), 14.0f, 1.0f);
+    tlos::paintMeter (g, track, level);
 
     if (withSource)
     {

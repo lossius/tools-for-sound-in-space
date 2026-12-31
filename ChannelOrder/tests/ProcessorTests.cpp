@@ -5,7 +5,7 @@
     @brief Offline tests of ChannelOrder's processor. */
 
 #include "PluginProcessor.h"
-#include "TrackChannels.h"
+#include "tlos/TrackChannels.h"
 
 #include <juce_audio_processors_headless/format_types/juce_VST3Headers.h>
 #include <juce_audio_processors_headless/format_types/juce_VST3Utilities.h>
@@ -330,7 +330,7 @@ static void testTrackChannels()
     constexpr auto au = juce::AudioProcessor::wrapperType_AudioUnit;
     const auto first = [] (const Set& set, juce::AudioProcessor::WrapperType wrapper)
     {
-        const auto all = trackChannels (set, wrapper);
+        const auto all = tlos::trackChannels (set, wrapper);
         return std::vector<int> (all.begin(), all.begin() + set.size());
     };
     CHECK ((first (Set::create7point1(), vst3) == std::vector<int> { 0, 1, 2, 3, 6, 7, 4, 5 }));
@@ -444,7 +444,7 @@ static void testAgainstJuce()
         if (! layout.has_value() || layout->size() != n || layout->isDiscreteLayout())
             continue;
         const juce::ChannelMapping mapping (*layout);
-        const auto ours = trackChannels (*layout, juce::AudioProcessor::wrapperType_VST3);
+        const auto ours = tlos::trackChannels (*layout, juce::AudioProcessor::wrapperType_VST3);
         for (int track = 0; track < n; ++track)
             if (ours[(size_t) mapping.getJuceChannelForVst3Channel (track)] != track)
             {
@@ -465,7 +465,7 @@ static void testAgainstJuce()
         AudioChannelLayout named {};
         named.mChannelLayoutTag = juce::CoreAudioLayouts::toCoreAudio (set);
         const auto host = juce::CoreAudioLayouts::getCoreAudioLayoutChannels (named);
-        const auto ours = trackChannels (set, juce::AudioProcessor::wrapperType_AudioUnit);
+        const auto ours = tlos::trackChannels (set, juce::AudioProcessor::wrapperType_AudioUnit);
         for (int i = 0; i < set.size(); ++i)
             if (const int track = host.indexOf (set.getTypeOfChannel (i)); track >= 0 && ours[(size_t) i] != track)
             {

@@ -164,6 +164,14 @@ did, so a saved project plays the same if the Before is missing. With several Be
 - Both instances must be the same format (VST3 with VST3) and run in one process.
 - Channel numbers are the track's. This has been tested offline for VST3 and AU, not yet in a host.
 
+## ChannelMeter
+
+A small level meter for every channel of a track, up to 64. It passes the audio through untouched, adds no latency and
+has no parameters. It follows the track's channel count: groups of eight, up to 32 in a row.
+
+The meters are sample peaks from -60 to 0 dBFS, numbered as the track's channels. A thin line holds each channel's
+highest peak until you click the meters.
+
 ## Coordinates: Cartesian or polar
 
 The host parameters, the position files and the pad always use x and y in metres. How the tables and the pad's readouts show positions is a

@@ -6,7 +6,7 @@ add_subdirectory(core)
 add_subdirectory(tests)
 
 # No AAX: Pro Tools tracks have named formats with a fixed order, and JUCE reorders AAX channels in a way
-# Source/TrackChannels does not undo.
+# tlos::trackChannels does not undo.
 set(formats ${TLOS_PLUGIN_FORMATS})
 list(REMOVE_ITEM formats AAX)
 
@@ -32,12 +32,10 @@ target_sources(ChannelOrder PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginProcessor.h
     Source/PluginEditor.cpp
-    Source/PluginEditor.h
-    Source/TrackChannels.cpp
-    Source/TrackChannels.h)
+    Source/PluginEditor.h)
 # In the IDE, sources and headers sit in separate subfolders.
-source_group("Sources/src" FILES Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/TrackChannels.cpp)
-source_group("Sources/include" FILES Source/PluginProcessor.h Source/PluginEditor.h Source/TrackChannels.h)
+source_group("Sources/src" FILES Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+source_group("Sources/include" FILES Source/PluginProcessor.h Source/PluginEditor.h)
 
 tlos_finish_plugin(ChannelOrder)
 target_link_libraries(ChannelOrder PUBLIC ChannelOrderCore)

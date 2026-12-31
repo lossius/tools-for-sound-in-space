@@ -24,6 +24,7 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 - `VecPan/` — the third plugin (2D VBAP, see below): `core/` (`VecPanCore`, namespace `vecpan`, JUCE-free), `Source/`, `tests/`.
 - `ChannelCheck/` — a utility plugin that tests channel routing (see below): `core/`, `Source/`, `tests/`.
 - `ChannelOrder/` — a utility plugin that reorders channels (see below): `core/`, `Source/`, `tests/`.
+- `ChannelMeter/` — a utility plugin that shows every channel's level (see below): `Source/`, `tests/`.
 - `ViMiC/` — the fourth plugin (virtual microphone control, see below and `ViMiC/DESIGN.md`): `core/` (`ViMiCCore`, namespace `vimic`, JUCE-free), `Source/`, `tests/`.
 - `cmake/TlosPlugin.cmake` — what every plugin's CMake needs: `TLOS_PLUGIN_FORMATS`, `tlos_finish_plugin(<target>)` (libraries, JUCE groups, install after build).
 - `JUCE/` — git submodule, pinned to a release tag. Do not edit.
@@ -155,9 +156,13 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 - An ordinary `juce::AudioProcessor`; plugin code `ChOr`, state tag `ChannelOrder`; parameters `format` (the named formats, then Custom), `from`, `to` (index of an order), `map<N>` (custom input of output N); role (Alone/Before/After), followed Before, identity, the copy of what was followed and hints are session state. In = out channels, 1..64. The output is always a permutation.
 - Core (`ChannelOrder/core`, `channelorder`, JUCE-free): `Orders` (speaker labels, the tables of named orders, `between/inverse/assign`; a `Mapping` element is the input an output takes) and `Link` (`Befores`: 32 slots, a seqlock per slot). Orders are matched by label; add a row only with a source (the spec's table).
 - The After applies the inverse of what the Before announces; a bypassed Before (`processBlockBypassed`) makes it pass through; a chosen or once joined Before that is missing is not replaced by another; a duplicated pair follows its own copy (`Befores::afters`, `findCopyOf`). An order that names channels the track lacks passes through (`isTooNarrow`).
-- Mappings speak of **track** channels. `Source/TrackChannels` undoes JUCE's reordering under named layouts (VST3: the table and speaker list of JUCE 9.0.7, compared with JUCE's own mapping by the processor tests; AU: read from JUCE's CoreAudio layout table). No AAX build (its `CMakeLists.txt` removes the format).
+- Mappings speak of **track** channels. `tlos::trackChannels` (`shared/ui` `TrackChannels.h`) undoes JUCE's reordering under named layouts (VST3: the table and speaker list of JUCE 9.0.7, compared with JUCE's own mapping by the processor tests; AU: read from JUCE's CoreAudio layout table). No AAX build (its `CMakeLists.txt` removes the format).
 - A change is cross-faded over 20 ms; a change during a fade waits for its end.
 - Window: a row per **input** (the mapping itself is per output; the editor shows its inverse), blocks of 8, up to 3 across, fixed size that follows the channel count. Moved channels have an amber output number.
+
+## ChannelMeter (level meter; spec `docs/superpowers/specs/2026-12-31-channelmeter-design.md`)
+- An ordinary `juce::AudioProcessor`, plugin code `ChMt`; no parameters and no saved state. In = out, 1..64; the audio is never written. Peaks and held peaks are atomics in the processor (so a held peak survives the window), indexed by **track** channel (`tlos::trackChannels`). No AAX.
+- The meter itself is shared with ChannelCheck: `tlos::paintMeter/meterColour/meterLevel` (`shared/ui` `Meter.h`). It has no Hints switch (no controls), so its editor has a `juce::TooltipWindow` for the one tooltip.
 
 ## Real-time rules (processBlock)
 - No allocation, locks, file/network I/O, or logging.

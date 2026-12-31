@@ -6,7 +6,7 @@
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "TrackChannels.h"
+#include "tlos/TrackChannels.h"
 
 namespace
 {
@@ -68,7 +68,7 @@ void ChannelOrderAudioProcessor::prepareToPlay (double sampleRate, int blockSize
     fadeLength = std::max (1, juce::roundToInt (kFadeSeconds * sampleRate));
     fadeAt = -1;
     fresh = true;
-    trackOf = trackChannels (getChannelLayoutOfBus (true, 0), wrapperType);
+    trackOf = tlos::trackChannels (getChannelLayoutOfBus (true, 0), wrapperType);
     for (int i = 0; i < channelorder::kChannels; ++i)
         pluginOf[(size_t) trackOf[(size_t) i]] = i;
 }
@@ -447,6 +447,7 @@ void ChannelOrderAudioProcessor::setStateInformation (const void* data, int size
     updateSlot();
 }
 
+/** @return A new processor, for the plug-in wrapper. */
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new ChannelOrderAudioProcessor();

@@ -10,6 +10,7 @@
 #include "tlos/Controls.h"
 #include "tlos/Help.h"
 #include "tlos/LookAndFeel.h"
+#include "tlos/Meter.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
@@ -26,7 +27,7 @@ public:
     static constexpr int kCameHeight = 18;      ///< Height of the source number (only in a Return).
     static constexpr int kButtonHeight = 19;    ///< Height of M, S and T.
     static constexpr int kTestGap = 6;          ///< Extra space above T.
-    static constexpr float kRangeDb = 60.0f;    ///< The meter shows -60..0 dBFS.
+    static constexpr float kRangeDb = tlos::kMeterRangeDb;   ///< The meter shows -60..0 dBFS.
 
     /** @return The height of a strip. @param withSource  Whether it has the row for the source. */
     static constexpr int heightFor (bool withSource) noexcept

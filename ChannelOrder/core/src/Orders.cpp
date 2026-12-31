@@ -14,6 +14,8 @@ namespace channelorder
 namespace
 {
 using enum Speaker;
+// The tables themselves; the spec lists each row and where it was seen (left out of the documentation).
+/// @cond
 constexpr Speaker f51_0[] { L, R, C, LFE, Ls, Rs };
 constexpr Speaker f51_1[] { L, C, R, Ls, Rs, LFE };
 constexpr Speaker f51_2[] { L, R, Ls, Rs, C, LFE };
@@ -74,6 +76,7 @@ constexpr Format kFormats[] {
     { "7.1.4", f714 },
     { "7.1.6", f716 },
     { "9.1.6", f916 } };
+/// @endcond
 } // namespace
 
 const char* labelOf (Speaker speaker) noexcept

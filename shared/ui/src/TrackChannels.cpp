@@ -7,7 +7,7 @@
     For VST3 the rows and the speaker list are those of JUCE 9.0.7 (`getSpeakerOrder` in juce_VST3Common.h); the processor
     tests compare the result with JUCE's own mapping. For AU the order is read from JUCE's table of CoreAudio layouts. */
 
-#include "TrackChannels.h"
+#include "tlos/TrackChannels.h"
 
 #include <algorithm>
 #include <numeric>
@@ -24,11 +24,14 @@ using Set = juce::AudioChannelSet;   ///< Short for the channel types.
 using Type = Set::ChannelType;       ///< A speaker.
 using Row = std::vector<Type>;       ///< A layout in the host's order.
 
+// The speakers by their usual short names, for the tables below (left out of the documentation).
+/// @cond
 constexpr auto L = Set::left, R = Set::right, C = Set::centre, Lfe = Set::LFE, Ls = Set::leftSurround, Rs = Set::rightSurround,
                Lc = Set::leftCentre, Rc = Set::rightCentre, Cs = Set::centreSurround, Sl = Set::leftSurroundSide,
                Sr = Set::rightSurroundSide, Lr = Set::leftSurroundRear, Rr = Set::rightSurroundRear,
                Tfl = Set::topFrontLeft, Tfr = Set::topFrontRight, Trl = Set::topRearLeft, Trr = Set::topRearRight,
                Tsl = Set::topSideLeft, Tsr = Set::topSideRight, Lw = Set::wideLeft, Rw = Set::wideRight;
+/// @endcond
 
 /** @return The VST3 layouts that are not in VST3's speaker bit order. */
 const std::vector<Row>& vst3Rows()
@@ -68,7 +71,7 @@ int vst3Rank (Type type) noexcept
 }
 } // namespace
 
-std::array<int, 64> trackChannels (const juce::AudioChannelSet& set, juce::AudioProcessor::WrapperType wrapper) noexcept
+std::array<int, 64> tlos::trackChannels (const juce::AudioChannelSet& set, juce::AudioProcessor::WrapperType wrapper) noexcept
 {
     std::array<int, 64> result {};
     std::iota (result.begin(), result.end(), 0);
