@@ -176,6 +176,9 @@ private:
     mutable std::array<std::atomic<std::uint8_t>, channelorder::kChannels> copy;   ///< What was last followed.
     mutable std::atomic<int> copyNeeded { 0 };   ///< The channels that needs.
 
+    std::array<int, channelorder::kChannels> trackOf {};    ///< Track channel of each of the plug-in's channels.
+    std::array<int, channelorder::kChannels> pluginOf {};   ///< The plug-in's channel of each track channel.
+
     juce::AudioBuffer<float> scratch;   ///< A copy of the input (audio thread).
     channelorder::Mapping current = channelorder::identity();    ///< What is heard (audio thread).
     channelorder::Mapping previous = channelorder::identity();   ///< What is faded away from (audio thread).

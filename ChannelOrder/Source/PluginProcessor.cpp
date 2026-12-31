@@ -6,6 +6,7 @@
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "TrackChannels.h"
 
 namespace
 {
@@ -67,6 +68,9 @@ void ChannelOrderAudioProcessor::prepareToPlay (double sampleRate, int blockSize
     fadeLength = std::max (1, juce::roundToInt (kFadeSeconds * sampleRate));
     fadeAt = -1;
     fresh = true;
+    trackOf = trackChannels (getChannelLayoutOfBus (true, 0), wrapperType);
+    for (int i = 0; i < channelorder::kChannels; ++i)
+        pluginOf[(size_t) trackOf[(size_t) i]] = i;
 }
 
 int ChannelOrderAudioProcessor::trackWidth() const noexcept
@@ -337,7 +341,9 @@ void ChannelOrderAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
             scratch.copyFrom (c, 0, buffer, c, start, count);
         for (int c = 0; c < width; ++c)
         {
-            const int to = current[(size_t) c], from = fadeAt >= 0 ? previous[(size_t) c] : to;
+            // The orders speak of track channels; the buffer is in the plug-in's order.
+            const auto track = (size_t) trackOf[(size_t) c];
+            const int to = pluginOf[current[track]], from = fadeAt >= 0 ? pluginOf[previous[track]] : to;
             if (to >= width || from >= width)
                 continue;   // the track has shrunk since the mapping was taken up
             if (from == to)

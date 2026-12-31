@@ -28,10 +28,12 @@ target_sources(ChannelOrder PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginProcessor.h
     Source/PluginEditor.cpp
-    Source/PluginEditor.h)
+    Source/PluginEditor.h
+    Source/TrackChannels.cpp
+    Source/TrackChannels.h)
 # In the IDE, sources and headers sit in separate subfolders.
-source_group("Sources/src" FILES Source/PluginProcessor.cpp Source/PluginEditor.cpp)
-source_group("Sources/include" FILES Source/PluginProcessor.h Source/PluginEditor.h)
+source_group("Sources/src" FILES Source/PluginProcessor.cpp Source/PluginEditor.cpp Source/TrackChannels.cpp)
+source_group("Sources/include" FILES Source/PluginProcessor.h Source/PluginEditor.h Source/TrackChannels.h)
 
 tlos_finish_plugin(ChannelOrder)
 target_link_libraries(ChannelOrder PUBLIC ChannelOrderCore)

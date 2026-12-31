@@ -5,6 +5,7 @@
     @brief Offline tests of ChannelOrder's processor. */
 
 #include "PluginProcessor.h"
+#include "TrackChannels.h"
 
 #include <cmath>
 #include <cstdio>
@@ -312,6 +313,42 @@ static void testSeveral()
     CHECK (a.getBefores().size() == 1);
 }
 
+/** Under a named layout JUCE moves channels; the plug-in still counts them as the track does. */
+static void testTrackChannels()
+{
+    using Set = juce::AudioChannelSet;
+    constexpr auto vst3 = juce::AudioProcessor::wrapperType_VST3;
+    constexpr auto au = juce::AudioProcessor::wrapperType_AudioUnit;
+    const auto first = [] (const Set& set, juce::AudioProcessor::WrapperType wrapper)
+    {
+        const auto all = trackChannels (set, wrapper);
+        return std::vector<int> (all.begin(), all.begin() + set.size());
+    };
+    CHECK ((first (Set::create7point1(), vst3) == std::vector<int> { 0, 1, 2, 3, 6, 7, 4, 5 }));
+    CHECK ((first (Set::create7point1point4(), vst3) == std::vector<int> { 0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 4, 5 }));
+    CHECK ((first (Set::create7point1point4(), au) == std::vector<int> { 0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 6, 7 }));
+    CHECK (first (Set::create7point1(), au) == straight (8));
+    CHECK (first (Set::create7point1SDDS(), vst3) == straight (8));
+    CHECK (first (Set::discreteChannels (16), vst3) == straight (16));
+    CHECK (first (Set::ambisonic (3), vst3) == straight (16));
+    CHECK (first (Set::create7point1point4(), juce::AudioProcessor::wrapperType_Standalone) == straight (12));
+
+    // Track channels 5 and 7 swapped, in a VST3 that JUCE hands a 7.1.4 arrangement.
+    juce::AudioProcessor::setTypeOfNextNewPlugin (vst3);
+    Processor p;
+    juce::AudioProcessor::setTypeOfNextNewPlugin (juce::AudioProcessor::wrapperType_Undefined);
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add (Set::create7point1point4());
+    layout.outputBuses.add (Set::create7point1point4());
+    CHECK (p.setBusesLayout (layout));
+    p.prepareToPlay (48000.0, 512);
+    p.setFormat (kCustom);
+    p.assignCustom (4, 6);
+    const auto out = heard (p);
+    // Track channel 5 is the plug-in's channel 11 (Lrs), track channel 7 its channel 5 (Lss).
+    CHECK (out[4] == 10 && out[10] == 4 && out[5] == 5 && out[11] == 11);
+}
+
 /** Runs the tests. @return 0 if all passed. */
 int main()
 {
@@ -323,6 +360,7 @@ int main()
     testLongBlock();
     testPair();
     testSeveral();
+    testTrackChannels();
     if (failures == 0)
         std::printf ("All tests passed\n");
     return failures == 0 ? 0 : 1;
