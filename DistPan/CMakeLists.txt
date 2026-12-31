@@ -47,25 +47,9 @@ tlos_finish_plugin(DistPan)
 target_link_libraries(DistPan PUBLIC DistPanCore)
 
 # Offline processor tests (no DAW needed)
-add_executable(DistPanProcessorTests tests/ProcessorTests.cpp)
-target_include_directories(DistPanProcessorTests PRIVATE Source)
-# The OSC loopback test runs the message loop for a moment.
-target_compile_definitions(DistPanProcessorTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(DistPanProcessorTests
-    PRIVATE
-        DistPan
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(DistPanProcessorTests DistPan tests/ProcessorTests.cpp)
 add_test(NAME DistPanProcessorTests COMMAND DistPanProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
-add_executable(DistPanEditorTests tests/EditorTests.cpp)
-target_include_directories(DistPanEditorTests PRIVATE Source)
-target_link_libraries(DistPanEditorTests
-    PRIVATE
-        DistPan
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(DistPanEditorTests DistPan tests/EditorTests.cpp)
 add_test(NAME DistPanEditorTests COMMAND DistPanEditorTests)
