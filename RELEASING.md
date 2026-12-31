@@ -1,6 +1,6 @@
 # Releasing
 
-A release is: the four plugins (TriPan, DistPan, VecPan, ViMiC) built for macOS (signed and notarized, so that macOS does not block them) and Windows,
+A release is: the plugins (TriPan, DistPan, VecPan, ViMiC, ChannelCheck) built for macOS (signed and notarized, so that macOS does not block them) and Windows,
 published as downloads on GitHub. Almost everything is one command: `scripts/release.sh`.
 
 ## Where you are
