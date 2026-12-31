@@ -94,6 +94,28 @@ bool readPosition (const juce::XmlElement& e, double& x, double& y)
     return true;
 }
 
+/** Reads a position in space: x and y (with an optional z), or az and dist (the direct distance) with an optional el. */
+bool readPosition3 (const juce::XmlElement& e, double& x, double& y, double& z)
+{
+    z = 0.0;
+    if (readNumber (e, "x", x) && readNumber (e, "y", y))
+    {
+        readNumber (e, "z", z);
+        return true;
+    }
+
+    Spherical s;
+    if (! readNumber (e, "az", s.azimuthDegrees) || ! readNumber (e, "dist", s.distance) || s.distance < 0.0)
+        return false;
+
+    readNumber (e, "el", s.elevationDegrees);
+    const auto p = fromSpherical (s);
+    x = p.x;
+    y = p.y;
+    z = p.z;
+    return true;
+}
+
 /** @return The plugin's own per-channel columns of a kind (the sources' or the speakers'). */
 std::vector<SpeakerColumn> columnsOf (const SpatialProcessor& p, Kind kind)
 {
@@ -183,7 +205,7 @@ std::unique_ptr<juce::XmlElement> toXml (const SpatialProcessor& p, Kind kind)
     std::array<bool, SpatialProcessor::kMaxSpeakerColumns> anyExtra {};
     for (size_t k = 0; k < columns.size() && k < anyExtra.size(); ++k)
         for (int i = 0; i < count; ++i)
-            anyExtra[k] = anyExtra[k] || std::abs (readParam (p, columns[k].idFor (i)) - (float) columns[k].defaultValue) > 0.0005f;
+            anyExtra[k] = anyExtra[k] || (p.usesHeight() && columns[k].attribute == "z") || std::abs (readParam (p, columns[k].idFor (i)) - (float) columns[k].defaultValue) > 0.0005f;
 
     for (int i = 0; i < count; ++i)
     {
@@ -275,9 +297,9 @@ juce::Result apply (SpatialProcessor& p, Kind kind, const juce::XmlElement& docu
     {
         ++ordinal;
         const int index = e->getIntAttribute ("index", ordinal);
-        double x = 0.0, y = 0.0;
+        double x = 0.0, y = 0.0, z = 0.0;
 
-        if (index < 1 || index > kMaxChannels || ! readPosition (*e, x, y))
+        if (index < 1 || index > kMaxChannels || ! (p.usesHeight() ? readPosition3 (*e, x, y, z) : readPosition (*e, x, y)))
         {
             ++report.skipped;
             continue;
@@ -330,6 +352,8 @@ juce::Result apply (SpatialProcessor& p, Kind kind, const juce::XmlElement& docu
                     double v = 0.0;
                     if (readNumber (*e, columns[k].attribute.toRawUTF8(), v))
                     {
+                        if (p.usesHeight() && columns[k].attribute == "z")
+                            v *= (double) scale;
                         entry.hasExtra[k] = true;
                         entry.extra[k] = (float) juce::jlimit (columns[k].minimum, columns[k].maximum, v);
                         if (! juce::approximatelyEqual (entry.extra[k], (float) v))
@@ -338,6 +362,15 @@ juce::Result apply (SpatialProcessor& p, Kind kind, const juce::XmlElement& docu
                     else
                         ++report.skipped;
                 }
+
+            // A file without heights (from a plug-in in the plane) places everything at ear height.
+            if (p.usesHeight())
+                for (size_t k = 0; k < columns.size() && k < entry.extra.size(); ++k)
+                    if (columns[k].attribute == "z" && ! e->hasAttribute ("z"))
+                    {
+                        entry.hasExtra[k] = true;
+                        entry.extra[k] = (float) juce::jlimit (columns[k].minimum, columns[k].maximum, z * (double) scale);
+                    }
         }
 
         if (! readSwitch (*e, "mute", entry.mute) || ! readSwitch (*e, "solo", entry.solo)
@@ -509,12 +542,78 @@ juce::Result apply (SpatialProcessor& p, Kind kind, const juce::XmlElement& docu
 }
 }
 
+std::unique_ptr<juce::XmlElement> fromGenericLayout (const juce::String& text, Kind kind, double directionRadius)
+{
+    juce::var root;
+    if (juce::JSON::parse (text, root).failed())
+        return nullptr;
+
+    // SPARTA writes "GenericLayout" for sources and speakers, IEM's AllRADecoder "LoudspeakerLayout".
+    juce::var elements;
+    for (const char* key : { "GenericLayout", "LoudspeakerLayout" })
+        if (elements.isVoid())
+            elements = root.getProperty (key, {}).getProperty (juce::String (key) == "GenericLayout" ? "Elements" : "Loudspeakers", {});
+    const auto* list = elements.getArray();
+    if (list == nullptr)
+        return nullptr;
+
+    const auto number = [] (const juce::var& entry, const char* name, double fallback)
+    {
+        const auto v = entry.getProperty (name, {});
+        return v.isDouble() || v.isInt() || v.isInt64() ? (double) v : fallback;
+    };
+
+    bool directionsOnly = true;
+    for (const auto& entry : *list)
+        directionsOnly = directionsOnly && std::abs (number (entry, "Radius", 1.0) - 1.0) < 1e-6;
+
+    auto xml = std::make_unique<juce::XmlElement> (kind == Kind::Sources ? "ImportedSources" : "ImportedSpeakers");
+    xml->setAttribute ("version", kFormatVersion);
+    int ordinal = 0;
+
+    for (const auto& entry : *list)
+    {
+        ++ordinal;
+        if (! entry.hasProperty ("Azimuth") || (bool) entry.getProperty ("IsImaginary", false))
+            continue;
+
+        Spherical s;
+        s.azimuthDegrees = number (entry, "Azimuth", 0.0);
+        s.elevationDegrees = number (entry, "Elevation", 0.0);
+        s.distance = directionsOnly ? directionRadius : std::max (0.0, number (entry, "Radius", 1.0));
+        const auto point = fromSpherical (s);
+        const double gain = number (entry, "Gain", 1.0);
+
+        auto* e = xml->createNewChildElement (entryTag (kind));
+        e->setAttribute ("index", (int) number (entry, "Channel", ordinal));
+        e->setAttribute ("x", formatCoordinate ((float) point.x).trim());
+        e->setAttribute ("y", formatCoordinate ((float) point.y).trim());
+        e->setAttribute ("z", formatCoordinate ((float) point.z).trim());
+        e->setAttribute ("trim", formatTrim (juce::Decibels::gainToDecibels ((float) gain, params::kMinTrimDb)).trim());
+    }
+
+    if (xml->getNumChildElements() == 0)
+        return nullptr;
+
+    return xml;
+}
+
 juce::Result load (SpatialProcessor& p, Kind kind, const juce::File& file, ImportReport& report)
 {
     report = {};
 
     if (! file.existsAsFile())
         return juce::Result::fail ("The file does not exist.");
+
+    if (p.usesHeight() && file.hasFileExtension ("json"))
+    {
+        const auto json = fromGenericLayout (file.loadFileAsString(), kind, 0.5 * p.getRoomHalfExtent());
+        if (json == nullptr)
+            return juce::Result::fail ("This is not an IEM or SPARTA layout file (GenericLayout or LoudspeakerLayout).");
+
+        // A layout file defines the whole set, like a setup.
+        return apply (p, kind, *json, report, { true, true });
+    }
 
     const auto xml = juce::XmlDocument::parse (file);
     if (xml == nullptr)

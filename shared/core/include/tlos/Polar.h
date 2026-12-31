@@ -21,6 +21,23 @@ struct Polar
     double distance = 0.0;         ///< Distance from the origin in metres, 0 or more.
 };
 
+/** A position in space as seen from the listener: azimuth (as in Polar), elevation in degrees (positive up) and the
+    direct distance in metres. */
+struct Spherical
+{
+    double azimuthDegrees = 0.0;     ///< Azimuth in degrees, -180 (exclusive) to +180 (inclusive).
+    double elevationDegrees = 0.0;   ///< Elevation in degrees, -90 (below) to +90 (above).
+    double distance = 0.0;           ///< Distance from the listener in metres, 0 or more.
+};
+
+/** A point in space, in metres: +x right, +y front, +z up. */
+struct Point3
+{
+    double x = 0.0;  ///< Right.
+    double y = 0.0;  ///< Front.
+    double z = 0.0;  ///< Up.
+};
+
 /** Wraps an angle in degrees to -180 (exclusive) .. +180 (inclusive). Non-finite angles give 0. */
 inline double wrapAzimuth (double degrees) noexcept
 {
@@ -67,5 +84,35 @@ inline Vec2 fromPolar (double azimuthDegrees, double distance) noexcept
 inline Vec2 fromPolar (Polar p) noexcept
 {
     return fromPolar (p.azimuthDegrees, p.distance);
+}
+
+/** @return Azimuth, elevation and distance of a point. Where the azimuth is not defined (straight above, below, or at the
+    listener) `azimuthAtAxis` is returned. @param p  The point. @param azimuthAtAxis  See above. */
+inline Spherical toSpherical (Point3 p, double azimuthAtAxis = 0.0) noexcept
+{
+    constexpr double kPi = 3.14159265358979323846;
+    const double horizontal = std::hypot (p.x, p.y);
+    const double distance = std::hypot (horizontal, p.z);
+    const double azimuth = horizontal < 1e-4 ? wrapAzimuth (azimuthAtAxis) : wrapAzimuth (std::atan2 (-p.x, p.y) * 180.0 / kPi);
+
+    if (distance < 1e-9)
+        return { azimuth, 0.0, 0.0 };
+
+    return { azimuth, std::atan2 (p.z, horizontal) * 180.0 / kPi, distance };
+}
+
+/** @return The point at an azimuth, elevation and distance. The elevation is limited to +-90 degrees, a negative distance
+    is taken as 0, non-finite input gives the origin. @param s  The values. */
+inline Point3 fromSpherical (Spherical s) noexcept
+{
+    constexpr double kPi = 3.14159265358979323846;
+
+    if (! std::isfinite (s.azimuthDegrees) || ! std::isfinite (s.elevationDegrees) || ! std::isfinite (s.distance) || s.distance <= 0.0)
+        return {};
+
+    const double a = s.azimuthDegrees * kPi / 180.0;
+    const double e = std::fmax (-90.0, std::fmin (90.0, s.elevationDegrees)) * kPi / 180.0;
+    const double horizontal = s.distance * std::cos (e);
+    return { -horizontal * std::sin (a), horizontal * std::cos (a), s.distance * std::sin (e) };
 }
 }

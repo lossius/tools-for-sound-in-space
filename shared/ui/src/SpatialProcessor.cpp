@@ -102,6 +102,8 @@ SpatialProcessor::SpatialProcessor (const BusesProperties& buses, const juce::St
         srcGroup[(size_t) i] = apvts.getRawParameterValue (params::sourceGroupId (i));
         spkGroup[(size_t) i] = apvts.getRawParameterValue (params::speakerGroupId (i));
         spkExclude[(size_t) i] = apvts.getRawParameterValue (params::speakerExcludeId (i));
+        srcZ[(size_t) i] = apvts.getRawParameterValue (params::sourceId (i, 'z'));   // only plug-ins with heights have these
+        spkZ[(size_t) i] = apvts.getRawParameterValue (params::speakerId (i, 'z'));
     }
 
     if (hasVirtualParameters)
@@ -299,6 +301,37 @@ void SpatialProcessor::setSpeakerPositions (const std::vector<int>& channels, co
     refreshLayout();
 }
 
+double SpatialProcessor::getHeight (bool speaker, int index) const noexcept
+{
+    if (index < 0 || index >= kMaxChannels)
+        return 0.0;
+
+    const auto* raw = (speaker ? spkZ : srcZ)[(size_t) index];
+    return raw != nullptr ? (double) raw->load() : 0.0;
+}
+
+void SpatialProcessor::setSpeakerPositions3 (const std::vector<int>& channels, const std::vector<Point3>& positions)
+{
+    std::vector<std::pair<juce::String, float>> changes;
+    const size_t count = std::min (channels.size(), positions.size());
+    const double limit = params::kCoordRange;
+
+    for (size_t i = 0; i < count; ++i)
+    {
+        const auto& p = positions[i];
+        if (channels[i] < 0 || channels[i] >= kMaxChannels || ! std::isfinite (p.x) || ! std::isfinite (p.y) || ! std::isfinite (p.z))
+            continue;
+
+        changes.emplace_back (params::speakerId (channels[i], 'x'), (float) juce::jlimit (-limit, limit, p.x));
+        changes.emplace_back (params::speakerId (channels[i], 'y'), (float) juce::jlimit (-limit, limit, p.y));
+        if (spkZ[(size_t) channels[i]] != nullptr)
+            changes.emplace_back (params::speakerId (channels[i], 'z'), (float) juce::jlimit (-limit, limit, p.z));
+    }
+
+    writeParameters (changes);
+    refreshLayout();
+}
+
 IncludedSpeakers SpatialProcessor::getIncludedSpeakers() const
 {
     const int m = getActiveSpeakers();
@@ -347,6 +380,8 @@ void SpatialProcessor::resetLayoutToRings (bool resetSources, bool resetSpeakers
             const auto p = ringPosition (i, n, (float) (0.25 * getRoomHalfExtent()));
             setParameterValue (params::sourceId (i, 'x'), p.x);
             setParameterValue (params::sourceId (i, 'y'), p.y);
+            if (srcZ[(size_t) i] != nullptr)
+                setParameterValue (params::sourceId (i, 'z'), 0.0f);
         }
 
     if (resetSpeakers)
@@ -355,6 +390,8 @@ void SpatialProcessor::resetLayoutToRings (bool resetSources, bool resetSpeakers
             const auto p = ringPosition (i, m, (float) (0.5 * getRoomHalfExtent()));
             setParameterValue (params::speakerId (i, 'x'), p.x);
             setParameterValue (params::speakerId (i, 'y'), p.y);
+            if (spkZ[(size_t) i] != nullptr)
+                setParameterValue (params::speakerId (i, 'z'), 0.0f);
         }
 
     apvts.state.setProperty (kLayoutInitialised, true, nullptr);

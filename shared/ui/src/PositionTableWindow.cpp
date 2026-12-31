@@ -418,6 +418,8 @@ int PositionTable::widthOf (int columnId) const
         if (const auto columns = extraColumns(); columnId - extraColumn < (int) columns.size())
         {
             const auto& c = columns[(size_t) (columnId - extraColumn)];
+            if (processor.usesHeight() && c.attribute == "z")
+                return kDialColumnWidth;   // the elevation has a dial
             if (c.isChoice)
                 return kChoiceColumnWidth;
             if (c.isAngle || c.isElevation)
@@ -466,12 +468,46 @@ std::vector<SpeakerColumn> PositionTable::extraColumns() const
     return {};
 }
 
+int PositionTable::heightColumnId() const
+{
+    if (! processor.usesHeight())
+        return 0;
+
+    const auto columns = extraColumns();
+    for (int k = 0; k < (int) columns.size(); ++k)
+        if (columns[(size_t) k].attribute == "z")
+            return extraColumn + k;
+    return 0;
+}
+
+Point3 PositionTable::positionOf3 (int row) const
+{
+    const auto flat = positionOf (row);
+    const bool speakers = content != Content::Sources;
+    return { flat.x, flat.y, content == Content::VirtualSpeakers ? 0.0 : processor.getHeight (speakers, row) };
+}
+
+bool PositionTable::isSpherical (int column) const
+{
+    const int height = heightColumnId();
+    return height != 0 && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar
+        && (column == xColumn || column == yColumn || column == height);
+}
+
 void PositionTable::updateCoordinateHeaders()
 {
     shownMode = processor.getCoordinateMode();
     const bool polar = shownMode == SpatialProcessor::CoordinateMode::Polar;
     table.getHeader().setColumnName (xColumn, polar ? juce::String ("Azimuth (") + juce::String::charToString (0xb0) + ")" : juce::String ("X (m)"));
     table.getHeader().setColumnName (yColumn, polar ? juce::String ("Distance (m)") : juce::String ("Y (m)"));
+
+    // With heights, the third position column stands with the other two: X, Y, Height, or Azimuth, Elevation, Distance.
+    if (const int height = heightColumnId(); height != 0)
+    {
+        table.getHeader().setColumnName (height, polar ? juce::String ("Elevation (") + juce::String::charToString (0xb0) + ")" : juce::String ("Z (m)"));
+        const int first = table.getHeader().getIndexOfColumnId (xColumn, true);
+        table.getHeader().moveColumn (height, first + (polar ? 1 : 2));
+    }
 }
 
 Vec2 PositionTable::positionOf (int row) const
@@ -492,6 +528,14 @@ double PositionTable::getValue (int row, int column) const
 {
     if (row < 0 || row >= getRowCount())
         return 0.0;
+
+    if (isSpherical (column))
+    {
+        const auto s = toSpherical (positionOf3 (row), lastAzimuth[(size_t) row]);
+        if (s.distance > 1e-9)
+            lastAzimuth[(size_t) row] = s.azimuthDegrees;
+        return column == xColumn ? s.azimuthDegrees : column == yColumn ? s.distance : s.elevationDegrees;
+    }
 
     if ((column == xColumn || column == yColumn) && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
     {
@@ -555,6 +599,9 @@ juce::String PositionTable::format (double metres)
 
 juce::String PositionTable::formatCell (int column, double value) const
 {
+    if (column != yColumn && isSpherical (column))
+        return juce::String (std::abs (value) < 0.05 ? 0.0 : value, 1);   // degrees
+
     if (column >= extraColumn)
     {
         const auto columns = extraColumns();
@@ -615,6 +662,24 @@ void PositionTable::writeValue (int row, int column, double typed, bool ownGestu
 {
     if (! isEditable())
         return;
+
+    // Spherical polar mode: the typed value replaces that part of the position; x, y and z are written together.
+    if (isSpherical (column) && content != Content::VirtualSpeakers)
+    {
+        auto s = toSpherical (positionOf3 (row), lastAzimuth[(size_t) row]);
+        if (column == xColumn)      s.azimuthDegrees = typed;
+        else if (column == yColumn) s.distance = std::max (0.0, typed);
+        else                        s.elevationDegrees = juce::jlimit (-90.0, 90.0, typed);
+        const auto p = fromSpherical (s);
+        const double limit = params::kCoordRange;
+        const auto held = [limit] (double v) { return (float) juce::jlimit (-limit, limit, v); };
+        lastAzimuth[(size_t) row] = wrapAzimuth (s.azimuthDegrees);
+        const bool sources = content == Content::Sources;
+        setParameters (processor, { { sources ? params::sourceId (row, 'x') : params::speakerId (row, 'x'), held (p.x) },
+                                    { sources ? params::sourceId (row, 'y') : params::speakerId (row, 'y'), held (p.y) },
+                                    { sources ? params::sourceId (row, 'z') : params::speakerId (row, 'z'), held (p.z) } }, ownGesture);
+        return;
+    }
 
     // Polar mode: the typed azimuth or distance replaces that part of the current position, which is then
     // written as x and y (one undo step).
@@ -697,7 +762,12 @@ std::vector<juce::RangedAudioParameter*> PositionTable::parametersOf (int row, i
     const bool sources = content == Content::Sources;
     const bool polar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
 
-    if (content != Content::VirtualSpeakers)
+    if (content != Content::VirtualSpeakers && isSpherical (column))
+    {
+        for (const char axis : { 'x', 'y', 'z' })
+            ids.push_back (sources ? params::sourceId (row, axis) : params::speakerId (row, axis));
+    }
+    else if (content != Content::VirtualSpeakers)
     {
         if (column == xColumn || column == yColumn)
         {
@@ -724,6 +794,8 @@ std::vector<juce::RangedAudioParameter*> PositionTable::parametersOf (int row, i
 
 double PositionTable::getScrubStep (int column) const
 {
+    if (column != yColumn && isSpherical (column))
+        return 1.0;   // degrees
     if (column == xColumn && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
         return 1.0;   // degrees
     if (column == xColumn || column == yColumn || column == spreadColumn)
@@ -791,6 +863,8 @@ int PositionTable::dialOf (int row, int column, double& degrees) const
         {
             const auto& c = columns[(size_t) (column - extraColumn)];
             degrees = getValue (row, column);
+            if (column == heightColumnId())
+                return isSpherical (column) ? 2 : 0;
             return c.isAngle ? 1 : c.isElevation ? 2 : 0;
         }
     return 0;

@@ -57,6 +57,11 @@ FieldComponent::FieldComponent (SpatialProcessor& p)
         srcSpreadP[(size_t) i] = apvts.getParameter (params::spreadId (i));
         spkXp[(size_t) i] = apvts.getParameter (params::speakerId (i, 'x'));
         spkYp[(size_t) i] = apvts.getParameter (params::speakerId (i, 'y'));
+        if (processor.usesHeight())
+        {
+            srcZp[(size_t) i] = apvts.getParameter (params::sourceId (i, 'z'));
+            spkZp[(size_t) i] = apvts.getParameter (params::speakerId (i, 'z'));
+        }
         srcMuteRaw[(size_t) i] = apvts.getRawParameterValue (params::sourceMuteId (i));
         srcSoloRaw[(size_t) i] = apvts.getRawParameterValue (params::sourceSoloId (i));
         spkMuteRaw[(size_t) i] = apvts.getRawParameterValue (params::speakerMuteId (i));
@@ -165,8 +170,54 @@ int FieldComponent::activeSpeakers() const { return processor.getActiveSpeakers(
 juce::RangedAudioParameter* FieldComponent::parameter (const Handle& h, char axis) const
 {
     const auto i = (size_t) h.index;
-    if (h.isSource) return axis == 'x' ? srcXp[i] : srcYp[i];
-    return axis == 'x' ? spkXp[i] : spkYp[i];
+    const bool horizontal = axis == 'x';
+    auto* x = h.isSource ? srcXp[i] : spkXp[i];
+    auto* y = h.isSource ? srcYp[i] : spkYp[i];
+    auto* z = h.isSource ? srcZp[i] : spkZp[i];
+
+    switch (viewPlane)
+    {
+        case Plane::Side: return horizontal ? y : z;
+        case Plane::Back: return horizontal ? x : z;
+        case Plane::Top:  break;
+    }
+    return horizontal ? x : y;
+}
+
+void FieldComponent::setPlane (Plane newPlane)
+{
+    if (newPlane != Plane::Top && ! processor.usesHeight())
+        return;
+    if (newPlane == viewPlane)
+        return;
+
+    release();
+    viewPlane = newPlane;
+    hovered.reset();
+    viewHalf = roomHalf();
+    viewCentre = {};
+    repaint();
+    if (onHintChanged)
+        onHintChanged();
+}
+
+Point3 FieldComponent::position3 (const Handle& h) const
+{
+    if (h.isVirtual)
+    {
+        const auto i = (size_t) h.index;
+        return i < virtualSpeakers.size() ? Point3 { virtualSpeakers[i].position.x, virtualSpeakers[i].position.y, 0.0 } : Point3 {};
+    }
+
+    const auto read = [] (juce::RangedAudioParameter* prm) { return prm != nullptr ? (double) prm->convertFrom0to1 (prm->getValue()) : 0.0; };
+    const auto i = (size_t) h.index;
+    return { read (h.isSource ? srcXp[i] : spkXp[i]), read (h.isSource ? srcYp[i] : spkYp[i]), read (h.isSource ? srcZp[i] : spkZp[i]) };
+}
+
+double FieldComponent::depthOf (const Handle& h) const
+{
+    const auto p = position3 (h);
+    return viewPlane == Plane::Top ? p.z : viewPlane == Plane::Side ? p.x : -p.y;
 }
 
 juce::Point<double> FieldComponent::position (const Handle& h) const
@@ -202,6 +253,23 @@ juce::Point<double> FieldComponent::fromView (juce::Point<float> p) const
              viewCentre.y + (((double) (r.getBottom() - p.y) / r.getHeight()) - 0.5) * 2.0 * viewHalf };
 }
 
+std::vector<int> FieldComponent::drawingOrder (bool isSource, int count, bool isVirtual) const
+{
+    std::vector<int> order ((size_t) std::max (count, 0));
+    for (int i = 0; i < count; ++i)
+        order[(size_t) i] = i;
+
+    if (processor.usesHeight() && ! isVirtual)
+        std::stable_sort (order.begin(), order.end(), [this, isSource] (int a, int b) { return depthOf ({ isSource, a }) < depthOf ({ isSource, b }) - 1e-3; });
+
+    return order;
+}
+
+float FieldComponent::behind (const Handle& h) const
+{
+    return processor.usesHeight() && depthOf (h) < -0.05 ? kBehindAlpha : 1.0f;
+}
+
 std::optional<FieldComponent::Handle> FieldComponent::findHandleAt (juce::Point<float> p, bool ignoreEditModes) const
 {
     std::optional<Handle> best;
@@ -213,7 +281,7 @@ std::optional<FieldComponent::Handle> FieldComponent::findHandleAt (juce::Point<
     {
         const float reach = isSource ? kSourceRadius : kGrabRadius;
 
-        for (int i = 0; i < count; ++i) // later indices are drawn on top, so they win ties
+        for (const int i : drawingOrder (isSource, count, isVirtual)) // what is drawn on top wins ties
         {
             const Handle h { isSource, i, isVirtual };
             const auto pos = position (h);
@@ -430,6 +498,21 @@ juce::String FieldComponent::nameOf (const Handle& h) const
 juce::String FieldComponent::positionText (const Handle& h) const
 {
     const auto p = position (h);
+
+    if (processor.usesHeight() && ! h.isVirtual)
+    {
+        const auto space = position3 (h);
+        const auto degree = juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
+        const auto clean3 = [] (double v) { return std::abs (v) < 0.005 ? 0.0 : v; };
+        if (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
+        {
+            const auto polar = toSpherical (space);
+            return "azimuth " + juce::String (std::abs (polar.azimuthDegrees) < 0.05 ? 0.0 : polar.azimuthDegrees, 1) + degree
+                 + ", elevation " + juce::String (std::abs (polar.elevationDegrees) < 0.05 ? 0.0 : polar.elevationDegrees, 1) + degree
+                 + ", " + juce::String (polar.distance, 2) + " m";
+        }
+        return "x " + juce::String (clean3 (space.x), 2) + ", y " + juce::String (clean3 (space.y), 2) + ", z " + juce::String (clean3 (space.z), 2) + " m";
+    }
 
     if (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar)
     {
@@ -772,6 +855,13 @@ void FieldComponent::timerCallback()
         viewCentre = {};
     }
     mix (lastRoomHalf);
+    mix ((double) viewPlane);
+    if (processor.usesHeight())
+        for (int i = 0; i < 64; ++i)
+        {
+            mix (processor.getHeight (false, i) + 7.0);
+            mix (processor.getHeight (true, i) - 7.0);
+        }
     mix (processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar ? 1.0 : 0.0);   // the grid follows the mode
     mix (processor.canEditSources() ? 1.0 : 0.0);                                                // a kind on View recedes
     mix (processor.canEditSpeakers() ? 2.0 : 0.0);
@@ -896,7 +986,8 @@ void FieldComponent::paint (juce::Graphics& g)
     // The grid follows the coordinate mode: straight x, y lines, or range rings around the listener with a spoke every
     // 30 degrees. The spacing follows the zoom: 2 m for the default room.
     const double ringStep = niceStepBelow (viewHalf / 4.0);
-    const bool polar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
+    // Rings and spokes are about the listener seen from above; the side and back views always have straight lines.
+    const bool polar = viewPlane == Plane::Top && processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
     const auto formatMetres = [] (double v) { return juce::String (v, juce::approximatelyEqual (std::fmod (std::abs (v), 1.0), 0.0) ? 0 : 1) + " m"; };
 
     g.saveState();
@@ -991,7 +1082,10 @@ void FieldComponent::paint (juce::Graphics& g)
 
     g.setColour (colours::muted);
     g.setFont (uiFont (11.0f).withExtraKerningFactor (0.12f));
-    g.drawText ("FRONT", juce::Rectangle<float> (plane.getCentreX() - 30.0f, plane.getY() + 7.0f, 60.0f, 14.0f), juce::Justification::centred);
+    g.drawText (viewPlane == Plane::Top ? "FRONT" : "UP", juce::Rectangle<float> (plane.getCentreX() - 30.0f, plane.getY() + 7.0f, 60.0f, 14.0f), juce::Justification::centred);
+    if (viewPlane != Plane::Top)
+        g.drawText (viewPlane == Plane::Side ? "FRONT" : "RIGHT", juce::Rectangle<float> (plane.getRight() - 68.0f, toView (0.0, 0.0).y - 18.0f, 60.0f, 14.0f),
+                    juce::Justification::centredRight);
 
     const int n = activeSources(), m = activeSpeakers();
 
@@ -1218,7 +1312,7 @@ void FieldComponent::paint (juce::Graphics& g)
 
     // Speakers: numbered squares (sharp corners) in greys, so that only sources carry a colour and the shape alone tells them from the
     // round sources. Speakers set to View recede; one that a source in focus feeds is a little lighter.
-    for (int i = 0; i < m; ++i)
+    for (const int i : drawingOrder (false, m, false))
     {
         const auto pos = position ({ false, i });
         const auto c = toView (pos.x, pos.y);
@@ -1233,7 +1327,8 @@ void FieldComponent::paint (juce::Graphics& g)
         }
         const bool excluded = excludedSpeakers[(size_t) i];
         const bool muted = spkMuteRaw[(size_t) i]->load() >= 0.5f, soloed = spkSoloRaw[(size_t) i]->load() >= 0.5f;
-        const float alpha = (! excluded && channelGains.speakers[(size_t) i] <= 0.0f ? 0.35f : 1.0f) * (locked ? kLockedSpeakerAlpha : 1.0f); // silenced or locked: dimmed
+        const float alpha = (! excluded && channelGains.speakers[(size_t) i] <= 0.0f ? 0.35f : 1.0f) * (locked ? kLockedSpeakerAlpha : 1.0f)
+                            * behind ({ false, i }); // silenced, locked or behind the plane: dimmed
 
         const auto& share = feeds[(size_t) i];
         float power = 0.0f;
@@ -1310,7 +1405,7 @@ void FieldComponent::paint (juce::Graphics& g)
     }
 
     // Sources: numbered discs in their colour.
-    for (int s = 0; s < n; ++s)
+    for (const int s : drawingOrder (true, n, false))
     {
         const auto pos = position ({ true, s });
         const auto c = toView (pos.x, pos.y);
@@ -1323,7 +1418,7 @@ void FieldComponent::paint (juce::Graphics& g)
         }
         const bool muted = srcMuteRaw[(size_t) s]->load() >= 0.5f, soloed = srcSoloRaw[(size_t) s]->load() >= 0.5f;
         const bool locked = ! processor.canEditSources();                  // sources on View recede, a little
-        const float alpha = (channelGains.sources[(size_t) s] <= 0.0f ? 0.35f : 1.0f) * (locked ? kLockedSourceAlpha : 1.0f); // silenced or locked: dimmed
+        const float alpha = (channelGains.sources[(size_t) s] <= 0.0f ? 0.35f : 1.0f) * (locked ? kLockedSourceAlpha : 1.0f) * behind ({ true, s }); // silenced, locked or behind: dimmed
         g.setColour (sourceColour (s, groups).withAlpha (alpha));
         g.fillEllipse (disc);
         g.setColour (hot && ! locked ? colours::text : colours::background);

@@ -23,6 +23,7 @@ struct Setup
     bool sourcesOnly = false;   ///< Only for placing sources (root attribute `use="sources"`): a flattened layout with height channels.
     juce::StringArray labels;   ///< The channel labels in channel order; empty if the file has none.
     juce::String xml;           ///< The file's text.
+    juce::String submenu;       ///< The submenu of the setup menu it stands in (root attribute `menu`); empty = the list itself.
 };
 
 /** @return The setup a file describes, or an empty name if it is not a position file. @param xml  The text. @param fallbackName  Used if the file has no name. */

@@ -130,6 +130,12 @@ public:
 private:
     /** @return The plugin's own per-channel columns of this table (none for the virtual speakers). */
     std::vector<SpeakerColumn> extraColumns() const;
+    /** @return The column ID of the height (the extra column with the attribute "z") of a plug-in with heights, else 0. In polar mode it shows the elevation. */
+    int heightColumnId() const;
+    /** @return The position of a row in space. */
+    Point3 positionOf3 (int row) const;
+    /** @return Whether the column is one of the position, shown as azimuth, elevation or distance in the spherical polar mode. */
+    bool isSpherical (int column) const;
 
     /** @return The Cartesian position of a row (zero-based, in range), read from the parameters or the virtual speaker list. */
     Vec2 positionOf (int row) const;

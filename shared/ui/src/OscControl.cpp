@@ -235,8 +235,9 @@ void OscControl::sendChanges()
         {
             const auto admBase = "/adm/obj/" + juce::String (i + 1);
             const float nx = (float) juce::jlimit (-1.0, 1.0, (double) x / room), ny = (float) juce::jlimit (-1.0, 1.0, (double) y / room);
-            if (changed (admXYZ[(size_t) i], nx, ny, 0.0f))
-                emit ({ juce::OSCAddressPattern (admBase + "/xyz"), nx, ny, 0.0f });
+            const float nz = (float) juce::jlimit (-1.0, 1.0, processor.getHeight (false, i) / room);
+            if (changed (admXYZ[(size_t) i], nx, ny, nz))
+                emit ({ juce::OSCAddressPattern (admBase + "/xyz"), nx, ny, nz });
             if (const float g = juce::Decibels::decibelsToGain (trim); changed (admGain[(size_t) i], g))
                 emit ({ juce::OSCAddressPattern (admBase + "/gain"), g });
             if (changed (admMute[(size_t) i], mute))
@@ -413,6 +414,11 @@ bool OscControl::handleMessage (const juce::OSCMessage& message)
         const double room = processor.getRoomHalfExtent();
         const std::function<void (double)> setX = [&] (double nx) { setParameter (processor, params::sourceId (i, 'x'), nx * room); };
         const std::function<void (double)> setY = [&] (double ny) { setParameter (processor, params::sourceId (i, 'y'), ny * room); };
+        const std::function<void (double)> setZ = [&] (double nz)
+        {
+            if (processor.usesHeight())
+                setParameter (processor, params::sourceId (i, 'z'), nz * room);
+        };
 
         if (name == "xyz" || name == "xy")
         {
@@ -421,6 +427,8 @@ bool OscControl::handleMessage (const juce::OSCMessage& message)
             {
                 setX (*x);
                 setY (*y);
+                if (const auto z = name == "xyz" ? number (2) : std::nullopt)
+                    setZ (*z);
                 understood = true;
             }
         }
@@ -434,7 +442,10 @@ bool OscControl::handleMessage (const juce::OSCMessage& message)
         }
         else if (name == "z")
         {
-            understood = number (0).has_value(); // the plane is flat: accepted, ignored
+            const auto v = number (0);
+            if (v)
+                setZ (*v);
+            understood = v.has_value(); // without heights: accepted, ignored
         }
         else if (name == "aed" || name == "azim" || name == "elev" || name == "dist")
         {
@@ -442,7 +453,9 @@ bool OscControl::handleMessage (const juce::OSCMessage& message)
             // Whatever the message leaves out is taken from where the source is now.
             const double cx = (double) readParameter (processor, params::sourceId (i, 'x')) / room;
             const double cy = (double) readParameter (processor, params::sourceId (i, 'y')) / room;
-            double azim = std::atan2 (-cx, cy) * 180.0 / kPi, elev = 0.0, dist = std::hypot (cx, cy);
+            const double cz = processor.getHeight (false, i) / room;
+            double azim = std::atan2 (-cx, cy) * 180.0 / kPi, dist = std::hypot (cx, cy, cz);
+            double elev = dist > 1e-9 ? std::asin (juce::jlimit (-1.0, 1.0, cz / dist)) * 180.0 / kPi : 0.0;
             bool ok = true;
 
             if (name == "aed")
@@ -468,6 +481,7 @@ bool OscControl::handleMessage (const juce::OSCMessage& message)
                 const double horizontal = dist * std::cos (elev * kPi / 180.0);
                 setX (-horizontal * std::sin (azim * kPi / 180.0));
                 setY (horizontal * std::cos (azim * kPi / 180.0));
+                setZ (dist * std::sin (elev * kPi / 180.0));
                 understood = true;
             }
         }

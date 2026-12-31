@@ -83,7 +83,7 @@ private:
     struct Def
     {
         /** Which value a field shows. */
-        enum class Kind { X, Y, Azimuth, Distance, Spread, Trim, Column };
+        enum class Kind { X, Y, Azimuth, Elevation, Distance, Spread, Trim, Column };
         /** Which grey area it stands in. */
         enum class Group { Position, Pattern, Level, Choice };
         Group group = Group::Position;       ///< Its grey area.
@@ -123,6 +123,8 @@ private:
         double startAzimuth = 0.0;                             ///< The azimuth shown at the press (for a centre at the listener).
         std::vector<Vec2> startPoints;                         ///< X and Y values at the press, as points (for the group's translation).
         std::vector<juce::RangedAudioParameter*> yParameters;  ///< For Azimuth and Distance, which change both coordinates: the y parameters (`parameters` holds x).
+        std::vector<juce::RangedAudioParameter*> zParameters;  ///< With heights, the same for the heights.
+        std::vector<double> startHeights;                      ///< Their heights at the press.
     };
     Edit edit;                                    ///< The drag in progress.
     LetterButton muteButton { "M", colours::muteOn };   ///< Mutes the selection.
@@ -157,6 +159,12 @@ private:
     static Vec2 centreOf (const std::vector<Vec2>& points) noexcept;
     /** For Azimuth and Distance: moves the members together so that their centre of gravity comes to `wanted`, within the room. */
     void moveCentreTo (Polar wanted);
+    /** The same in space, for a plug-in with heights. */
+    void moveCentreTo (Spherical wanted);
+    /** @return Whether the field is one of the polar position (azimuth, elevation, distance). */
+    static bool isPolarField (Def::Kind kind) noexcept { return kind == Def::Kind::Azimuth || kind == Def::Kind::Elevation || kind == Def::Kind::Distance; }
+    /** @return The centre of gravity in space of the start positions of the edit. */
+    Point3 startCentre() const noexcept;
     /** Shows the menu of named values of field `d` and sets every member to the one chosen (one undo step). */
     void showPresetMenu (size_t fieldIndex);
     /** Starts an edit of field `d`: collects the parameters and begins their gestures. */

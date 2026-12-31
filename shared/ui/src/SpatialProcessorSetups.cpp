@@ -69,14 +69,15 @@ juce::StringArray SpatialProcessor::getOutputSetupTexts() const { return setups:
 
 std::vector<setups::Setup> SpatialProcessor::getSetups (bool speakers) const
 {
-    auto all = setups::parseAll (speakers ? getOutputSetupTexts() : setups::builtInSpeakerLayouts());
+    // With heights the plug-in's own layouts also place sources (a bed with its height channels).
+    auto all = setups::parseAll (speakers || usesHeight() ? getOutputSetupTexts() : setups::builtInSpeakerLayouts());
 
     // Virtual speakers belong to a speaker layout of a plug-in that has them.
     if (! speakers || ! supportsVirtualSpeakers())
         all.erase (std::remove_if (all.begin(), all.end(), [] (const setups::Setup& s) { return s.manualVirtual; }), all.end());
 
     // Flattened layouts with height channels are for sources only: the speaker plug-ins work in one plane.
-    if (speakers)
+    if (speakers || usesHeight())
         all.erase (std::remove_if (all.begin(), all.end(), [] (const setups::Setup& s) { return s.sourcesOnly; }), all.end());
 
     return all;
@@ -238,6 +239,8 @@ void SpatialProcessor::applyFrontArc()
         const auto p = fromPolar (azimuth, radius);
         setParameterValue (params::sourceId (i, 'x'), (float) p.x);
         setParameterValue (params::sourceId (i, 'y'), (float) p.y);
+        if (usesHeight())
+            setParameterValue (params::sourceId (i, 'z'), 0.0f);
     }
 
     setLabels (false, {});

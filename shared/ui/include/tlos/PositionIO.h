@@ -82,6 +82,17 @@ std::unique_ptr<juce::XmlElement> toXml (const SpatialProcessor& processor, Kind
     @return Success, or an error message if the file could not be written. */
 juce::Result save (const SpatialProcessor& processor, Kind kind, const juce::File& file);
 
+/** Turns an IEM / SPARTA "GenericLayout" JSON document (loudspeakers or source directions) into the position file it
+    means, for a plug-in with heights. `Azimuth` is counter-clockwise from the front and `Elevation` positive up, both in
+    degrees; `Channel` is the channel; `Gain` (linear) becomes the trim; imaginary entries are left out (the plug-in adds
+    its own virtual points). If every `Radius` is 1 the file holds directions only, and everything is placed at
+    `directionRadius` metres.
+    @param text             The file's text.
+    @param kind             Whether to make a sources or a speakers file.
+    @param directionRadius  Where to place directions without distances.
+    @return                 The document, or nullptr if the text is not such a layout or has no real entry. */
+std::unique_ptr<juce::XmlElement> fromGenericLayout (const juce::String& text, Kind kind, double directionRadius);
+
 /** Reads and validates the whole file first; nothing is changed if it fails.
     @param processor  The processor whose parameters are written.
     @param kind       Which kind of file is expected.

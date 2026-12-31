@@ -593,7 +593,7 @@ void SpatialEditor::chooseFileAndExport (io::Kind kind)
 void SpatialEditor::chooseFileAndImport (io::Kind kind)
 {
     const auto name = io::describe (kind);
-    fileChooser = std::make_unique<juce::FileChooser> ("Load " + name + " setup", dialogDirectory (owner, kind), "*.xml", true, false, this);
+    fileChooser = std::make_unique<juce::FileChooser> ("Load " + name + " setup", dialogDirectory (owner, kind), owner.usesHeight() ? "*.xml;*.json" : "*.xml", true, false, this);
 
     const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
 

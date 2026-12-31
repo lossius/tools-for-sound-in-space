@@ -23,6 +23,7 @@ Setup parse (const juce::String& text, const juce::String& fallbackName)
     setup.manualVirtual = xml->getStringAttribute ("virtual") == "manual";
     setup.sourcesOnly = xml->getStringAttribute ("use") == "sources";
     setup.xml = text;
+    setup.submenu = xml->getStringAttribute ("menu");
 
     juce::StringArray labels;
     bool anyLabel = false;

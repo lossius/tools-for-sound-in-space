@@ -12,6 +12,7 @@
 #include "tlos/Limits.h"
 #include "tlos/OscControl.h"
 #include "tlos/Parameters.h"
+#include "tlos/Polar.h"
 #include "tlos/Speakers.h"
 #include "tlos/Vec2.h"
 
@@ -373,6 +374,18 @@ public:
         editor, the table windows, the pad and messages; code, files and parameter IDs keep saying "speaker". */
     virtual juce::String getOutputNoun() const { return "Speaker"; }
 
+    /** @return Whether sources and speakers have a height (a plug-in that pans in three dimensions). Such a plug-in has a per-channel column with the attribute
+        "z" for both, with the parameter IDs params::sourceId (i, 'z') and params::speakerId (i, 'z'); the tables, the Selection card, the files and
+        OSC then work in three dimensions, the polar mode is spherical (azimuth, elevation, distance) and the pad can show the side and the back. */
+    virtual bool usesHeight() const { return false; }
+
+    /** @return The height of a source or speaker in metres above the listener's ears (0 without heights). Safe to call from any thread.
+        @param speaker  Speaker (else source). @param index  Zero-based. */
+    double getHeight (bool speaker, int index) const noexcept;
+
+    /** As setSpeakerPositions() with heights: one undo step. @param channels  Speakers. @param positions  Their new positions in space. */
+    void setSpeakerPositions3 (const std::vector<int>& channels, const std::vector<Point3>& positions);
+
     /** @return Whether the sources' spread means something to the plugin (the default). If not, the spread column, circle and the Option-drag
         are hidden (the host parameters stay, so that parameter lists and IDs do not change). */
     virtual bool usesSpread() const { return true; }
@@ -492,6 +505,9 @@ protected:
     std::atomic<float>* outsideRolloffParam = nullptr; ///< Raw value of "Outside Rolloff".
 
 private:
+    std::array<std::atomic<float>*, kMaxChannels> srcZ {};  ///< Raw values of the source heights (looked up on first use; null without heights).
+    std::array<std::atomic<float>*, kMaxChannels> spkZ {};  ///< Raw values of the speaker heights.
+
     /** The swaps of channels that turn JUCE's order into the track's, when done first to last (and back, last to first). */
     struct Reordering
     {

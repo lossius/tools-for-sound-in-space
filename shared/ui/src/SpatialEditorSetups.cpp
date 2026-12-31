@@ -91,6 +91,7 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
 
     // One flat list. The number of channels stands in the margin, once for each group of setups with the same number.
     int shownCount = 0;
+    juce::PopupMenu* into = &menu;
     const auto add = [&] (int id, int channels, const juce::String& name, const juce::String& order)
     {
         juce::PopupMenu::Item item (name);
@@ -98,7 +99,7 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
         item.isTicked = name == current;
         item.customComponent = new SetupRow (channels != shownCount ? juce::String (channels) : juce::String(),
                                              name, order, item.isTicked, channels > track);
-        menu.addItem (std::move (item));
+        into->addItem (std::move (item));
         shownCount = channels;
     };
     const auto heading = [&] (const juce::String& text)
@@ -128,6 +129,8 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
     for (int i = 0; i < (int) setups.size(); ++i)
     {
         const auto& s = setups[(size_t) i];
+        if (s.submenu.isNotEmpty())
+            continue;
         if (s.channels > track && ! tooLarge)
         {
             tooLarge = true;
@@ -136,6 +139,32 @@ juce::PopupMenu SpatialEditor::createSetupMenu (io::Kind kind)
         else if (shownCount != 0 && s.channels != shownCount)
             menu.addSeparator();
         add (i + 1, s.channels, s.name, s.labels.joinIntoString (" "));
+    }
+
+    // Large families of layouts have a submenu each.
+    juce::StringArray submenus;
+    for (const auto& s : setups)
+        if (s.submenu.isNotEmpty())
+            submenus.addIfNotAlreadyThere (s.submenu);
+    submenus.sort (true);
+    if (! submenus.isEmpty())
+        menu.addSeparator();
+    for (const auto& title : submenus)
+    {
+        juce::PopupMenu group;
+        group.setLookAndFeel (&getLookAndFeel());
+        into = &group;
+        shownCount = 0;
+        bool ticked = false;
+        for (int i = 0; i < (int) setups.size(); ++i)
+            if (const auto& s = setups[(size_t) i]; s.submenu == title)
+            {
+                add (i + 1, s.channels, s.name, {});
+                ticked = ticked || s.name == current;
+            }
+        into = &menu;
+        shownCount = 0;
+        menu.addSubMenu (title, group, true, nullptr, ticked);
     }
 
     const auto files = userSetups (kind);

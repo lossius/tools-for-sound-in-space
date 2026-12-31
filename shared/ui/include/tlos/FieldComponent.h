@@ -10,6 +10,7 @@
 #include "tlos/Hints.h"
 #include "tlos/Parameters.h"
 #include "tlos/Hull.h"
+#include "tlos/Polar.h"
 #include "tlos/SourceGains.h"
 
 #include <array>
@@ -86,6 +87,22 @@ public:
 
     /** @return The displayed level of speaker `index` (zero-based), 0 (`kSpeakerMeterRangeDb` below full scale or less) to 1 (0 dBFS), after attack and decay. */
     float getSpeakerLevel (int index) const noexcept { return speakerLevels[(size_t) index]; }
+
+    /// @name Planes (plug-ins with heights, see SpatialProcessor::usesHeight())
+    /// @{
+    /** Which plane the pad shows and drags in. Everything on the pad (dragging, groups, scaling, rotating, zoom) then works
+        in that plane, and leaves the third coordinate alone. */
+    enum class Plane
+    {
+        Top,    ///< Seen from above: x to the right, y (front) up.
+        Side,   ///< Seen from the right: y (front) to the right, z up.
+        Back    ///< Seen from behind: x to the right, z up.
+    };
+    /** Chooses the plane (only Top without heights). The view is reset to the whole room. */
+    void setPlane (Plane newPlane);
+    /** @return The plane shown. */
+    Plane getPlane() const noexcept { return viewPlane; }
+    /// @}
 
     /** Radius in pixels of a source's inner circle. This is also its mouse target: the (semi-transparent)
         spread circle around it is only a display and never takes part in mouse interaction. */
@@ -228,8 +245,14 @@ public:
     /** Re-reads the parameters and repaints if anything changed (also called by a 30 Hz timer). */
     void refresh() { timerCallback(); }
 
-    /** Current position of a handle in metres. */
+    /** Current position of a handle in metres, in the plane shown: (horizontal, vertical), see Plane. */
     juce::Point<double> position (const Handle& handle) const;
+
+    /** @return The position of a handle in space (z = 0 without heights). */
+    Point3 position3 (const Handle& handle) const;
+
+    /** @return How near the viewer a handle is in the plane shown, in metres (larger is nearer). */
+    double depthOf (const Handle& handle) const;
 
     /** @return The name of a handle for readouts: "Source 3", "Speaker 2" (or what the plugin calls its outputs, SpatialProcessor::getOutputNoun()) or "Virtual speaker 1" (one-based). */
     juce::String nameOf (const Handle& handle) const;
@@ -364,7 +387,7 @@ protected:
 private:
     /** Component coordinates -> plane coordinates (metres). */
     juce::Point<double> fromView (juce::Point<float> p) const;
-    /** The x or y (`axis`) parameter of a source or speaker handle. */
+    /** The parameter of a source or speaker handle along the horizontal ('x') or vertical ('y') axis of the plane shown. */
     juce::RangedAudioParameter* parameter (const Handle& handle, char axis) const;
 
     /** A zoom state. */
@@ -373,6 +396,12 @@ private:
         juce::Point<double> centre; ///< Centre in metres.
         double half;                ///< Half the width in metres.
     };
+    /** @return The numbers 0 to count - 1 from the farthest to the nearest in the plane shown (as they are without heights). */
+    std::vector<int> drawingOrder (bool isSource, int count, bool isVirtual) const;
+    /** @return The opacity factor of a handle: kBehindAlpha behind the plane through the listener, else 1. */
+    float behind (const Handle& handle) const;
+    /** How strongly what is behind the plane through the listener is drawn. */
+    static constexpr float kBehindAlpha = 0.6f;
     /** The view that just shows all speakers in use, if there are any. */
     std::optional<View> fittedView() const;
     /** The room half extent in metres (what the pad shows when fully zoomed out, and where dragged things stop). */
@@ -389,6 +418,9 @@ private:
     std::array<juce::RangedAudioParameter*, tlos::kMaxChannels> srcSpreadP {}; ///< Source spread parameters.
     std::array<juce::RangedAudioParameter*, tlos::kMaxChannels> spkXp {};      ///< Speaker x parameters.
     std::array<juce::RangedAudioParameter*, tlos::kMaxChannels> spkYp {};      ///< Speaker y parameters.
+    std::array<juce::RangedAudioParameter*, tlos::kMaxChannels> srcZp {};      ///< Source heights (null without heights).
+    std::array<juce::RangedAudioParameter*, tlos::kMaxChannels> spkZp {};      ///< Speaker heights (null without heights).
+    Plane viewPlane = Plane::Top;                                              ///< The plane shown.
 
     std::vector<VirtualSpeaker> virtualSpeakers;               ///< Virtual speakers in effect, refreshed by the timer.
     std::array<bool, tlos::kMaxChannels> excludedSpeakers {};  ///< Excluded speakers, refreshed by the timer.
