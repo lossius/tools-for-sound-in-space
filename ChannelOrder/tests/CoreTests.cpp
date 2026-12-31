@@ -4,11 +4,13 @@
 /** @file CoreTests.cpp
     @brief Tests of the speaker orders and the permutations between them. */
 
+#include "channelorder/Link.h"
 #include "channelorder/Orders.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 using namespace channelorder;
@@ -82,11 +84,61 @@ static void testMappings()
     CHECK (! isPermutation (broken));
 }
 
+/** Befores are found by identity, the only one is found without it, and what they publish reads back whole. */
+static void testBefores()
+{
+    Befores befores;
+    Announced a;
+    CHECK (befores.only() == 0 && befores.list().empty() && ! befores.read (-1, a));
+    const int slot = befores.claim (11);
+    CHECK (slot >= 0 && befores.claim (11) == -1 && befores.claim (0) == -1);
+    CHECK (befores.only() == 11 && befores.find (11) == slot);
+    CHECK (! befores.read (slot, a));   // nothing published yet
+
+    auto swapped = identity();
+    assign (swapped, 0, 1);
+    befores.publish (slot, { swapped, 12, 12, true });
+    CHECK (befores.read (slot, a) && a.mapping == swapped && a.channels == 12 && a.needed == 12 && a.bypassed);
+
+    const int second = befores.claim (22);
+    befores.setName (second, "Atmos master");
+    CHECK (befores.only() == 0);
+    const auto list = befores.list();
+    CHECK (list.size() == 2 && list[1].id == 22 && list[1].name == "Atmos master");
+    befores.release (slot);
+    CHECK (befores.only() == 22 && befores.find (11) == -1 && ! befores.read (slot, a));
+    CHECK (befores.claim (33) == slot && ! befores.read (slot, a));   // a reused slot starts empty
+}
+
+/** A reader never sees half of one mapping and half of another. */
+static void testNoTearing()
+{
+    Befores befores;
+    const int slot = befores.claim (1);
+    auto reversed = identity();
+    for (int i = 0; i < kChannels / 2; ++i)
+        assign (reversed, i, kChannels - 1 - i);
+    befores.publish (slot, { identity(), 64, 64, false });
+
+    std::thread writer ([&] {
+        for (int i = 0; i < 100000; ++i)
+            befores.publish (slot, { (i & 1) != 0 ? reversed : identity(), 64, 64, false });
+    });
+    int torn = 0;
+    for (int i = 0; i < 100000; ++i)
+        if (Announced a; befores.read (slot, a) && a.mapping != identity() && a.mapping != reversed)
+            ++torn;
+    writer.join();
+    CHECK (torn == 0);
+}
+
 /** Runs the tests. @return 0 if all passed. */
 int main()
 {
     testTables();
     testMappings();
+    testBefores();
+    testNoTearing();
     if (failures == 0)
         std::printf ("All tests passed\n");
     return failures == 0 ? 0 : 1;

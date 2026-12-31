@@ -4,7 +4,8 @@
 # ChannelOrderCore: speaker orders, the permutations between them and the list of Befores, in pure C++.
 # Must never depend on JUCE.
 add_library(ChannelOrderCore STATIC
-    src/Orders.cpp)
+    src/Orders.cpp
+    src/Link.cpp)
 
 file(GLOB CHANNELORDER_CORE_HEADERS CONFIGURE_DEPENDS include/channelorder/*.h)
 target_sources(ChannelOrderCore PRIVATE ${CHANNELORDER_CORE_HEADERS})
