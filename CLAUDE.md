@@ -23,6 +23,7 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 - `DistPan/` — the second plugin (DBAP, see below): `core/` (`DistPanCore`, namespace `distpan`, JUCE-free), `Source/`, `tests/`.
 - `VecPan/` — the third plugin (2D VBAP, see below): `core/` (`VecPanCore`, namespace `vecpan`, JUCE-free), `Source/`, `tests/`.
 - `ChannelCheck/` — a utility plugin that tests channel routing (see below): `core/`, `Source/`, `tests/`.
+- `ChannelOrder/` — a utility plugin that reorders channels (see below): `core/`, `Source/`, `tests/`.
 - `ViMiC/` — the fourth plugin (virtual microphone control, see below and `ViMiC/DESIGN.md`): `core/` (`ViMiCCore`, namespace `vimic`, JUCE-free), `Source/`, `tests/`.
 - `cmake/TlosPlugin.cmake` — what every plugin's CMake needs: `TLOS_PLUGIN_FORMATS`, `tlos_finish_plugin(<target>)` (libraries, JUCE groups, install after build).
 - `JUCE/` — git submodule, pinned to a release tag. Do not edit.
@@ -144,7 +145,14 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 - Core (`ChannelCheck/core`, `channelcheck`, JUCE-free): `LinkRegistry` (the Sends of this process in 32 fixed slots; `publish/read` of `Announcement{channel, burst, pass, all}` and pass requests are lock-free) and `Detector` (a Return's map: for each sent channel, the outputs within 30 dB of the loudest and above -60 dBFS, gathered from a burst's start until the next, or 1.2 s after the test stops).
 - Identity is a random 63-bit number saved with the state; a duplicate (duplicated track) gets a new one when it claims a slot. Senders are named by track (`updateTrackProperties`), numbered if equal. A test does not stop when the window closes (Reaper destroys it when another effect is selected); one channel stops after 30 s, bypass ends it.
 - Under the title the editor shows the speaker layout the host gave the plug-in (`getHostLayoutText/Explanation`). **JUCE remaps channels for a named VST3 arrangement** (`ChannelMapping` in `juce_VST3Common.h`): `processBlock` gets them in `AudioChannelSet` order (7.1.4: L R C Lfe, sides, tops, rears), not in the track's (VST3: rears before sides), so a plug-in channel index need not be the track channel. Nothing undoes this yet, in any plug-in of the family. Seen in Reaper (VST3): an N-channel track gets the first N speakers of VST3's list (4: unnamed, 6: 5.1, 8: 7.1 SDDS, 10 and up: unnamed), for which the order stays the track's (tested at 12).
-- Not yet: step 3, the reroute matrix with named channel orders.
+- Step 3 (rerouting) became its own plug-in, ChannelOrder.
+
+## ChannelOrder (channel reordering utility; spec `docs/superpowers/specs/2026-12-31-channelorder-design.md`)
+- An ordinary `juce::AudioProcessor`; plugin code `ChOr`, state tag `ChannelOrder`; parameters `format` (the named formats, then Custom), `from`, `to` (index of an order), `map<N>` (custom input of output N); role (Alone/Before/After), followed Before, identity, the copy of what was followed and hints are session state. In = out channels, 1..64. The output is always a permutation.
+- Core (`ChannelOrder/core`, `channelorder`, JUCE-free): `Orders` (speaker labels, the tables of named orders, `between/inverse/assign`; a `Mapping` element is the input an output takes) and `Link` (`Befores`: 32 slots, a seqlock per slot). Orders are matched by label; add a row only with a source (the spec's table).
+- The After applies the inverse of what the Before announces; a bypassed Before (`processBlockBypassed`) makes it pass through; a chosen Before that is missing is not replaced by another. An order that names channels the track lacks passes through (`isTooNarrow`).
+- Mappings speak of **track** channels. `Source/TrackChannels` undoes JUCE's reordering under named layouts (VST3 and AU tables copied from JUCE 9.0.7: recheck them when JUCE is updated).
+- A change is cross-faded over 20 ms; a change during a fade waits for its end.
 
 ## Real-time rules (processBlock)
 - No allocation, locks, file/network I/O, or logging.

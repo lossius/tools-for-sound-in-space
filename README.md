@@ -142,6 +142,24 @@ one by its track's name.
   such as 7.1.4, the plug-in gets its channels in another order than the track has them, so the numbers shown may not
   be the track's: rest the mouse on the line to see the order.
 
+## ChannelOrder
+
+Puts a track's channels into the order a plug-in wants, and back again. It only moves channels: every input goes to
+exactly one output, with no gain change and no latency, and a new instance changes nothing.
+
+Choose the **Format** (5.1 to 9.1.6), the order the channels arrive in (**From**) and the order they should leave in
+(**To**). Orders are named by their channel sequence, because makers use different orders for the same format and
+format names do not tell them apart. **Swap** exchanges the two. **Custom** lets you pick the input of every output,
+on up to 64 channels.
+
+To reorder round a plug-in, put one instance before it set to **Before** and one after it set to **After**. The After
+does the opposite of the Before and follows its changes; its own controls are locked. It keeps a copy of what it last
+did, so a saved project plays the same if the Before is missing. With several Befores, choose one by its track's name.
+
+- A track with fewer channels than the format needs passes through unchanged, and the window says so.
+- Both instances must be the same format (VST3 with VST3) and run in one process.
+- Channel numbers are the track's. This has been tested offline for VST3 and AU, not yet in a host.
+
 ## Coordinates: Cartesian or polar
 
 The host parameters, the position files and the pad always use x and y in metres. How the tables and the pad's readouts show positions is a
