@@ -43,7 +43,7 @@ scripts/release.sh check
    - signs them, sends them to Apple for notarization (about 12 submissions, a few minutes each; the script waits), staples the approval and zips them into `dist/`,
    - sets the version, commits it, tags `v0.1.0` and pushes,
    - creates the GitHub release with the macOS zips and a checksum file.
-3. The push starts the build of the Windows files on GitHub (Actions tab, about 15 to 30 minutes); they are added to the same release when it is done.
+3. The push starts the build of the Windows files on GitHub (Actions tab, about 30 minutes; a release is built without the compiler cache); they are added to the same release when it is done.
 4. Open the release page, read the generated notes, and edit them if you want to (what is new, install instructions).
 
 To try everything except publishing: `scripts/release.sh build`.

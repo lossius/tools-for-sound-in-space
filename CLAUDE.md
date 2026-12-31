@@ -65,6 +65,11 @@ For threading checks, build `TriPanProcessorTests` in a separate dir with
 `-DCMAKE_CXX_FLAGS=-fsanitize=thread` (clean as of M5); it includes a test that automates parameters
 on one thread while another processes audio.
 
+CI (`.github/workflows/build.yml`, macOS and Windows): builds with Ninja and a ccache that is kept between runs, then runs all tests and
+pluginval at strictness 10 on every VST3. Pull requests build the runner's own architecture (arm64 on macOS) without link-time
+optimisation (`-DTLOS_LTO=OFF`); `main` and version tags build universal with it. The Windows files of a tag are built without the cache.
+JUCE is by far most of what is compiled: link JUCE modules PRIVATE, or every format and test compiles them again.
+
 AAX (optional): `-DTLOS_ENABLE_AAX=ON` (JUCE bundles the AAX SDK since 9.0.6 and it is used automatically); every AAX target then copies the bundle to Avid's system plug-in folder (`-DTLOS_INSTALL_AAX=OFF`, `-DTLOS_AAX_INSTALL_DIR=...`). The bundled SDK (2.10) is
 offered under Avid's licence or GPLv3 (its LICENSE.txt); Pro Tools still only loads AAX plugins signed through Avid's PACE.
 

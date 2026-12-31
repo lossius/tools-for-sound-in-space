@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # AAX is not built here: Pro Tools only loads AAX plugins signed through Avid's PACE process. See README.md.
-# Both plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
+# All plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
 
 env:
   PLUGINVAL_VERSION: v1.0.4
@@ -65,24 +65,9 @@ jobs:
           DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
           ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
 
-      - name: Compiler cache statistics and where the time went
+      - name: Compiler cache statistics
         if: always()
-        run: |
-          ccache --show-stats
-          python3 - <<'PY'
-          import collections
-          last = {}
-          for line in open('build/.ninja_log'):
-              if not line.startswith('#'):
-                  start, end, _, output, _ = line.split('\t')
-                  last[output] = (int(end) - int(start)) / 1000
-          total = collections.Counter()
-          for output, seconds in last.items():
-              kind = 'compile' if output.endswith('.o') else 'link Standalone' if 'Standalone' in output \
-                  else 'link tests' if 'Tests' in output else 'link plug-ins' if ('.vst3' in output or '.component' in output) else 'other'
-              total[kind] += seconds
-          print('CPU seconds by kind of build step:', {k: round(v) for k, v in total.most_common()})
-          PY
+        run: ccache --show-stats
 
       - name: Save the compiler cache
         if: always()
