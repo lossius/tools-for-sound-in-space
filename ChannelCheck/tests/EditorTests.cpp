@@ -55,6 +55,9 @@ int main (int argc, char** argv)
     juce::MidiBuffer midi;
     juce::AudioBuffer<float> a (8, 480);
 
+    CHECK (editor.getHostLayoutLabel().getText() == back.getHostLayoutText());
+    CHECK (editor.getHostLayoutLabel().getTooltip() == back.getHostLayoutExplanation());
+
     // T, M and S.
     editor.getRow (2).getTestButton().onClick();
     a.clear();
@@ -89,6 +92,33 @@ int main (int argc, char** argv)
     CHECK (editor.getRow (1).getCameFrom() == "3" && editor.getRow (2).getCameFrom() == "2" && editor.getRow (0).getCameFrom() == "1");
     CHECK (editor.getTestAllButton().getButtonText() == "Test all");
     CHECK (editor.getRow (7).isVisible() && ! editor.getRow (8).isVisible());
+
+    // The window follows the track's channel count, up to the rows it opens with.
+    const auto heightFor = [] (int rows)
+    {
+        using E = ChannelCheckAudioProcessorEditor;
+        return E::kHeaderHeight + rows * ChannelRow::kHeight + 8 + E::kHelpHeight + E::kMargin;
+    };
+    CHECK (editor.getHeight() == heightFor (8));
+    const auto channels = [&back] (int n)
+    {
+        juce::AudioProcessor::BusesLayout layout;
+        layout.inputBuses.add (juce::AudioChannelSet::discreteChannels (n));
+        layout.outputBuses.add (juce::AudioChannelSet::discreteChannels (n));
+        CHECK (back.setBusesLayout (layout));
+    };
+    for (const auto& [count, rows] : { std::pair { 2, 2 }, { 12, 12 }, { 32, ChannelCheckAudioProcessorEditor::kRowsAtStart } })
+    {
+        channels (count);
+        editor.refresh();
+        CHECK (editor.getHeight() == heightFor (rows));
+    }
+    editor.setSize (editor.getWidth(), heightFor (20));   // dragged by hand: stays until the count changes
+    editor.refresh();
+    CHECK (editor.getHeight() == heightFor (20));
+    channels (8);
+    editor.refresh();
+    CHECK (editor.getHeight() == heightFor (8));
 
     editor.getHelpBar().getButton().onClick();
     CHECK (editor.getHelpBar().isOn() && back.getShowHints());

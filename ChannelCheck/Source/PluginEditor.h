@@ -87,6 +87,7 @@ public:
     tlos::SegmentedSwitch& getRoleSwitch() noexcept { return roleSwitch; }          ///< Alone / Send / Return.
     juce::ComboBox& getSenderMenu() noexcept { return senderMenu; }                 ///< The sender followed.
     const juce::String& getNotice() const noexcept { return notice; }               ///< The line of warnings.
+    juce::Label& getHostLayoutLabel() noexcept { return hostLayout; }               ///< What the host says the track is.
     tlos::HelpBar& getHelpBar() noexcept { return helpBar; }                        ///< Hints.
     /// @}
 
@@ -103,6 +104,9 @@ private:
     /** Follows the parameters and the meters. */
     void timerCallback() override { refresh(); }
 
+    /** @return The window height that shows a number of rows. @param rowCount  The rows. */
+    static int heightFor (int rowCount) noexcept;
+
     /** @return The map column's text for a returned channel. @param channel  Zero-based. */
     juce::String cameFrom (int channel) const;
 
@@ -112,6 +116,7 @@ private:
     tlos::SegmentedSwitch roleSwitch { "Role" };  ///< Alone / Send / Return.
     juce::TextButton testAll { "Test all" };      ///< One pass through all channels.
     juce::ComboBox senderMenu;                    ///< The sender to follow (Return only).
+    juce::Label hostLayout;                       ///< The speaker layout the host gave the plug-in.
     std::vector<std::uint64_t> senderIds;         ///< Identities of the menu's items.
     juce::String senderNames;                     ///< The menu's items, to notice changes.
     juce::Component list;                         ///< Holds the rows.

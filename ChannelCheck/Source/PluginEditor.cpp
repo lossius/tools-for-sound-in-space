@@ -145,6 +145,13 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
     };
     addChildComponent (senderMenu);
 
+    hostLayout.setFont (tlos::uiFont (12.0f));
+    hostLayout.setColour (juce::Label::textColourId, colours::muted);
+    hostLayout.setBorderSize ({});
+    hostLayout.setMinimumHorizontalScale (0.8f);
+    tlos::setHelpTitle (hostLayout, "Host layout");
+    addAndMakeVisible (hostLayout);
+
     for (int i = 0; i < tlos::kMaxChannels; ++i)
     {
         rows.push_back (std::make_unique<ChannelRow> (checker, i));
@@ -163,11 +170,9 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
     addAndMakeVisible (helpBar);
     addMouseListener (this, true);
 
-    const int rowsNow = std::min (checker.getActiveChannels(), kRowsAtStart);
-    const auto heightFor = [] (int count) { return kHeaderHeight + count * ChannelRow::kHeight + 8 + kHelpHeight + kMargin; };
     setResizable (true, false);
     setResizeLimits (kWidth, heightFor (2), kWidth, heightFor (tlos::kMaxChannels));
-    setSize (kWidth, heightFor (std::max (rowsNow, 2)));
+    setSize (kWidth, heightFor (juce::jlimit (2, kRowsAtStart, checker.getActiveChannels())));
     refresh();
     startTimerHz (30);
 }
@@ -175,6 +180,11 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
 ChannelCheckAudioProcessorEditor::~ChannelCheckAudioProcessorEditor()
 {
     stopTimer();   // the test goes on: hosts destroy this window when another effect is selected
+}
+
+int ChannelCheckAudioProcessorEditor::heightFor (int rowCount) noexcept
+{
+    return kHeaderHeight + rowCount * ChannelRow::kHeight + 8 + kHelpHeight + kMargin;
 }
 
 juce::String ChannelCheckAudioProcessorEditor::cameFrom (int channel) const
@@ -202,6 +212,9 @@ void ChannelCheckAudioProcessorEditor::refresh()
         roleSwitch.setSelectedId ((int) role + 1, juce::dontSendNotification);
     testAll.setButtonText (checker.isTestingAll() ? "Stop" : "Test all");
     helpBar.setOn (checker.getShowHints());
+    // The host can change the layout while the window is open.
+    hostLayout.setText (checker.getHostLayoutText(), juce::dontSendNotification);
+    hostLayout.setTooltip (checker.getHostLayoutExplanation());
 
     senderMenu.setVisible (returning);
     testAll.setEnabled (! returning || checker.getLinkedSender() != 0);
@@ -233,6 +246,8 @@ void ChannelCheckAudioProcessorEditor::refresh()
         shownRows = count;
         for (int i = 0; i < tlos::kMaxChannels; ++i)
             rows[(size_t) i]->setVisible (i < count);
+        // The window follows the count (the track's channels, or the setting), whatever size it was dragged to.
+        setSize (kWidth, heightFor (juce::jlimit (2, kRowsAtStart, count)));
         resized();
     }
 
@@ -302,7 +317,10 @@ void ChannelCheckAudioProcessorEditor::resized()
     roleSwitch.setBounds (top.removeFromRight (190).reduced (0, 1));
     top.removeFromRight (8);
     countMenu->setBounds (top.removeFromRight (70).reduced (0, 1));
-    senderMenu.setBounds (area.withTrimmedTop (44).removeFromTop (28).removeFromRight (278));
+    auto second = area.withTrimmedTop (44).removeFromTop (28);
+    senderMenu.setBounds (second.removeFromRight (278));
+    second.removeFromRight (8);
+    hostLayout.setBounds (second);
 
     area.removeFromTop (kHeaderHeight);
     area.removeFromBottom (kMargin);

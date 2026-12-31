@@ -54,6 +54,39 @@ juce::AudioBuffer<float> constant (ChannelCheckAudioProcessor& p, int n)
 }
 }
 
+/** What the host says the track is, and the order the plug-in then gets its channels in. */
+static void testHostLayout()
+{
+    ChannelCheckAudioProcessor p;
+    configure (p, 12);
+    CHECK (p.getHostLayoutText() == "Host layout: none (12 channels)");
+    CHECK (p.getHostLayoutExplanation().contains ("the track's"));
+
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add (juce::AudioChannelSet::create7point1point4());
+    layout.outputBuses.add (juce::AudioChannelSet::create7point1point4());
+    CHECK (p.setBusesLayout (layout));
+    CHECK (p.getHostLayoutText().startsWith ("Host layout: 7.1.4"));
+    CHECK (p.getHostLayoutExplanation().contains ("L R C Lfe Lss Rss Tfl Tfr Trl Trr Lrs Rrs"));
+
+    // Reaper gives the first N speakers of VST3's list; at 12 that set has no name.
+    using Set = juce::AudioChannelSet;
+    const auto unnamed = Set::channelSetWithChannels ({ Set::left, Set::right, Set::centre, Set::LFE, Set::leftSurround, Set::rightSurround,
+                                                        Set::leftCentre, Set::rightCentre, Set::centreSurround, Set::leftSurroundSide,
+                                                        Set::rightSurroundSide, Set::topMiddle });
+    layout.inputBuses.getReference (0) = unnamed;
+    layout.outputBuses.getReference (0) = unnamed;
+    CHECK (p.setBusesLayout (layout));
+    CHECK (p.getHostLayoutText() == "Host layout: unnamed (12 speakers)");
+    CHECK (p.getHostLayoutExplanation().contains ("L R C Lfe Ls Rs Lc Rc Cs Lss Rss Tm"));
+    CHECK (! p.getHostLayoutExplanation().contains ("Unknown"));
+    layout.inputBuses.getReference (0) = Set::create7point1point4();
+
+    layout.outputBuses.getReference (0) = juce::AudioChannelSet::stereo();
+    CHECK (p.setBusesLayout (layout));
+    CHECK (p.getHostLayoutText().contains ("7.1.4") && p.getHostLayoutText().contains ("out Stereo"));
+}
+
 /** Untouched audio, mute and solo, the count, and a test of one channel. */
 static void testAlone()
 {
@@ -166,6 +199,7 @@ static void testMap()
 int main()
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    testHostLayout();
     testAlone();
     testMap();
 

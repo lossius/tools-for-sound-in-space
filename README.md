@@ -137,6 +137,10 @@ one by its track's name.
 - Other sound on the track during a test spoils the map; the Return says so if it hears any before the test.
 - A test keeps running when the window is closed. A single **T** stops by itself after 30 seconds.
 - An ambisonic decoder cannot be mapped with noise on one channel.
+- The window grows and shrinks with the channel count, up to 16 rows; beyond that the rows scroll.
+- **Host layout** (under the title) is the speaker layout the host told ChannelCheck the track is. If it names one,
+  such as 7.1.4, the plug-in gets its channels in another order than the track has them, so the numbers shown may not
+  be the track's: rest the mouse on the line to see the order.
 
 ## Coordinates: Cartesian or polar
 

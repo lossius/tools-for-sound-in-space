@@ -74,6 +74,34 @@ int ChannelCheckAudioProcessor::getActiveChannels() const noexcept
     return juce::jlimit (1, std::max (1, std::min (track, tlos::kMaxChannels)), juce::roundToInt (countValue->load()));
 }
 
+juce::String ChannelCheckAudioProcessor::getHostLayoutText() const
+{
+    const auto in = getChannelLayoutOfBus (true, 0), out = getChannelLayoutOfBus (false, 0);
+    const auto name = [] (const juce::AudioChannelSet& set)
+    {
+        if (set.isDiscreteLayout())
+            return "none (" + juce::String (set.size()) + " channels)";
+        const auto description = set.getDescription();   // "Unknown" for speakers that make up no format JUCE knows
+        return description == "Unknown" ? "unnamed (" + juce::String (set.size()) + " speakers)" : description;
+    };
+    return "Host layout: " + (in == out ? name (in) : "in " + name (in) + ", out " + name (out));
+}
+
+juce::String ChannelCheckAudioProcessor::getHostLayoutExplanation() const
+{
+    const auto set = getChannelLayoutOfBus (true, 0);
+    if (set.isDiscreteLayout())
+        return "The host names no speakers, so the channel numbers here are the track's.";
+
+    juce::StringArray order;
+    for (const auto type : set.getChannelTypes())
+        order.add (juce::AudioChannelSet::getAbbreviatedChannelTypeName (type));
+    const auto described = set.getDescription() == "Unknown" ? "The host names " + juce::String (set.size()) + " speakers that make up no known format"
+                                                             : "The host says the track is " + set.getDescription();
+    return described + ". The plug-in then gets its channels as " + order.joinIntoString (" ")
+         + ", which can differ from the track's order, so the numbers here may not be the track's.";
+}
+
 void ChannelCheckAudioProcessor::setRole (Role newRole)
 {
     if (newRole != getRole())

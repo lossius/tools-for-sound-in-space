@@ -101,6 +101,14 @@ public:
     /** @return The number of channels in use: the setting, limited to the track's channels. */
     int getActiveChannels() const noexcept;
 
+    /// @name What the host says the track is (message thread)
+    /// @{
+    /** @return One line: the speaker layout the host gave the plug-in, or that it named none. */
+    juce::String getHostLayoutText() const;
+    /** @return What that means: for a named layout, the order the plug-in gets the channels in. */
+    juce::String getHostLayoutExplanation() const;
+    /// @}
+
     /** @return What this instance does. */
     Role getRole() const noexcept { return (Role) role.load(); }
     /** Sets what this instance does; a running test stops. @param newRole  The role. */
