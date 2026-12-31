@@ -203,6 +203,115 @@ static void testLongBlock()
     CHECK (same && a.getSample (0, 1499) == 4.0f);
 }
 
+using Role = Processor::Role;   ///< What an instance does in a pair.
+
+/** @return What two instances in series put on each output. @param first  Before. @param second  After. */
+static std::vector<int> through (Processor& first, Processor& second)
+{
+    const int channels = first.getTotalNumInputChannels();
+    juce::AudioBuffer<float> buffer;
+    for (int block = 0; block < 6; ++block)
+    {
+        buffer = numbered (channels, 512);
+        process (first, buffer);
+        process (second, buffer);
+    }
+    std::vector<int> result;
+    for (int c = 0; c < channels; ++c)
+        result.push_back (juce::roundToInt (buffer.getSample (c, 511)) - 1);
+    return result;
+}
+
+/** @return 0, 1, 2 ... @param channels  How many. */
+static std::vector<int> straight (int channels)
+{
+    std::vector<int> result;
+    for (int c = 0; c < channels; ++c)
+        result.push_back (c);
+    return result;
+}
+
+/** Makes a Before with 7.1.4 from sides-tops-rears to sides-rears-tops. @param p  The processor. */
+static void makeBefore (Processor& p)
+{
+    configure (p, 12);
+    p.setRole (Role::Before);
+    p.setFormat (k714);
+    set (p, "from", 1);
+}
+
+/** An After undoes its Before and follows it, with and without the Before there. */
+static void testPair()
+{
+    Processor after;
+    configure (after, 12);
+    after.setRole (Role::After);
+    juce::MemoryBlock data;
+    {
+        Processor before;
+        makeBefore (before);
+        CHECK (through (before, after) == straight (12));
+        CHECK (after.getFollowed() != 0 && after.getMapping() == channelorder::inverse (before.getMapping()));
+        CHECK (after.getMapping() != channelorder::identity() && ! after.channelCountsDiffer());
+
+        set (before, "from", 2);   // a change of the Before is followed
+        CHECK (through (before, after) == straight (12));
+        after.getStateInformation (data);
+
+        juce::MidiBuffer midi;
+        auto buffer = numbered (12, 512);
+        before.processBlockBypassed (buffer, midi);
+        CHECK (after.isFollowedBypassed() && unchanged (after));
+        CHECK (through (before, after) == straight (12) && ! after.isFollowedBypassed());
+
+        const auto undo = after.getMapping();
+        configure (before, 16);
+        through (before, before);
+        CHECK (after.channelCountsDiffer() && after.getMapping() == undo);
+    }
+    CHECK (after.getFollowed() == 0 && after.getMapping() != channelorder::identity());   // the saved copy plays
+
+    Processor loaded;
+    configure (loaded, 12);
+    loaded.setStateInformation (data.getData(), (int) data.getSize());
+    CHECK (loaded.getRole() == Role::After && loaded.getMapping() == after.getMapping());
+    CHECK (loaded.getMapping() != channelorder::identity());
+}
+
+/** Afters do not follow each other, several Befores need a choice, and a copy of a Before is told apart. */
+static void testSeveral()
+{
+    Processor a, b;
+    for (auto* p : { &a, &b })
+    {
+        configure (*p, 12);
+        p->setRole (Role::After);
+    }
+    CHECK (through (a, b) == straight (12) && a.getFollowed() == 0);
+
+    Processor first, second;
+    makeBefore (first);
+    CHECK (a.getFollowed() == first.getIdentity());
+    juce::MemoryBlock data;
+    first.getStateInformation (data);
+    configure (second, 12);
+    second.setStateInformation (data.getData(), (int) data.getSize());
+    CHECK (second.getRole() == Role::Before && second.getIdentity() != first.getIdentity());
+
+    juce::AudioProcessor::TrackProperties track;
+    track.name = juce::String ("Atmos");
+    first.updateTrackProperties (track);
+    second.updateTrackProperties (track);
+    const auto befores = a.getBefores();
+    CHECK (befores.size() == 2 && befores[0].name == "Atmos 1" && befores[1].name == "Atmos 2");
+    CHECK (a.getFollowed() == 0);
+    a.setChosenBefore (second.getIdentity());
+    CHECK (a.getFollowed() == second.getIdentity());
+
+    first.setRole (Role::Alone);
+    CHECK (a.getBefores().size() == 1);
+}
+
 /** Runs the tests. @return 0 if all passed. */
 int main()
 {
@@ -212,6 +321,8 @@ int main()
     testState();
     testFade();
     testLongBlock();
+    testPair();
+    testSeveral();
     if (failures == 0)
         std::printf ("All tests passed\n");
     return failures == 0 ? 0 : 1;

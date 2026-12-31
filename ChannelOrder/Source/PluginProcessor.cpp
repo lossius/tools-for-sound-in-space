@@ -12,13 +12,24 @@ namespace
 using channelorder::Mapping;
 
 constexpr const char* kStateTag = "ChannelOrder";   ///< Tag of the saved state; keep it.
+
+/** @return A new identity, never 0. */
+std::uint64_t newIdentity()
+{
+    // 63 bits, so that it survives being written as text.
+    return ((std::uint64_t) juce::Random::getSystemRandom().nextInt64() & 0x7fffffffffffffffu) | 1u;
+}
 }
 
 ChannelOrderAudioProcessor::ChannelOrderAudioProcessor()
     : juce::AudioProcessor (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
                                              .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, kStateTag, createLayout())
+      apvts (*this, nullptr, kStateTag, createLayout()),
+      identity (newIdentity())
 {
+    const auto straight = channelorder::identity();
+    for (size_t i = 0; i < copy.size(); ++i)
+        copy[i].store (straight[i]);
     formatValue = apvts.getRawParameterValue (formatId());
     fromValue = apvts.getRawParameterValue (fromId());
     toValue = apvts.getRawParameterValue (toId());
@@ -104,15 +115,159 @@ bool ChannelOrderAudioProcessor::fits (const Mapping& mapping, int needed) const
     return true;
 }
 
+ChannelOrderAudioProcessor::~ChannelOrderAudioProcessor()
+{
+    channelorder::Befores::shared().release (slot.exchange (-1));
+}
+
+bool ChannelOrderAudioProcessor::readFollowed (channelorder::Announced& announced) const noexcept
+{
+    const auto& befores = channelorder::Befores::shared();
+    return befores.read (befores.find (getFollowed()), announced);
+}
+
+void ChannelOrderAudioProcessor::keepCopy (const Mapping& mapping, int needed) const noexcept
+{
+    for (size_t i = 0; i < copy.size(); ++i)
+        copy[i].store (mapping[i], std::memory_order_relaxed);
+    copyNeeded.store (needed, std::memory_order_relaxed);
+}
+
+ChannelOrderAudioProcessor::Wanted ChannelOrderAudioProcessor::wantedMapping() const noexcept
+{
+    if (getRole() != Role::After)
+        return { chosenMapping(), neededChannels(), false };
+
+    if (channelorder::Announced announced; readFollowed (announced))
+    {
+        keepCopy (announced.mapping, announced.needed);
+        return { channelorder::inverse (announced.mapping), announced.needed, announced.bypassed };
+    }
+
+    Mapping mapping;
+    for (size_t i = 0; i < copy.size(); ++i)
+        mapping[i] = copy[i].load (std::memory_order_relaxed);
+    if (! channelorder::isPermutation (mapping))
+        return {};
+    return { channelorder::inverse (mapping), copyNeeded.load (std::memory_order_relaxed), false };
+}
+
 bool ChannelOrderAudioProcessor::isTooNarrow() const noexcept
 {
-    return ! fits (chosenMapping(), neededChannels());
+    const auto wanted = wantedMapping();
+    return ! fits (wanted.mapping, wanted.needed);
 }
 
 Mapping ChannelOrderAudioProcessor::getMapping() const noexcept
 {
-    const auto mapping = chosenMapping();
-    return fits (mapping, neededChannels()) ? mapping : channelorder::identity();
+    const auto wanted = wantedMapping();
+    return ! wanted.bypassed && fits (wanted.mapping, wanted.needed) ? wanted.mapping : channelorder::identity();
+}
+
+void ChannelOrderAudioProcessor::announce (bool bypassed) noexcept
+{
+    if (const int mine = slot.load(); mine >= 0 && trackWidth() > 0)
+    {
+        const auto mapping = chosenMapping();
+        const int needed = neededChannels();
+        // What is really done: a Before that passes through is undone by passing through.
+        channelorder::Befores::shared().publish (mine, { fits (mapping, needed) ? mapping : channelorder::identity(), trackWidth(), needed, bypassed });
+    }
+}
+
+void ChannelOrderAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&)
+{
+    announce (true);
+}
+
+void ChannelOrderAudioProcessor::setRole (Role newRole)
+{
+    if (newRole != getRole())
+    {
+        role.store ((int) newRole);
+        apvts.state.setProperty ("role", (int) newRole, nullptr);
+        updateSlot();
+    }
+}
+
+void ChannelOrderAudioProcessor::updateSlot()
+{
+    auto& befores = channelorder::Befores::shared();
+    if (getRole() != Role::Before)
+    {
+        befores.release (slot.exchange (-1));
+        return;
+    }
+
+    if (slot.load() < 0)
+    {
+        int claimed = befores.claim (identity);
+        if (claimed < 0)   // a duplicated track brings the identity of the original
+        {
+            identity = newIdentity();
+            claimed = befores.claim (identity);
+        }
+        befores.setName (claimed, trackName.toStdString());
+        slot.store (claimed);
+    }
+    apvts.state.setProperty ("identity", juce::String (identity), nullptr);
+}
+
+void ChannelOrderAudioProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    trackName = properties.name.value_or (juce::String());
+    channelorder::Befores::shared().setName (slot.load(), trackName.toStdString());
+}
+
+std::vector<ChannelOrderAudioProcessor::Choice> ChannelOrderAudioProcessor::getBefores() const
+{
+    const auto befores = channelorder::Befores::shared().list();
+    std::vector<Choice> choices;
+    for (size_t i = 0; i < befores.size(); ++i)
+    {
+        auto name = juce::String::fromUTF8 (befores[i].name.c_str());
+        if (name.isEmpty())
+            name = "Before";
+
+        int same = 0, earlier = 0;
+        for (size_t k = 0; k < befores.size(); ++k)
+            if (befores[k].name == befores[i].name)
+            {
+                ++same;
+                earlier += k < i ? 1 : 0;
+            }
+        if (same > 1)
+            name << " " << (earlier + 1);
+        choices.push_back ({ befores[i].id, name });
+    }
+    return choices;
+}
+
+void ChannelOrderAudioProcessor::setChosenBefore (std::uint64_t id)
+{
+    chosen.store (id);
+    apvts.state.setProperty ("before", juce::String (id), nullptr);
+}
+
+std::uint64_t ChannelOrderAudioProcessor::getFollowed() const noexcept
+{
+    const auto& befores = channelorder::Befores::shared();
+    const auto id = chosen.load();
+    if (id == 0)
+        return befores.only();
+    return befores.find (id) >= 0 ? id : 0;   // a missing choice is not replaced by another
+}
+
+bool ChannelOrderAudioProcessor::isFollowedBypassed() const noexcept
+{
+    channelorder::Announced announced;
+    return getRole() == Role::After && readFollowed (announced) && announced.bypassed;
+}
+
+bool ChannelOrderAudioProcessor::channelCountsDiffer() const noexcept
+{
+    channelorder::Announced announced;
+    return getRole() == Role::After && readFollowed (announced) && announced.channels != trackWidth();
 }
 
 void ChannelOrderAudioProcessor::setFormat (int format)
@@ -153,6 +308,7 @@ void ChannelOrderAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
 {
     const juce::ScopedNoDenormals noDenormals;
     const int width = std::min (buffer.getNumChannels(), trackWidth());
+    announce (false);
     const auto wanted = getMapping();
 
     if (fresh)
@@ -210,14 +366,38 @@ juce::AudioProcessorEditor* ChannelOrderAudioProcessor::createEditor()
 
 void ChannelOrderAudioProcessor::getStateInformation (juce::MemoryBlock& destination)
 {
+    if (getRole() == Role::After)
+    {
+        wantedMapping();   // brings the copy up to date, also before any audio has run
+        juce::StringArray numbers;
+        for (const auto& input : copy)
+            numbers.add (juce::String ((int) input.load()));
+        apvts.state.setProperty ("followed", numbers.joinIntoString (" "), nullptr);
+        apvts.state.setProperty ("followedNeeds", copyNeeded.load(), nullptr);
+    }
     if (const auto xml = apvts.copyState().createXml())
         copyXmlToBinary (*xml, destination);
 }
 
 void ChannelOrderAudioProcessor::setStateInformation (const void* data, int size)
 {
-    if (const auto xml = getXmlFromBinary (data, size); xml != nullptr && xml->hasTagName (kStateTag))
-        apvts.replaceState (juce::ValueTree::fromXml (*xml));
+    const auto xml = getXmlFromBinary (data, size);
+    if (xml == nullptr || ! xml->hasTagName (kStateTag))
+        return;
+    apvts.replaceState (juce::ValueTree::fromXml (*xml));
+
+    channelorder::Befores::shared().release (slot.exchange (-1));
+    role.store (juce::jlimit (0, 2, (int) apvts.state.getProperty ("role", 0)));
+    chosen.store ((std::uint64_t) apvts.state.getProperty ("before", "0").toString().getLargeIntValue());
+    if (const auto saved = (std::uint64_t) apvts.state.getProperty ("identity", "0").toString().getLargeIntValue(); saved != 0)
+        identity = saved;
+
+    auto numbers = juce::StringArray::fromTokens (apvts.state.getProperty ("followed").toString(), " ", "");
+    Mapping mapping = channelorder::identity();
+    for (int i = 0; i < std::min (numbers.size(), channelorder::kChannels); ++i)
+        mapping[(size_t) i] = (std::uint8_t) juce::jlimit (0, channelorder::kChannels - 1, numbers[i].getIntValue());
+    keepCopy (channelorder::isPermutation (mapping) ? mapping : channelorder::identity(), (int) apvts.state.getProperty ("followedNeeds", 0));
+    updateSlot();
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

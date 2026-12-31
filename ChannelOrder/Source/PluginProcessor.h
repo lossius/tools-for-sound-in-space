@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include "channelorder/Link.h"
 #include "channelorder/Orders.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -17,6 +18,21 @@
 class ChannelOrderAudioProcessor final : public juce::AudioProcessor
 {
 public:
+    /** What an instance does in a pair. */
+    enum class Role
+    {
+        Alone = 0,   ///< Reorders as set.
+        Before,      ///< Reorders as set, and can be followed.
+        After        ///< Follows a Before and does the opposite.
+    };
+
+    /** A Before as shown in the menu of an After. */
+    struct Choice
+    {
+        std::uint64_t id = 0;   ///< Its identity.
+        juce::String name;      ///< Its track, numbered if two have the same name.
+    };
+
     static constexpr double kFadeSeconds = 0.02;   ///< Length of the cross-fade when the order changes.
 
     /** @return The parameter ID of the format (the named ones, then "Custom"). */
@@ -32,6 +48,8 @@ public:
 
     /** Creates the processor. */
     ChannelOrderAudioProcessor();
+    /** Leaves the list of Befores. */
+    ~ChannelOrderAudioProcessor() override;
 
     /// @name juce::AudioProcessor
     /// @{
@@ -45,7 +63,12 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     /** Reorders the channels. @param buffer  The block. @param midi  Not used. */
     void processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
+    /** Passes the audio through, and tells a following After. @param buffer  Left as it is. @param midi  Not used. */
+    void processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override;
     using juce::AudioProcessor::processBlock;
+    using juce::AudioProcessor::processBlockBypassed;
+    /** Takes the track name for the menu of Befores. @param properties  From the host. */
+    void updateTrackProperties (const TrackProperties& properties) override;
     /** @return 0: there is no tail. */
     double getTailLengthSeconds() const override { return 0.0; }
     /** @return false. */
@@ -85,6 +108,26 @@ public:
         @param output  Zero-based. @param input  Zero-based. */
     void assignCustom (int output, int input);
 
+    /// @name The pair (message thread)
+    /// @{
+    /** @return What this instance does. */
+    Role getRole() const noexcept { return (Role) role.load(); }
+    /** Sets what this instance does. @param newRole  The role. */
+    void setRole (Role newRole);
+    /** @return The Befores there are. */
+    std::vector<Choice> getBefores() const;
+    /** Chooses the Before to follow. @param id  Its identity. */
+    void setChosenBefore (std::uint64_t id);
+    /** @return The Before followed: the chosen one, or without a choice the only one; 0 if it is not there. */
+    std::uint64_t getFollowed() const noexcept;
+    /** @return Whether the followed Before is bypassed by the host. */
+    bool isFollowedBypassed() const noexcept;
+    /** @return Whether the followed Before's track has another number of channels. */
+    bool channelCountsDiffer() const noexcept;
+    /** @return This instance's identity. */
+    std::uint64_t getIdentity() const noexcept { return identity; }
+    /// @}
+
 private:
     /** @return The parameters. */
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
@@ -100,11 +143,38 @@ private:
     /** @return The channels the chosen format needs; 0 for custom. */
     int neededChannels() const noexcept;
 
+    /** An order, the channels it needs, and whether the Before it came from is bypassed. */
+    struct Wanted
+    {
+        channelorder::Mapping mapping = channelorder::identity();   ///< The order.
+        int needed = 0;                                            ///< Channels it needs.
+        bool bypassed = false;                                     ///< Whether to pass through for now.
+    };
+
+    /** @return What is to be applied: the chosen order, or for an After the opposite of the Before's. */
+    Wanted wantedMapping() const noexcept;
+    /** @return Whether the followed Before could be read. @param announced  Filled with what it does. */
+    bool readFollowed (channelorder::Announced& announced) const noexcept;
+    /** Keeps a copy of what the followed Before does, for when it is not there. */
+    void keepCopy (const channelorder::Mapping& mapping, int needed) const noexcept;
+    /** Says what this instance does, if it is a Before. @param bypassed  Whether the host has it bypassed. */
+    void announce (bool bypassed) noexcept;
+    /** Claims or frees the slot in the list of Befores, to match the role. */
+    void updateSlot();
+
     juce::AudioProcessorValueTreeState apvts;   ///< The parameters and the session state.
     std::atomic<float>* formatValue = nullptr;   ///< The format.
     std::atomic<float>* fromValue = nullptr;     ///< The order in.
     std::atomic<float>* toValue = nullptr;       ///< The order out.
     std::array<std::atomic<float>*, channelorder::kChannels> mapValues {};   ///< The custom order.
+
+    std::uint64_t identity;                 ///< Names this instance to the others.
+    std::atomic<int> role { 0 };            ///< The Role.
+    std::atomic<int> slot { -1 };           ///< Slot in the list of Befores while Before.
+    std::atomic<std::uint64_t> chosen { 0 };   ///< The Before chosen to follow.
+    juce::String trackName;                 ///< The name of the host's track.
+    mutable std::array<std::atomic<std::uint8_t>, channelorder::kChannels> copy;   ///< What was last followed.
+    mutable std::atomic<int> copyNeeded { 0 };   ///< The channels that needs.
 
     juce::AudioBuffer<float> scratch;   ///< A copy of the input (audio thread).
     channelorder::Mapping current = channelorder::identity();    ///< What is heard (audio thread).
