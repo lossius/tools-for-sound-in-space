@@ -42,3 +42,10 @@ Host parameters: as VecPan (`centreRadius`) plus `src<N>z` and `spk<N>z` (-100..
    licence that allows redistribution. The domes in the menu are our own.
 6. Which layout a new instance gets for each channel count (see the processor).
 7. No control of virtual speakers in the window: they are automatic.
+
+## Added while building (also to check)
+
+- The 3D view is for looking only, and has no hover or selection by click. The "perceived direction" marker of VecPan is not drawn.
+- The domes (16, 20, 24, 32, 64) are this project's own ring designs; 24 channels start with "Dome 24", not 22.2.
+- The flat "5.1.4 bed" and "7.1.4 bed" of the family are left out of VecPan3D's menu (the real layouts replace them).
+- LFE channels are placed at half the radius at ear height, excluded, as in the flat layouts.

@@ -22,6 +22,7 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 - `TriPan/tests/` — tests of `TriPanCore`, the processor and the editor, run through `ctest`.
 - `DistPan/` — the second plugin (DBAP, see below): `core/` (`DistPanCore`, namespace `distpan`, JUCE-free), `Source/`, `tests/`.
 - `VecPan/` — the third plugin (2D VBAP, see below): `core/` (`VecPanCore`, namespace `vecpan`, JUCE-free), `Source/`, `tests/`.
+- `VecPan3D/` — 3D VBAP, VecPan with height (see below): `core/` (`VecPan3DCore`, namespace `vecpan3d`, JUCE-free), `Source/`, `tests/`.
 - `ChannelCheck/` — a utility plugin that tests channel routing (see below): `core/`, `Source/`, `tests/`.
 - `ChannelOrder/` — a utility plugin that reorders channels (see below): `core/`, `Source/`, `tests/`.
 - `ChannelMeter/` — a utility plugin that shows every channel's level (see below): `Source/`, `tests/`.
@@ -32,7 +33,7 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 ### Adding a plugin
 Copy the shape of `DistPan/` (the simplest one): its own `core/` (only the panning method), `Source/` and `tests/`; call `juce_add_plugin(... FORMATS ${TLOS_PLUGIN_FORMATS})`, then `tlos_finish_plugin(<target>)`; add the folder
 in the root `CMakeLists.txt`. Add its processor and editor tests with `tlos_add_plugin_test(<name> <target> <source>)`, which links no JUCE module of its own.
-Link JUCE modules and `TlosUI` PRIVATE (never PUBLIC): whatever links a module compiles it again. Choose a new plugin code (TriPan `TrPn`, DistPan `DsPn`, VecPan `VcPn`, ViMiC `ViMc`); the manufacturer code stays `Tlos`.
+Link JUCE modules and `TlosUI` PRIVATE (never PUBLIC): whatever links a module compiles it again. Choose a new plugin code (TriPan `TrPn`, DistPan `DsPn`, VecPan `VcPn`, VecPan3D `Vc3D`, ViMiC `ViMc`); the manufacturer code stays `Tlos`.
 Parameters of the panning method are passed to the `SpatialProcessor` constructor (they follow the shared ones); controls for them
 are added in the editor with `addPanningDial()` (or `addSettingsRow()` for what is set once). The processor derives from `tlos::SpatialProcessor` and implements `processBlock`, `refreshLayout()`
 (called by a 30 Hz timer and after layout changes: build what the audio thread needs and hand it over with `tlos::Exchange<T>`),
@@ -102,6 +103,15 @@ warnings; keep it that way when adding code.
   gain cache keyed by position, spread, outside rolloff, centre radius and set id. State tag `VecPan`, plugin code `VcPn`, bundle ID `no.trondlossius.vecpan`; position files `VecPanSources` / `VecPanSpeakers`.
 - Editor: `VecPanField` always draws the reference circle (dashed, `FieldComponent::paintBackdrop`, only if the hull has an area) and a thin line (TriPan's triangulation colour) between every two neighbouring speakers that are not a wide gap ("Speaker pairs" in the Show menu) and links to the speakers a source feeds; for sources in focus (with Links on) `paintSourceFocus` shows where they are heard: a dashed line to a hollow ring on the reference circle (also drawn if the circle isn't, for a layout without an area), placed from the gains (`vecpan::perceivedAzimuth`, so behind a stereo pair it is in front), fading with `vecpan::directionalWeight` inside the centre radius, with an arc for a spread; in the Panning card a Centre radius dial and a "Place speakers on circle" button = `VecPanAudioProcessor::placeSpeakersOnCircle()`: included speakers to the reference radius, direction kept, via `SpatialProcessor::setSpeakerPositions`, one undo step, independent of Edit/View). Speakers at different distances are deliberately left to a separate gain/delay compensation plugin (not written).
 - Open design questions (nothing decided): distance attenuation or distance-dependent spread inside the layout (deliberately not done; only the centre blend uses distance), a gain/delay compensation plugin for speakers at different distances (separate from VecPan), and a 3D (triplet) VBAP.
+
+## VecPan3D (3D VBAP; spec `docs/superpowers/specs/2026-12-31-vecpan3d-design.md`, with the assumptions to check)
+- Gain law (`VecPan3D/core/src/Vbap3d.cpp`): the triangles are the faces of the convex hull of the speakers' unit directions, with a virtual speaker in the middle of every flat face of 4+ corners (power shared by the corners)
+  and fold points (gain discarded) where the speakers do not surround the listener. Spread = a cone (19 directions), centre radius = a sphere, outside rolloff beyond the sphere of the farthest speaker.
+- Heights: `SpatialProcessor::usesHeight()` (only VecPan3D). The plug-in's per-channel columns with attribute `z`, parameters `src<N>z` / `spk<N>z` (-100..100 m, 0 = the listener's ears). The shared UI then offers planes on the pad
+  (`FieldComponent::Plane`), spherical polar coordinates, `z` / `az el dist` in position files (flat files give z = 0), IEM/SPARTA JSON layouts, ADM-OSC height and submenus in the setup menu (root attribute `menu`).
+  VecPan, TriPan, DistPan and ViMiC do not use any of it.
+- Pad (`VecPan3DField`): switch Top / Side / Back / 3D (state `padView`); the 3D view is drawn by the subclass and is for looking only. Code `Vc3D`, state tag `VecPan3D`, bundle id `no.trondlossius.vecpan3d`.
+- Layouts: `layouts/vecpan3d/*.xml`, written by `scripts/make_vecpan3d_layouts.py`; origins and licences in `layouts/vecpan3d/README.md`. Do not add layouts without a licence that allows redistribution.
 
 ## ViMiC (virtual microphone control; milestones 1-4: direct sound, source directivity, early reflections, cross-fade and performance)
 The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C++ of the Jamoma `j.vimic~` and the manual were read as references; nothing is copied, see its section 2).

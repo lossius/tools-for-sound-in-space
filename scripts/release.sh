@@ -17,7 +17,7 @@ cd "$(dirname "$0")/.."
 
 MODE="${1:-check}"
 VERSION="${2:-}"
-PLUGINS="TriPan DistPan VecPan ViMiC ChannelCheck ChannelOrder ChannelMeter"
+PLUGINS="TriPan DistPan VecPan VecPan3D ViMiC ChannelCheck ChannelOrder ChannelMeter"
 NOTARY_PROFILE="${NOTARY_PROFILE:-tripan-notary}"
 BUILD_DIR="${BUILD_DIR:-build-release}"
 problems=0

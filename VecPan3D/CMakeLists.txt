@@ -50,4 +50,10 @@ set_target_properties(VecPan3DSetups PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
 tlos_finish_plugin(VecPan3D)
 target_link_libraries(VecPan3D PUBLIC VecPan3DCore PRIVATE VecPan3DSetups)
 
-add_subdirectory(tests)
+# Offline processor tests (no DAW needed).
+tlos_add_plugin_test(VecPan3DProcessorTests VecPan3D tests/ProcessorTests.cpp)
+add_test(NAME VecPan3DProcessorTests COMMAND VecPan3DProcessorTests "${CMAKE_SOURCE_DIR}/layouts")
+
+# Editor interaction test; with a folder argument it also writes PNG snapshots of the four views.
+tlos_add_plugin_test(VecPan3DEditorTests VecPan3D tests/EditorTests.cpp)
+add_test(NAME VecPan3DEditorTests COMMAND VecPan3DEditorTests)

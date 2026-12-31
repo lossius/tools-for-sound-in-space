@@ -2,7 +2,7 @@
 
 A collection of free, open-source (AGPLv3) plugins for spatial audio, all with the same pad, tables, source groups and
 import/export, so that they look and work alike. So far: **TriPan** (triangulation panning), **DistPan** (distance-based
-amplitude panning, DBAP) and **VecPan** (2D vector base amplitude panning, VBAP) and **ViMiC** (virtual microphone control, in development).
+amplitude panning, DBAP) and **VecPan** (2D vector base amplitude panning, VBAP) **VecPan3D** (3D VBAP) and **ViMiC** (virtual microphone control, in development).
 
 Three small utilities help with testing and routing: **ChannelCheck**, **ChannelOrder** and **ChannelMeter**.
 
@@ -23,6 +23,7 @@ with constant overall intensity.
 | `shared/ui` | `TlosUI`: the processor base class, host parameters, the XY pad, the editor window, table windows and position import/export |
 | `DistPan/` | DistPan: `core/` (the DBAP gain law, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
 | `VecPan/` | VecPan: `core/` (the 2D VBAP gain law, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
+| `VecPan3D/` | VecPan3D: the same in three dimensions |
 | `ViMiC/` | ViMiC: `core/` (virtual microphone model and interpolated delay lines, JUCE-free), `Source/`, `tests/`, and `DESIGN.md`, the design note |
 | `layouts/microphones/` | Ready-made microphone setups (XML) for ViMiC |
 | `TriPan/` | TriPan itself: `core/` (triangulation and gains, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
@@ -91,6 +92,25 @@ from one speaker pair to another. 0 switches the blend off. Positions are shown 
   menu says.
 - The pad can draw a line between every two neighbouring speakers that VBAP pans between (**Speaker pairs** in the **Show** menu), and links from a source to the
   one or two speakers it feeds (for the source you hover, drag or select, faintly for the others).
+
+## VecPan3D
+
+Three-dimensional VBAP: VecPan with height. Sources and speakers have x, y and z (z = 0 at the listener's ears, negative below),
+and a source is panned between the three speakers of the triangle it is seen in from the listener, with constant power.
+
+- **Views**: the switch in the pad's top left corner shows one view at a time: **Top**, **Side** (from the right) and **Back**, where a drag
+  moves the two coordinates you see, and **3D** (drag to turn, double-click to put back; for looking only). Heights can also be typed or dragged in
+  the Selection card and the tables, in polar coordinates as **azimuth, elevation and distance** (the default) or as x, y, z.
+- **Layouts that do not surround the listener**: below a dome (and above and below a ring) a source is folded straight up or down onto the
+  speakers. Flat sides with four or more speakers (a cube) get a virtual speaker in the middle, so no arbitrary diagonal decides the panning.
+- **Spread** is a cone of half-angle atan(spread / distance). **Centre radius** is a sphere. **Outside rolloff** starts at the sphere through the
+  farthest speaker. **Place speakers on sphere** moves all speakers out to it, keeping their directions.
+- **Speaker layouts** in the setup menu: Stereo, Quad, 5.1 and 7.1, Atmos 5.1.2 to 9.1.6, 22.2, cube, Lebedev 26, domes (16 to 64), T-designs
+  (4 to 60), spherical coverings (9 to 64) and a 60 channel layout. A new instance takes the one that fits the track. See
+  `layouts/vecpan3d/README.md` for where they come from.
+- **Files**: its own position files (with `x y z`, or `az el dist`), the flat files of the other plug-ins (everything at ear height), and
+  IEM / SPARTA loudspeaker layouts (`.json`, "GenericLayout" or "LoudspeakerLayout"; imaginary speakers are left out).
+- **OSC**: as the others, with `z` (and `/adm/obj/N/aed`, `xyz` with height); `/vbap/centre`.
 
 ## ViMiC
 
