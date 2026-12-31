@@ -25,10 +25,10 @@ jobs:
     runs-on: macos-latest
     env:
       HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' }}
-      ARCHS: ${{ github.event_name == 'pull_request' && 'arm64' || 'arm64;x86_64' }}
-      ARCH_NAME: ${{ github.event_name == 'pull_request' && 'arm64' || 'universal' }}
+      ARCHS: ${{ github.event_name == 'never' && 'arm64' || 'arm64;x86_64' }}
+      ARCH_NAME: ${{ github.event_name == 'never' && 'arm64' || 'universal' }}
       # Link-time optimisation takes most of the time and changes no behaviour that the tests are about.
-      LTO: ${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }}
+      LTO: ${{ github.event_name == 'never' && 'OFF' || 'ON' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
     steps:
@@ -147,7 +147,7 @@ jobs:
   windows:
     runs-on: windows-2022
     env:
-      LTO: ${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }}
+      LTO: ${{ github.event_name == 'never' && 'OFF' || 'ON' }}
       CCACHE_DIR: ${{ github.workspace }}\.ccache
       CCACHE_MAXSIZE: 2G
       # The Windows files of a release are built without the cache.
