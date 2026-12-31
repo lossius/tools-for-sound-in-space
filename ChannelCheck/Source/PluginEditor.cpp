@@ -9,15 +9,25 @@
 namespace colours = tlos::colours;
 using Role = ChannelCheckAudioProcessor::Role;   ///< What an instance does.
 
-ChannelRow::ChannelRow (ChannelCheckAudioProcessor& owner, int index) : processor (owner), channel (index)
+float ChannelStrip::yFor (float db) noexcept
+{
+    return (float) (kNumberHeight + 4) - db / kRangeDb * (float) kMeterHeight;
+}
+
+juce::Colour ChannelStrip::colourAt (float db) noexcept
+{
+    return tlos::meterColour (db);
+}
+
+ChannelStrip::ChannelStrip (ChannelCheckAudioProcessor& owner, int index) : processor (owner), channel (index)
 {
     const auto number = juce::String (index + 1);
-    test.setTooltip ("Noise bursts on channel " + number + ", with the others silenced. Click again to stop; it stops by itself after 30 s.");
     mute.setTooltip ("Silences channel " + number + " after this point.");
     solo.setTooltip ("Only the soloed channels pass.");
-    tlos::setHelpTitle (test, "Test signal");
+    test.setTooltip ("Noise bursts on channel " + number + ", with the others silenced. Click again to stop; it stops by itself after 30 s.");
     tlos::setHelpTitle (mute, "Mute");
     tlos::setHelpTitle (solo, "Solo");
+    tlos::setHelpTitle (test, "Test signal");
     test.onClick = [this]
     {
         processor.setTestChannel (processor.getTestChannel() == channel && ! processor.isTestingAll() ? -1 : channel);
@@ -25,25 +35,25 @@ ChannelRow::ChannelRow (ChannelCheckAudioProcessor& owner, int index) : processo
     };
     mute.onClick = [this] { toggle (ChannelCheckAudioProcessor::muteId (channel)); };
     solo.onClick = [this] { toggle (ChannelCheckAudioProcessor::soloId (channel)); };
-    for (auto* b : { &test, &mute, &solo })
+    for (auto* b : { &mute, &solo, &test })
         addAndMakeVisible (*b);
 }
 
-void ChannelRow::toggle (const juce::String& id)
+void ChannelStrip::toggle (const juce::String& id)
 {
     if (auto* parameter = processor.getValueTreeState().getParameter (id))
     {
         parameter->beginChangeGesture();
         parameter->setValueNotifyingHost (parameter->getValue() < 0.5f ? 1.0f : 0.0f);
         parameter->endChangeGesture();
-        refresh (map, came, active);
+        refresh (withSource, came, sources, active);
     }
 }
 
-void ChannelRow::refresh (bool showMap, const juce::String& cameFrom, bool sounding)
+void ChannelStrip::refresh (bool showSource, const juce::String& cameFrom, const juce::String& sourceList, bool sounding)
 {
     const float peak = processor.takePeak (channel);
-    const float now = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -kRangeDb) + kRangeDb) / kRangeDb);
+    const float now = tlos::meterLevel (peak);
     const float shown = std::max (now, level - 0.05f);
 
     test.setToggleState (sounding, juce::dontSendNotification);
@@ -51,54 +61,53 @@ void ChannelRow::refresh (bool showMap, const juce::String& cameFrom, bool sound
     mute.setToggleState (value (ChannelCheckAudioProcessor::muteId (channel)), juce::dontSendNotification);
     solo.setToggleState (value (ChannelCheckAudioProcessor::soloId (channel)), juce::dontSendNotification);
 
-    if (! juce::exactlyEqual (shown, level) || showMap != map || cameFrom != came || sounding != active)
+    sources = sourceList;
+    if (! juce::exactlyEqual (shown, level) || showSource != withSource || cameFrom != came || sounding != active)
     {
+        const bool moveButtons = showSource != withSource;
         level = shown;
-        map = showMap;
+        withSource = showSource;
         came = cameFrom;
         active = sounding;
+        if (moveButtons)
+            resized();
         repaint();
     }
 }
 
-void ChannelRow::paint (juce::Graphics& g)
+void ChannelStrip::paint (juce::Graphics& g)
 {
     if (active)
     {
         g.setColour (colours::testOn.withAlpha (0.28f));
-        g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (0.0f, 1.0f), 5.0f);
+        g.fillRoundedRectangle (getLocalBounds().toFloat().reduced (1.0f, 0.0f), 5.0f);
     }
 
-    auto area = getLocalBounds();
-    g.setFont (tlos::uiFont (12.0f));
+    g.setFont (tlos::uiFont (11.0f));
     g.setColour (colours::muted);
-    g.drawText (juce::String (channel + 1), area.removeFromLeft (kNumberWidth).reduced (6, 0), juce::Justification::centredRight);
+    g.drawText (juce::String (channel + 1), 0, 0, getWidth(), kNumberHeight, juce::Justification::centred);
 
-    area.removeFromRight (3 * tlos::LetterButton::kWidth + 16);
-    if (map)
-    {
-        g.setColour (colours::text);
-        g.drawText (came, area.removeFromRight (kCameWidth).withTrimmedLeft (10), juce::Justification::centredLeft);
-    }
+    const auto middle = (float) getWidth() * 0.5f;
+    const juce::Rectangle<float> track (middle - 4.0f, yFor (0.0f), 8.0f, (float) kMeterHeight);
+    tlos::paintMeter (g, track, level);
 
-    const auto track = area.toFloat().withSizeKeepingCentre ((float) area.getWidth() - 8.0f, 6.0f);
-    g.setColour (colours::inset);
-    g.fillRoundedRectangle (track, 3.0f);
-    if (level > 0.0f)
+    if (withSource)
     {
-        const float db = level * kRangeDb - kRangeDb;
-        g.setColour (db > -3.0f ? colours::muteOn : db > -12.0f ? colours::soloOn : juce::Colour (0xff5fd38d));
-        g.fillRoundedRectangle (track.withWidth (track.getWidth() * level), 3.0f);
+        // Amber where it is not simply this channel's own.
+        g.setColour (came == juce::String (channel + 1) ? colours::muted : colours::soloOn);
+        g.drawText (came, 0, juce::roundToInt (track.getBottom()) + 2, getWidth(), kCameHeight, juce::Justification::centred);
     }
 }
 
-void ChannelRow::resized()
+void ChannelStrip::resized()
 {
-    auto area = getLocalBounds().reduced (4, 3);
-    for (auto* b : { &solo, &mute, &test })
+    int y = kNumberHeight + 4 + kMeterHeight + (withSource ? kCameHeight : 0) + 6;
+    for (auto* b : { &mute, &solo, &test })
     {
-        b->setBounds (area.removeFromRight (tlos::LetterButton::kWidth));
-        area.removeFromRight (4);
+        if (b == &test)
+            y += kTestGap;
+        b->setBounds (2, y, getWidth() - 4, kButtonHeight);
+        y += kButtonHeight + 3;
     }
 }
 
@@ -121,7 +130,6 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
     {
         checker.setRole ((Role) (roleSwitch.getSelectedId() - 1));
         refresh();
-        resized();
     };
     addAndMakeVisible (roleSwitch);
 
@@ -145,15 +153,18 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
     };
     addChildComponent (senderMenu);
 
+    hostLayout.setFont (tlos::uiFont (12.0f));
+    hostLayout.setColour (juce::Label::textColourId, colours::muted);
+    hostLayout.setBorderSize ({});
+    hostLayout.setMinimumHorizontalScale (0.8f);
+    tlos::setHelpTitle (hostLayout, "Host layout");
+    addAndMakeVisible (hostLayout);
+
     for (int i = 0; i < tlos::kMaxChannels; ++i)
     {
-        rows.push_back (std::make_unique<ChannelRow> (checker, i));
-        list.addChildComponent (*rows.back());
+        strips.push_back (std::make_unique<ChannelStrip> (checker, i));
+        addChildComponent (*strips.back());
     }
-    viewport.setViewedComponent (&list, false);
-    viewport.setScrollBarsShown (true, false);
-    viewport.setScrollBarThickness (10);
-    addAndMakeVisible (viewport);
 
     helpBar.onSwitch = [this] (bool on)
     {
@@ -161,13 +172,11 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
         refresh();
     };
     addAndMakeVisible (helpBar);
+    addAndMakeVisible (authorLink);
     addMouseListener (this, true);
 
-    const int rowsNow = std::min (checker.getActiveChannels(), kRowsAtStart);
-    const auto heightFor = [] (int count) { return kHeaderHeight + count * ChannelRow::kHeight + 8 + kHelpHeight + kMargin; };
-    setResizable (true, false);
-    setResizeLimits (kWidth, heightFor (2), kWidth, heightFor (tlos::kMaxChannels));
-    setSize (kWidth, heightFor (std::max (rowsNow, 2)));
+    addChildComponent (sourcesCard);
+    setResizable (false, false);
     refresh();
     startTimerHz (30);
 }
@@ -177,19 +186,65 @@ ChannelCheckAudioProcessorEditor::~ChannelCheckAudioProcessorEditor()
     stopTimer();   // the test goes on: hosts destroy this window when another effect is selected
 }
 
+void ChannelCheckAudioProcessorEditor::fitWindow()
+{
+    const int perRow = juce::jlimit (1, kPerRow, shownChannels);
+    const int rows = (std::max (1, shownChannels) + kPerRow - 1) / kPerRow;
+    const int width = 2 * kMargin + kScaleWidth + perRow * ChannelStrip::kWidth + (perRow - 1) / kGroupSize * kGroupGap;
+    const int height = kHeaderHeight + rows * ChannelStrip::heightFor (shownSources) + (rows - 1) * kBankGap + 8 + kHelpHeight + tlos::AuthorLink::kHeight + kMargin / 2;
+    setSize (std::max (kMinWidth, width), height);
+    resized();   // the size may be unchanged
+    repaint();
+}
+
+juce::String ChannelCheckAudioProcessorEditor::sourcesOf (int channel) const
+{
+    const auto& map = checker.getDetector();
+    juce::StringArray lines;
+    for (int sent = 0; sent < tlos::kMaxChannels; ++sent)
+        if (map.isTested (sent) && map.cameBack (sent, channel))
+            lines.add (juce::String (sent + 1) + "  (" + juce::String (juce::roundToInt (map.level (sent, channel))) + " dB)");
+    return lines.joinIntoString ("\n");
+}
+
 juce::String ChannelCheckAudioProcessorEditor::cameFrom (int channel) const
 {
     const auto& map = checker.getDetector();
-    juce::StringArray from;
+    int loudest = -1, count = 0;
     for (int sent = 0; sent < tlos::kMaxChannels; ++sent)
         if (map.isTested (sent) && map.cameBack (sent, channel))
         {
-            auto text = juce::String (sent + 1);
-            if (const float db = map.level (sent, channel); db < -0.5f)
-                text << " (" << juce::String (juce::roundToInt (db)) << " dB)";
-            from.add (text);
+            ++count;
+            if (loudest < 0 || map.level (sent, channel) > map.level (loudest, channel))
+                loudest = sent;
         }
-    return from.joinIntoString (", ");
+    if (loudest < 0)
+        return {};
+    return juce::String (loudest + 1) + (count > 1 ? "+" : "");
+}
+
+void ChannelCheckAudioProcessorEditor::showSources (int channel)
+{
+    const auto text = channel >= 0 && shownSources ? strips[(size_t) channel]->getSources() : juce::String();
+    if (text.isEmpty())
+    {
+        cardChannel = -1;
+        sourcesCard.clear();
+        sourcesCard.setVisible (false);
+        return;
+    }
+    cardChannel = channel;
+    const auto strip = strips[(size_t) channel]->getBounds();
+    const juce::Rectangle<int> meter (strip.getX(), strip.getY(), strip.getWidth(),
+                                      ChannelStrip::kNumberHeight + 4 + ChannelStrip::kMeterHeight + ChannelStrip::kCameHeight);
+    constexpr int cardWidth = 190;
+    const int height = tlos::HelpOverlay::cardHeight (text);
+    const int x = meter.getRight() + 8 + cardWidth <= getWidth() ? meter.getRight() + 8 : meter.getX() - 8 - cardWidth;
+    const juce::Rectangle<int> card (x, juce::jlimit (4, std::max (4, getHeight() - height - 4), meter.getCentreY() - height / 2),
+                                     cardWidth, height);
+    sourcesCard.setVisible (true);
+    sourcesCard.toFront (false);
+    sourcesCard.show (meter, card, tlos::HelpOverlay::Arrow::None, "Channel " + juce::String (channel + 1) + " came from", text);
 }
 
 void ChannelCheckAudioProcessorEditor::refresh()
@@ -202,6 +257,9 @@ void ChannelCheckAudioProcessorEditor::refresh()
         roleSwitch.setSelectedId ((int) role + 1, juce::dontSendNotification);
     testAll.setButtonText (checker.isTestingAll() ? "Stop" : "Test all");
     helpBar.setOn (checker.getShowHints());
+    // The host can change the layout while the window is open.
+    hostLayout.setText (checker.getHostLayoutText(), juce::dontSendNotification);
+    hostLayout.setTooltip (checker.getHostLayoutExplanation());
 
     senderMenu.setVisible (returning);
     testAll.setEnabled (! returning || checker.getLinkedSender() != 0);
@@ -228,12 +286,13 @@ void ChannelCheckAudioProcessorEditor::refresh()
                 senderMenu.setSelectedId (i + 1, juce::dontSendNotification);
     }
 
-    if (count != shownRows)
+    if (count != shownChannels || returning != shownSources)
     {
-        shownRows = count;
+        shownChannels = count;
+        shownSources = returning;
         for (int i = 0; i < tlos::kMaxChannels; ++i)
-            rows[(size_t) i]->setVisible (i < count);
-        resized();
+            strips[(size_t) i]->setVisible (i < count);
+        fitWindow();
     }
 
     int muted = 0, soloed = 0;
@@ -241,8 +300,11 @@ void ChannelCheckAudioProcessorEditor::refresh()
     {
         muted += checker.getValueTreeState().getRawParameterValue (ChannelCheckAudioProcessor::muteId (i))->load() >= 0.5f ? 1 : 0;
         soloed += checker.getValueTreeState().getRawParameterValue (ChannelCheckAudioProcessor::soloId (i))->load() >= 0.5f ? 1 : 0;
-        rows[(size_t) i]->refresh (returning, returning ? cameFrom (i) : juce::String(), checker.getTestChannel() == i);
+        strips[(size_t) i]->refresh (returning, returning ? cameFrom (i) : juce::String(), returning ? sourcesOf (i) : juce::String(),
+                                     checker.getTestChannel() == i);
     }
+    if (cardChannel >= 0)
+        showSources (cardChannel < count ? cardChannel : -1);   // levels change while it is up
 
     juce::StringArray lines;
     if (muted > 0 || soloed > 0)
@@ -282,14 +344,22 @@ void ChannelCheckAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (colours::soloOn);
     g.setFont (tlos::uiFont (11.5f));
-    g.drawFittedText (notice, area.withTrimmedTop (76).removeFromTop (kHeaderHeight - 78), juce::Justification::centredLeft, 2);
+    g.drawFittedText (notice, area.withTrimmedTop (90).removeFromTop (kHeaderHeight - 90), juce::Justification::centredLeft, 2);
 
-    if (checker.getRole() == Role::Return)
+    g.setColour (colours::muted);
+    g.setFont (tlos::uiFont (11.0f));
+    const int rows = (std::max (1, shownChannels) + kPerRow - 1) / kPerRow;
+    for (int row = 0; row < rows; ++row)
     {
-        g.setColour (colours::muted);
-        g.drawText ("Came from", juce::Rectangle<int> (viewport.getRight() - 10 - 3 * tlos::LetterButton::kWidth - 16 - ChannelRow::kCameWidth + 10,
-                                                       kHeaderHeight - 16, ChannelRow::kCameWidth, 14),
-                    juce::Justification::centredLeft);
+        const int top = kHeaderHeight + row * (ChannelStrip::heightFor (shownSources) + kBankGap);
+        const auto mark = [&] (const juce::String& what, float y)
+        {
+            g.drawText (what, kMargin, top + juce::roundToInt (y) - 7, kScaleWidth - 4, 14, juce::Justification::centredRight);
+        };
+        mark ("-3", ChannelStrip::yFor (-3.0f));
+        mark ("-12", ChannelStrip::yFor (-12.0f));
+        if (shownSources)
+            mark ("From", ChannelStrip::yFor (-ChannelStrip::kRangeDb) + 2.0f + ChannelStrip::kCameHeight * 0.5f);
     }
 }
 
@@ -299,25 +369,38 @@ void ChannelCheckAudioProcessorEditor::resized()
     auto top = area.withTrimmedTop (8).removeFromTop (30);
     testAll.setBounds (top.removeFromRight (80).reduced (0, 1));
     top.removeFromRight (8);
-    roleSwitch.setBounds (top.removeFromRight (190).reduced (0, 1));
-    top.removeFromRight (8);
     countMenu->setBounds (top.removeFromRight (70).reduced (0, 1));
-    senderMenu.setBounds (area.withTrimmedTop (44).removeFromTop (28).removeFromRight (278));
+    auto second = area.withTrimmedTop (44).removeFromTop (26);
+    roleSwitch.setBounds (second.removeFromLeft (190));
+    second.removeFromLeft (8);
+    senderMenu.setBounds (second.removeFromLeft (std::min (278, second.getWidth())));
+    hostLayout.setBounds (area.withTrimmedTop (74).removeFromTop (16));
 
-    area.removeFromTop (kHeaderHeight);
-    area.removeFromBottom (kMargin);
-    helpBar.setBounds (area.removeFromBottom (kHelpHeight));
-    area.removeFromBottom (8);
-    viewport.setBounds (area);
-
-    const int width = area.getWidth() - 10;
-    list.setSize (width, shownRows * ChannelRow::kHeight);
+    sourcesCard.setBounds (getLocalBounds());
+    authorLink.setBounds (kMargin, getHeight() - kMargin / 2 - tlos::AuthorLink::kHeight, tlos::AuthorLink::kWidth, tlos::AuthorLink::kHeight);
+    helpBar.setBounds (area.getX(), authorLink.getY() - kHelpHeight, area.getWidth(), kHelpHeight);
     for (int i = 0; i < tlos::kMaxChannels; ++i)
-        rows[(size_t) i]->setBounds (0, i * ChannelRow::kHeight, width, ChannelRow::kHeight);
+        strips[(size_t) i]->setBounds (kMargin + kScaleWidth + (i % kPerRow) * ChannelStrip::kWidth + (i % kPerRow) / kGroupSize * kGroupGap,
+                                       kHeaderHeight + (i / kPerRow) * (ChannelStrip::heightFor (shownSources) + kBankGap),
+                                       ChannelStrip::kWidth, ChannelStrip::heightFor (shownSources));
 }
 
 void ChannelCheckAudioProcessorEditor::mouseMove (const juce::MouseEvent& e)
 {
+    // The sources of a channel show with or without Hints: they are a reading, not an explanation.
+    int over = -1;
+    if (auto* strip = dynamic_cast<ChannelStrip*> (e.eventComponent))
+        if (e.getPosition().y < ChannelStrip::kNumberHeight + 4 + ChannelStrip::kMeterHeight + ChannelStrip::kCameHeight)
+            for (int i = 0; i < shownChannels; ++i)
+                if (strips[(size_t) i].get() == strip)
+                    over = i;
+    showSources (over);
     if (helpBar.isOn() && e.eventComponent != nullptr)
         helpBar.show (tlos::findHelp (*e.eventComponent, e.getPosition(), this));
+}
+
+void ChannelCheckAudioProcessorEditor::mouseExit (const juce::MouseEvent& e)
+{
+    if (! getLocalBounds().contains (e.getEventRelativeTo (this).getPosition()))
+        showSources (-1);
 }

@@ -111,6 +111,7 @@ void DistPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         return;
     }
 
+    inputsToTrackOrder (buffer);
     beginTestSignal (buffer, n);
     recordInputLevels (buffer, n);
 
@@ -261,6 +262,7 @@ void DistPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     endTestSignal (buffer, m);
     recordOutputLevels (buffer, m);
+    outputsToHostOrder (buffer);
 }
 
 juce::AudioProcessorEditor* DistPanAudioProcessor::createEditor()

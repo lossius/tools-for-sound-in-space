@@ -6,6 +6,7 @@
     the layout, exclude, silent unused speakers, state round-trip, 64x64, speaker layout files, parameter order. */
 
 #include "../Source/PluginProcessor.h"
+#include "../../shared/tests/TrackOrderChecks.h"
 #include "../Source/VecPanParameters.h"
 #include "tlos/Parameters.h"
 #include "tlos/PositionIO.h"
@@ -623,6 +624,7 @@ static void testSpeakerLayouts (const juce::File& dir)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    failures += tlos::test::checkTrackChannels<VecPanAudioProcessor>();
 
     testParameterOrder();
     testStationaryEnergyAndLocality();

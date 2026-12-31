@@ -18,6 +18,8 @@ add_library(TlosUI STATIC
     src/LookAndFeel.cpp
     src/Controls.cpp
     src/Help.cpp
+    src/Meter.cpp
+    src/TrackChannels.cpp
     src/Hints.cpp
     src/SelectionPanel.cpp)
 

@@ -31,4 +31,18 @@ inline void findUnexplained (juce::Component& component, const juce::Component* 
             findUnexplained (*child, root, skip, missing);
     }
 }
+
+/** @return The link with the author's name, or nullptr. Every plug-in's window has it in its lower left corner.
+    @param component  Where to look. */
+inline AuthorLink* findAuthorLink (juce::Component& component)
+{
+    for (auto* child : component.getChildren())
+    {
+        if (auto* link = dynamic_cast<AuthorLink*> (child); link != nullptr && link->isVisible())
+            return link;
+        if (auto* link = findAuthorLink (*child))
+            return link;
+    }
+    return nullptr;
+}
 }

@@ -6,6 +6,7 @@
     pattern and yaw, exclude/mute, silent unused channels, state round-trip, 64x64, speaker layout files, parameter order. */
 
 #include "../Source/PluginProcessor.h"
+#include "../../shared/tests/TrackOrderChecks.h"
 #include "../Source/ViMiCParameters.h"
 #include "tlos/Parameters.h"
 #include "tlos/PositionIO.h"
@@ -1256,6 +1257,7 @@ static void testMicrophoneSetups (const juce::File& dir)
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juceInit;
+    failures += tlos::test::checkTrackChannels<ViMiCAudioProcessor>();
 
     testParameterOrder();
     testDefaultLayout();

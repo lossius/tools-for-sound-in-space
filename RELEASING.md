@@ -1,6 +1,6 @@
 # Releasing
 
-A release is: the plugins (TriPan, DistPan, VecPan, ViMiC, ChannelCheck) built for macOS (signed and notarized, so that macOS does not block them) and Windows,
+A release is: the plugins (TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder, ChannelMeter) built for macOS (signed and notarized, so that macOS does not block them) and Windows,
 published as downloads on GitHub. Almost everything is one command: `scripts/release.sh`.
 
 ## Where you are
@@ -39,7 +39,7 @@ scripts/release.sh check
 1. Commit everything (`git status` shows nothing).
 2. `scripts/release.sh publish 0.1.0` (use the version number you want). It
    - runs the checks,
-   - builds all four plugins as universal macOS binaries (Apple silicon and Intel) and runs all tests,
+   - builds all the plugins as universal macOS binaries (Apple silicon and Intel) and runs all tests,
    - signs them, sends them to Apple for notarization (about 12 submissions, a few minutes each; the script waits), staples the approval and zips them into `dist/`,
    - sets the version, commits it, tags `v0.1.0` and pushes,
    - creates the GitHub release with the macOS zips and a checksum file.
