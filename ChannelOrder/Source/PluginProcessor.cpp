@@ -288,6 +288,19 @@ void ChannelOrderAudioProcessor::setFormat (int format)
         apvts.getParameter (id)->endChangeGesture();
 }
 
+void ChannelOrderAudioProcessor::swapOrders()
+{
+    auto* from = apvts.getParameter (fromId());
+    auto* to = apvts.getParameter (toId());
+    const float in = from->getValue(), out = to->getValue();
+    from->beginChangeGesture();
+    to->beginChangeGesture();
+    from->setValueNotifyingHost (out);
+    to->setValueNotifyingHost (in);
+    from->endChangeGesture();
+    to->endChangeGesture();
+}
+
 void ChannelOrderAudioProcessor::assignCustom (int output, int input)
 {
     auto mapping = customMapping();

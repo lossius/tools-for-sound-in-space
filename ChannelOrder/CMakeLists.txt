@@ -38,8 +38,8 @@ source_group("Sources/include" FILES Source/PluginProcessor.h Source/PluginEdito
 tlos_finish_plugin(ChannelOrder)
 target_link_libraries(ChannelOrder PUBLIC ChannelOrderCore)
 
-# Offline processor tests (no DAW needed).
-foreach(test ProcessorTests)
+# Offline processor and editor tests (no DAW needed).
+foreach(test ProcessorTests EditorTests)
     add_executable(ChannelOrder${test} tests/${test}.cpp)
     target_include_directories(ChannelOrder${test} PRIVATE Source)
     target_link_libraries(ChannelOrder${test}

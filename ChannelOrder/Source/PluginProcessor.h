@@ -104,6 +104,12 @@ public:
     bool isTooNarrow() const noexcept;
     /** Chooses a format, with its first order on both sides. @param format  An index; customFormat() for custom. */
     void setFormat (int format);
+    /** Exchanges the order in and the order out. One undo step. */
+    void swapOrders();
+    /** @return Whether the hints are shown. */
+    bool getShowHints() const { return (bool) apvts.state.getProperty ("showHints", false); }
+    /** Shows or hides the hints. @param show  Whether to show them. */
+    void setShowHints (bool show) { apvts.state.setProperty ("showHints", show, nullptr); }
     /** Gives an output of the custom order an input; the output that had it takes the old one. One undo step.
         @param output  Zero-based. @param input  Zero-based. */
     void assignCustom (int output, int input);
