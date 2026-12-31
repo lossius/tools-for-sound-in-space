@@ -525,6 +525,8 @@ cmake --build build --config Release --target TriPan_VST3 TriPan_Standalone
 ```
 
 ## AAX (Pro Tools), optional
+ChannelOrder is not built as AAX: Pro Tools tracks have named formats with a fixed channel order.
+
 JUCE (since 9.0.6) bundles the Avid AAX SDK 2.10, and the build uses it automatically: nothing to download.
 ```
 cmake -B build -G Xcode -DTLOS_ENABLE_AAX=ON

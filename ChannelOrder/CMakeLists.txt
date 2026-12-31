@@ -5,13 +5,18 @@
 add_subdirectory(core)
 add_subdirectory(tests)
 
+# No AAX: Pro Tools tracks have named formats with a fixed order, and JUCE reorders AAX channels in a way
+# Source/TrackChannels does not undo.
+set(formats ${TLOS_PLUGIN_FORMATS})
+list(REMOVE_ITEM formats AAX)
+
 juce_add_plugin(ChannelOrder
     PRODUCT_NAME "ChannelOrder"
     COMPANY_NAME "Trond Lossius"
     BUNDLE_ID no.trondlossius.channelorder
     PLUGIN_MANUFACTURER_CODE Tlos
     PLUGIN_CODE ChOr
-    FORMATS ${TLOS_PLUGIN_FORMATS}
+    FORMATS ${formats}
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -20,8 +25,7 @@ juce_add_plugin(ChannelOrder
     MICROPHONE_PERMISSION_TEXT "The ChannelOrder standalone app needs audio input to reorder it."
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Fx Tools
-    AU_MAIN_TYPE kAudioUnitType_Effect
-    AAX_CATEGORY AAX_ePlugInCategory_Effect)
+    AU_MAIN_TYPE kAudioUnitType_Effect)
 
 # Headers are listed too, so that they show up in the IDE's project navigator.
 target_sources(ChannelOrder PRIVATE
