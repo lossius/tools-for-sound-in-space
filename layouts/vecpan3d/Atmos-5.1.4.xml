@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="10" name="Atmos 5.1.4" order="11">
+  <!-- Dolby Atmos 5.1.4 on a sphere of 5 m; the top speakers 45 degrees up; the LFE is excluded -->
+  <Speaker index=" 1" x=" -2.500" y="  4.330" z="  0.000" label="L" excluded="0"/>
+  <Speaker index=" 2" x="  2.500" y="  4.330" z="  0.000" label="R" excluded="0"/>
+  <Speaker index=" 3" x="  0.000" y="  5.000" z="  0.000" label="C" excluded="0"/>
+  <Speaker index=" 4" x="  0.000" y="  2.500" z="  0.000" label="LFE" excluded="1"/>
+  <Speaker index=" 5" x=" -4.698" y=" -1.710" z="  0.000" label="Ls" excluded="0"/>
+  <Speaker index=" 6" x="  4.698" y=" -1.710" z="  0.000" label="Rs" excluded="0"/>
+  <Speaker index=" 7" x=" -2.500" y="  2.500" z="  3.536" label="Ltf" excluded="0"/>
+  <Speaker index=" 8" x="  2.500" y="  2.500" z="  3.536" label="Rtf" excluded="0"/>
+  <Speaker index=" 9" x=" -2.500" y=" -2.500" z="  3.536" label="Ltr" excluded="0"/>
+  <Speaker index="10" x="  2.500" y=" -2.500" z="  3.536" label="Rtr" excluded="0"/>
+</VecPan3DSpeakers>

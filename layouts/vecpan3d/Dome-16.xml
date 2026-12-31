@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="16" name="Dome 16" order="16" menu="Domes">
+  <!-- A dome of rings: 8 at 0 degrees, 5 at 35 degrees, 3 at 65 degrees; each ring clockwise from the front -->
+  <Speaker index=" 1" x="  0.000" y="  5.000" z="  0.000"/>
+  <Speaker index=" 2" x="  3.536" y="  3.536" z="  0.000"/>
+  <Speaker index=" 3" x="  5.000" y="  0.000" z="  0.000"/>
+  <Speaker index=" 4" x="  3.536" y=" -3.536" z="  0.000"/>
+  <Speaker index=" 5" x="  0.000" y=" -5.000" z="  0.000"/>
+  <Speaker index=" 6" x=" -3.536" y=" -3.536" z="  0.000"/>
+  <Speaker index=" 7" x=" -5.000" y="  0.000" z="  0.000"/>
+  <Speaker index=" 8" x=" -3.536" y="  3.536" z="  0.000"/>
+  <Speaker index=" 9" x="  0.000" y="  4.096" z="  2.868"/>
+  <Speaker index="10" x="  3.895" y="  1.266" z="  2.868"/>
+  <Speaker index="11" x="  2.407" y=" -3.314" z="  2.868"/>
+  <Speaker index="12" x=" -2.407" y=" -3.314" z="  2.868"/>
+  <Speaker index="13" x=" -3.895" y="  1.266" z="  2.868"/>
+  <Speaker index="14" x="  0.000" y="  2.113" z="  4.532"/>
+  <Speaker index="15" x="  1.830" y=" -1.057" z="  4.532"/>
+  <Speaker index="16" x=" -1.830" y=" -1.057" z="  4.532"/>
+</VecPan3DSpeakers>

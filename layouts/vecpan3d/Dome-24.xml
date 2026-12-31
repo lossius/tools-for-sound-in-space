@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="24" name="Dome 24" order="24" menu="Domes">
+  <!-- A dome of rings: 12 at 0 degrees, 8 at 30 degrees, 4 at 60 degrees; each ring clockwise from the front -->
+  <Speaker index=" 1" x="  0.000" y="  5.000" z="  0.000"/>
+  <Speaker index=" 2" x="  2.500" y="  4.330" z="  0.000"/>
+  <Speaker index=" 3" x="  4.330" y="  2.500" z="  0.000"/>
+  <Speaker index=" 4" x="  5.000" y="  0.000" z="  0.000"/>
+  <Speaker index=" 5" x="  4.330" y=" -2.500" z="  0.000"/>
+  <Speaker index=" 6" x="  2.500" y=" -4.330" z="  0.000"/>
+  <Speaker index=" 7" x="  0.000" y=" -5.000" z="  0.000"/>
+  <Speaker index=" 8" x=" -2.500" y=" -4.330" z="  0.000"/>
+  <Speaker index=" 9" x=" -4.330" y=" -2.500" z="  0.000"/>
+  <Speaker index="10" x=" -5.000" y="  0.000" z="  0.000"/>
+  <Speaker index="11" x=" -4.330" y="  2.500" z="  0.000"/>
+  <Speaker index="12" x=" -2.500" y="  4.330" z="  0.000"/>
+  <Speaker index="13" x="  0.000" y="  4.330" z="  2.500"/>
+  <Speaker index="14" x="  3.062" y="  3.062" z="  2.500"/>
+  <Speaker index="15" x="  4.330" y="  0.000" z="  2.500"/>
+  <Speaker index="16" x="  3.062" y=" -3.062" z="  2.500"/>
+  <Speaker index="17" x="  0.000" y=" -4.330" z="  2.500"/>
+  <Speaker index="18" x=" -3.062" y=" -3.062" z="  2.500"/>
+  <Speaker index="19" x=" -4.330" y="  0.000" z="  2.500"/>
+  <Speaker index="20" x=" -3.062" y="  3.062" z="  2.500"/>
+  <Speaker index="21" x="  0.000" y="  2.500" z="  4.330"/>
+  <Speaker index="22" x="  2.500" y="  0.000" z="  4.330"/>
+  <Speaker index="23" x="  0.000" y=" -2.500" z="  4.330"/>
+  <Speaker index="24" x=" -2.500" y="  0.000" z="  4.330"/>
+</VecPan3DSpeakers>

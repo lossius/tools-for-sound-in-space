@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="32" name="Dome 32" order="32" menu="Domes">
+  <!-- A dome of rings: 14 at 0 degrees, 11 at 28 degrees, 6 at 55 degrees, 1 at 90 degrees; each ring clockwise from the front -->
+  <Speaker index=" 1" x="  0.000" y="  5.000" z="  0.000"/>
+  <Speaker index=" 2" x="  2.169" y="  4.505" z="  0.000"/>
+  <Speaker index=" 3" x="  3.909" y="  3.117" z="  0.000"/>
+  <Speaker index=" 4" x="  4.875" y="  1.113" z="  0.000"/>
+  <Speaker index=" 5" x="  4.875" y=" -1.113" z="  0.000"/>
+  <Speaker index=" 6" x="  3.909" y=" -3.117" z="  0.000"/>
+  <Speaker index=" 7" x="  2.169" y=" -4.505" z="  0.000"/>
+  <Speaker index=" 8" x="  0.000" y=" -5.000" z="  0.000"/>
+  <Speaker index=" 9" x=" -2.169" y=" -4.505" z="  0.000"/>
+  <Speaker index="10" x=" -3.909" y=" -3.117" z="  0.000"/>
+  <Speaker index="11" x=" -4.875" y=" -1.113" z="  0.000"/>
+  <Speaker index="12" x=" -4.875" y="  1.113" z="  0.000"/>
+  <Speaker index="13" x=" -3.909" y="  3.117" z="  0.000"/>
+  <Speaker index="14" x=" -2.169" y="  4.505" z="  0.000"/>
+  <Speaker index="15" x="  0.000" y="  4.415" z="  2.347"/>
+  <Speaker index="16" x="  2.387" y="  3.714" z="  2.347"/>
+  <Speaker index="17" x="  4.016" y="  1.834" z="  2.347"/>
+  <Speaker index="18" x="  4.370" y=" -0.628" z="  2.347"/>
+  <Speaker index="19" x="  3.336" y=" -2.891" z="  2.347"/>
+  <Speaker index="20" x="  1.244" y=" -4.236" z="  2.347"/>
+  <Speaker index="21" x=" -1.244" y=" -4.236" z="  2.347"/>
+  <Speaker index="22" x=" -3.336" y=" -2.891" z="  2.347"/>
+  <Speaker index="23" x=" -4.370" y=" -0.628" z="  2.347"/>
+  <Speaker index="24" x=" -4.016" y="  1.834" z="  2.347"/>
+  <Speaker index="25" x=" -2.387" y="  3.714" z="  2.347"/>
+  <Speaker index="26" x="  0.000" y="  2.868" z="  4.096"/>
+  <Speaker index="27" x="  2.484" y="  1.434" z="  4.096"/>
+  <Speaker index="28" x="  2.484" y=" -1.434" z="  4.096"/>
+  <Speaker index="29" x="  0.000" y=" -2.868" z="  4.096"/>
+  <Speaker index="30" x=" -2.484" y=" -1.434" z="  4.096"/>
+  <Speaker index="31" x=" -2.484" y="  1.434" z="  4.096"/>
+  <Speaker index="32" x="  0.000" y="  0.000" z="  5.000"/>
+</VecPan3DSpeakers>

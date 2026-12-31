@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="4" name="T-design 4 (degree 2)" order="4" menu="T-designs">
+  <!-- Spherical t-design of degree 2, from the Spatial Audio Framework (ISC licence) -->
+  <Speaker index=" 1" x=" -2.887" y="  2.887" z="  2.887"/>
+  <Speaker index=" 2" x="  2.887" y="  2.887" z=" -2.887"/>
+  <Speaker index=" 3" x=" -2.887" y=" -2.887" z=" -2.887"/>
+  <Speaker index=" 4" x="  2.887" y=" -2.887" z="  2.887"/>
+</VecPan3DSpeakers>

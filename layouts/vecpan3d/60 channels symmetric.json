@@ -1,0 +1,489 @@
+{
+  "Name": "SPARTA AmbiENC source directions.",
+  "Description": "This configuration file was created with the SPARTA AmbiENC v1.4.3 plug-in. 31 Dec 2026 3:34:02pm",
+  "GenericLayout": {
+    "Name": "Source Directions",
+    "Elements": [
+      {
+        "Azimuth": -4.023313522338867e-6,
+        "Elevation": -10.250001907348633,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 1,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -4.023313522338867e-6,
+        "Elevation": 10.249998092651367,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 2,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 18.679996490478516,
+        "Elevation": -47.819999694824219,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 3,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -18.680004119873047,
+        "Elevation": -47.819999694824219,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 4,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 18.679996490478516,
+        "Elevation": 47.819995880126953,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 5,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -18.680004119873047,
+        "Elevation": 47.819995880126953,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 6,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 22.239995956420898,
+        "Elevation": -23.14000129699707,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 7,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -22.24000358581543,
+        "Elevation": -23.14000129699707,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 8,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 22.239995956420898,
+        "Elevation": 23.139997482299805,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 9,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -22.24000358581543,
+        "Elevation": 23.139997482299805,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 10,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 40.639995574951172,
+        "Elevation": -12.420001983642578,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 11,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -40.640003204345703,
+        "Elevation": -12.420001983642578,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 12,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 40.639995574951172,
+        "Elevation": 12.419998168945312,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 13,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -40.640003204345703,
+        "Elevation": 12.419998168945312,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 14,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 48.479995727539062,
+        "Elevation": 58.329998016357422,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 15,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -48.480003356933594,
+        "Elevation": 58.329998016357422,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 16,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 48.479995727539062,
+        "Elevation": -58.330001831054688,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 17,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -48.480003356933594,
+        "Elevation": -58.330001831054688,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 18,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 65.209991455078125,
+        "Elevation": -20.370000839233398,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 19,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -65.209999084472656,
+        "Elevation": -20.370000839233398,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 20,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 65.209991455078125,
+        "Elevation": 20.369997024536133,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 21,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -65.209999084472656,
+        "Elevation": 20.369997024536133,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 22,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 73.819992065429688,
+        "Elevation": 39.499996185302734,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 23,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -73.819999694824219,
+        "Elevation": 39.499996185302734,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 24,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 73.819992065429688,
+        "Elevation": -39.5,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 25,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -73.819999694824219,
+        "Elevation": -39.5,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 26,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 79.749992370605469,
+        "Elevation": -2.011656761169434e-6,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 27,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -79.75,
+        "Elevation": -2.011656761169434e-6,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 28,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 89.999992370605469,
+        "Elevation": 79.75,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 29,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -90.0,
+        "Elevation": 79.75,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 30,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 89.999992370605469,
+        "Elevation": -79.75,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 31,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -90.0,
+        "Elevation": -79.75,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 32,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 100.249992370605469,
+        "Elevation": -2.011656761169434e-6,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 33,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -100.25,
+        "Elevation": -2.011656761169434e-6,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 34,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 106.17999267578125,
+        "Elevation": 39.499996185302734,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 35,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -106.180000305175781,
+        "Elevation": 39.499996185302734,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 36,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 106.17999267578125,
+        "Elevation": -39.5,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 37,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -106.180000305175781,
+        "Elevation": -39.5,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 38,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 114.789993286132812,
+        "Elevation": -20.370000839233398,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 39,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -114.790000915527344,
+        "Elevation": -20.370000839233398,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 40,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 114.789993286132812,
+        "Elevation": 20.369997024536133,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 41,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -114.790000915527344,
+        "Elevation": 20.369997024536133,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 42,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 131.519989013671875,
+        "Elevation": 58.329998016357422,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 43,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -131.520004272460938,
+        "Elevation": 58.329998016357422,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 44,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 131.519989013671875,
+        "Elevation": -58.330001831054688,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 45,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -131.520004272460938,
+        "Elevation": -58.330001831054688,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 46,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 139.3599853515625,
+        "Elevation": -12.420001983642578,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 47,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -139.360000610351562,
+        "Elevation": -12.420001983642578,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 48,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 139.3599853515625,
+        "Elevation": 12.419998168945312,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 49,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -139.360000610351562,
+        "Elevation": 12.419998168945312,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 50,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 157.759994506835938,
+        "Elevation": -23.14000129699707,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 51,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -157.759994506835938,
+        "Elevation": -23.14000129699707,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 52,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 157.759994506835938,
+        "Elevation": 23.139997482299805,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 53,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -157.759994506835938,
+        "Elevation": 23.139997482299805,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 54,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 161.319992065429688,
+        "Elevation": 47.819995880126953,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 55,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -161.32000732421875,
+        "Elevation": 47.819995880126953,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 56,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 161.319992065429688,
+        "Elevation": -47.819999694824219,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 57,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": -161.32000732421875,
+        "Elevation": -47.819999694824219,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 58,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 179.999984741210938,
+        "Elevation": -10.250001907348633,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 59,
+        "Gain": 1.0
+      },
+      {
+        "Azimuth": 179.999984741210938,
+        "Elevation": 10.249998092651367,
+        "Radius": 1.0,
+        "IsImaginary": false,
+        "Channel": 60,
+        "Gain": 1.0
+      }
+    ]
+  }
+}

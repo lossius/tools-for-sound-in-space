@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="24" name="T-design 24 (degree 6)" order="24" menu="T-designs">
+  <!-- Spherical t-design of degree 6, from the Spatial Audio Framework (ISC licence) -->
+  <Speaker index=" 1" x=" -2.113" y="  4.331" z="  1.333"/>
+  <Speaker index=" 2" x="  2.113" y="  4.331" z=" -1.333"/>
+  <Speaker index=" 3" x=" -1.333" y="  4.331" z=" -2.113"/>
+  <Speaker index=" 4" x="  1.333" y="  4.331" z="  2.113"/>
+  <Speaker index=" 5" x=" -2.113" y=" -4.331" z=" -1.333"/>
+  <Speaker index=" 6" x="  2.113" y=" -4.331" z="  1.333"/>
+  <Speaker index=" 7" x=" -1.333" y=" -4.331" z="  2.113"/>
+  <Speaker index=" 8" x="  1.333" y=" -4.331" z=" -2.113"/>
+  <Speaker index=" 9" x=" -4.331" y="  1.333" z="  2.113"/>
+  <Speaker index="10" x=" -4.331" y=" -1.333" z=" -2.113"/>
+  <Speaker index="11" x=" -4.331" y=" -2.113" z="  1.333"/>
+  <Speaker index="12" x=" -4.331" y="  2.113" z=" -1.333"/>
+  <Speaker index="13" x="  4.331" y=" -1.333" z="  2.113"/>
+  <Speaker index="14" x="  4.331" y="  1.333" z=" -2.113"/>
+  <Speaker index="15" x="  4.331" y="  2.113" z="  1.333"/>
+  <Speaker index="16" x="  4.331" y=" -2.113" z=" -1.333"/>
+  <Speaker index="17" x=" -1.333" y="  2.113" z="  4.331"/>
+  <Speaker index="18" x="  1.333" y=" -2.113" z="  4.331"/>
+  <Speaker index="19" x="  2.113" y="  1.333" z="  4.331"/>
+  <Speaker index="20" x=" -2.113" y=" -1.333" z="  4.331"/>
+  <Speaker index="21" x="  1.333" y="  2.113" z=" -4.331"/>
+  <Speaker index="22" x=" -1.333" y=" -2.113" z=" -4.331"/>
+  <Speaker index="23" x=" -2.113" y="  1.333" z=" -4.331"/>
+  <Speaker index="24" x="  2.113" y=" -1.333" z=" -4.331"/>
+</VecPan3DSpeakers>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="26" name="Lebedev 26" order="26">
+  <!-- Lebedev grid of 26 points: the 6 axes, the 12 edge middles and the 8 corners of a cube -->
+  <Speaker index=" 1" x="  0.000" y="  0.000" z="  5.000"/>
+  <Speaker index=" 2" x="  0.000" y="  5.000" z="  0.000"/>
+  <Speaker index=" 3" x=" -5.000" y="  0.000" z="  0.000"/>
+  <Speaker index=" 4" x="  5.000" y="  0.000" z="  0.000"/>
+  <Speaker index=" 5" x="  0.000" y=" -5.000" z="  0.000"/>
+  <Speaker index=" 6" x="  0.000" y="  0.000" z=" -5.000"/>
+  <Speaker index=" 7" x="  0.000" y="  3.536" z="  3.536"/>
+  <Speaker index=" 8" x=" -3.536" y="  0.000" z="  3.536"/>
+  <Speaker index=" 9" x="  3.536" y="  0.000" z="  3.536"/>
+  <Speaker index="10" x="  0.000" y=" -3.536" z="  3.536"/>
+  <Speaker index="11" x=" -3.536" y="  3.536" z="  0.000"/>
+  <Speaker index="12" x="  3.536" y="  3.536" z="  0.000"/>
+  <Speaker index="13" x=" -3.536" y=" -3.536" z="  0.000"/>
+  <Speaker index="14" x="  3.536" y=" -3.536" z="  0.000"/>
+  <Speaker index="15" x="  0.000" y="  3.536" z=" -3.536"/>
+  <Speaker index="16" x=" -3.536" y="  0.000" z=" -3.536"/>
+  <Speaker index="17" x="  3.536" y="  0.000" z=" -3.536"/>
+  <Speaker index="18" x="  0.000" y=" -3.536" z=" -3.536"/>
+  <Speaker index="19" x=" -2.887" y="  2.887" z="  2.887"/>
+  <Speaker index="20" x="  2.887" y="  2.887" z="  2.887"/>
+  <Speaker index="21" x=" -2.887" y=" -2.887" z="  2.887"/>
+  <Speaker index="22" x="  2.887" y=" -2.887" z="  2.887"/>
+  <Speaker index="23" x=" -2.887" y="  2.887" z=" -2.887"/>
+  <Speaker index="24" x="  2.887" y="  2.887" z=" -2.887"/>
+  <Speaker index="25" x=" -2.887" y=" -2.887" z=" -2.887"/>
+  <Speaker index="26" x="  2.887" y=" -2.887" z=" -2.887"/>
+</VecPan3DSpeakers>

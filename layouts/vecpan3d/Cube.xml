@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="8" name="Cube" order="8">
+  <!-- A cube: the lower four, then the upper four, each clockwise from the front left -->
+  <Speaker index=" 1" x=" -2.887" y="  2.887" z=" -2.887"/>
+  <Speaker index=" 2" x="  2.887" y="  2.887" z=" -2.887"/>
+  <Speaker index=" 3" x="  2.887" y=" -2.887" z=" -2.887"/>
+  <Speaker index=" 4" x=" -2.887" y=" -2.887" z=" -2.887"/>
+  <Speaker index=" 5" x=" -2.887" y="  2.887" z="  2.887"/>
+  <Speaker index=" 6" x="  2.887" y="  2.887" z="  2.887"/>
+  <Speaker index=" 7" x="  2.887" y=" -2.887" z="  2.887"/>
+  <Speaker index=" 8" x=" -2.887" y=" -2.887" z="  2.887"/>
+</VecPan3DSpeakers>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VecPan3DSpeakers version="1" count="16" name="Covering 16" order="16" menu="Spherical coverings">
+  <!-- Spherical covering of 16 points, from the Spatial Audio Framework (ISC licence) -->
+  <Speaker index=" 1" x=" -3.750" y="  1.764" z=" -2.798"/>
+  <Speaker index=" 2" x="  2.546" y=" -1.955" z=" -3.833"/>
+  <Speaker index=" 3" x=" -0.282" y="  3.117" z="  3.899"/>
+  <Speaker index=" 4" x=" -0.754" y=" -4.365" z="  2.319"/>
+  <Speaker index=" 5" x="  4.053" y="  1.232" z="  2.657"/>
+  <Speaker index=" 6" x="  1.350" y=" -1.437" z="  4.595"/>
+  <Speaker index=" 7" x=" -4.311" y=" -2.490" z=" -0.459"/>
+  <Speaker index=" 8" x=" -0.156" y=" -4.624" z=" -1.895"/>
+  <Speaker index=" 9" x="  0.863" y="  2.621" z=" -4.170"/>
+  <Speaker index="10" x=" -1.645" y="  4.693" z=" -0.522"/>
+  <Speaker index="11" x="  4.651" y="  0.973" z=" -1.557"/>
+  <Speaker index="12" x="  3.731" y=" -3.248" z="  0.729"/>
+  <Speaker index="13" x=" -4.347" y="  2.023" z="  1.416"/>
+  <Speaker index="14" x="  2.555" y="  4.297" z="  0.098"/>
+  <Speaker index="15" x=" -2.850" y=" -1.041" z="  3.974"/>
+  <Speaker index="16" x=" -1.654" y=" -1.559" z=" -4.454"/>
+</VecPan3DSpeakers>
