@@ -31,7 +31,8 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 
 ### Adding a plugin
 Copy the shape of `DistPan/` (the simplest one): its own `core/` (only the panning method), `Source/` and `tests/`; call `juce_add_plugin(... FORMATS ${TLOS_PLUGIN_FORMATS})`, then `tlos_finish_plugin(<target>)`; add the folder
-in the root `CMakeLists.txt`. Choose a new plugin code (TriPan `TrPn`, DistPan `DsPn`, VecPan `VcPn`, ViMiC `ViMc`); the manufacturer code stays `Tlos`.
+in the root `CMakeLists.txt`. Add its processor and editor tests with `tlos_add_plugin_test(<name> <target> <source>)`, which links no JUCE module of its own.
+Link JUCE modules and `TlosUI` PRIVATE (never PUBLIC): whatever links a module compiles it again. Choose a new plugin code (TriPan `TrPn`, DistPan `DsPn`, VecPan `VcPn`, ViMiC `ViMc`); the manufacturer code stays `Tlos`.
 Parameters of the panning method are passed to the `SpatialProcessor` constructor (they follow the shared ones); controls for them
 are added in the editor with `addPanningDial()` (or `addSettingsRow()` for what is set once). The processor derives from `tlos::SpatialProcessor` and implements `processBlock`, `refreshLayout()`
 (called by a 30 Hz timer and after layout changes: build what the audio thread needs and hand it over with `tlos::Exchange<T>`),
@@ -63,6 +64,11 @@ Validation: `scripts/validate.sh` (`PLUGIN=DistPan` for the other plugin, `BUILD
 For threading checks, build `TriPanProcessorTests` in a separate dir with
 `-DCMAKE_CXX_FLAGS=-fsanitize=thread` (clean as of M5); it includes a test that automates parameters
 on one thread while another processes audio.
+
+CI (`.github/workflows/build.yml`, macOS and Windows): builds with Ninja and a ccache that is kept between runs, then runs all tests and
+pluginval at strictness 10 on every VST3. Pull requests build the runner's own architecture (arm64 on macOS) without link-time
+optimisation (`-DTLOS_LTO=OFF`); `main` and version tags build universal with it. The Windows files of a tag are built without the cache.
+JUCE is by far most of what is compiled: link JUCE modules PRIVATE, or every format and test compiles them again.
 
 AAX (optional): `-DTLOS_ENABLE_AAX=ON` (JUCE bundles the AAX SDK since 9.0.6 and it is used automatically); every AAX target then copies the bundle to Avid's system plug-in folder (`-DTLOS_INSTALL_AAX=OFF`, `-DTLOS_AAX_INSTALL_DIR=...`). The bundled SDK (2.10) is
 offered under Avid's licence or GPLv3 (its LICENSE.txt); Pro Tools still only loads AAX plugins signed through Avid's PACE.

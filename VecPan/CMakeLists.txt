@@ -47,25 +47,9 @@ tlos_finish_plugin(VecPan)
 target_link_libraries(VecPan PUBLIC VecPanCore)
 
 # Offline processor tests (no DAW needed)
-add_executable(VecPanProcessorTests tests/ProcessorTests.cpp)
-target_include_directories(VecPanProcessorTests PRIVATE Source)
-# The OSC loopback test runs the message loop for a moment.
-target_compile_definitions(VecPanProcessorTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
-target_link_libraries(VecPanProcessorTests
-    PRIVATE
-        VecPan
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(VecPanProcessorTests VecPan tests/ProcessorTests.cpp)
 add_test(NAME VecPanProcessorTests COMMAND VecPanProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
-add_executable(VecPanEditorTests tests/EditorTests.cpp)
-target_include_directories(VecPanEditorTests PRIVATE Source)
-target_link_libraries(VecPanEditorTests
-    PRIVATE
-        VecPan
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(VecPanEditorTests VecPan tests/EditorTests.cpp)
 add_test(NAME VecPanEditorTests COMMAND VecPanEditorTests)

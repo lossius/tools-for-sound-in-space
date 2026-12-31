@@ -41,17 +41,32 @@ function(tlos_install_after_build target format extension directory)
         VERBATIM)
 endfunction()
 
+# Adds the test program <name> from <source>, built on the shared code of <plugin>. It takes the include directories and
+# definitions of the plugin but links no JUCE module itself, so JUCE is not compiled again. Call after tlos_finish_plugin().
+function(tlos_add_plugin_test name plugin source)
+    add_executable(${name} ${source})
+    target_include_directories(${name} PRIVATE Source $<TARGET_PROPERTY:${plugin},INCLUDE_DIRECTORIES>)
+    target_compile_definitions(${name} PRIVATE $<TARGET_PROPERTY:${plugin},COMPILE_DEFINITIONS>)
+    target_link_libraries(${name}
+        PRIVATE
+            ${plugin}
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags)
+endfunction()
+
 # Call after juce_add_plugin() and target_sources().
 function(tlos_finish_plugin target)
     target_compile_definitions(${target} PUBLIC JUCE_VST3_CAN_REPLACE_VST2=0)
 
+    # The JUCE modules and TlosUI are linked PRIVATE: a module is a set of source files, and whatever links a module
+    # compiles it. Linked PUBLIC, every format and every test would compile all of JUCE once more.
     target_link_libraries(${target}
         PRIVATE
             juce::juce_audio_utils
-        PUBLIC
             TlosUI
+        PUBLIC
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
+            tlos_lto_flags
             juce::juce_recommended_warning_flags)
 
     # IDE: group the JUCE module files. Later groups win over earlier ones; groups with FILES win over regexes.

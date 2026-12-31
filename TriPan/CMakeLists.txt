@@ -44,10 +44,10 @@ source_group("Sources/include" FILES
 tlos_finish_plugin(TriPan)
 target_link_libraries(TriPan PUBLIC TriPanCore)
 
-# Offline processor tests (no DAW needed)
+# Offline processor tests (no DAW needed). Unlike the other tests (tlos_add_plugin_test) this one compiles JUCE itself:
+# the OSC loopback test runs the message loop for a moment, which JUCE only allows with the definition below.
 add_executable(TriPanProcessorTests tests/ProcessorTests.cpp)
-target_include_directories(TriPanProcessorTests PRIVATE Source)
-# The OSC loopback test runs the message loop for a moment.
+target_include_directories(TriPanProcessorTests PRIVATE Source $<TARGET_PROPERTY:TriPan,INCLUDE_DIRECTORIES>)
 target_compile_definitions(TriPanProcessorTests PRIVATE JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(TriPanProcessorTests
     PRIVATE
@@ -59,13 +59,5 @@ target_link_libraries(TriPanProcessorTests
 add_test(NAME TriPanProcessorTests COMMAND TriPanProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
-add_executable(TriPanEditorTests tests/EditorTests.cpp)
-target_include_directories(TriPanEditorTests PRIVATE Source)
-target_link_libraries(TriPanEditorTests
-    PRIVATE
-        TriPan
-        TriPanCore
-        juce::juce_audio_utils
-        juce::juce_recommended_config_flags
-        juce::juce_recommended_warning_flags)
+tlos_add_plugin_test(TriPanEditorTests TriPan tests/EditorTests.cpp)
 add_test(NAME TriPanEditorTests COMMAND TriPanEditorTests)

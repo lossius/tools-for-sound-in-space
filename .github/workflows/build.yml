@@ -9,8 +9,13 @@ on:
     tags: ['v*']
   pull_request:
 
+# A newer push to a pull request makes its running build pointless.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 # AAX is not built here: Pro Tools only loads AAX plugins signed through Avid's PACE process. See README.md.
-# Both plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
+# All plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
 
 env:
   PLUGINVAL_VERSION: v1.0.4
@@ -20,23 +25,56 @@ jobs:
     runs-on: macos-latest
     env:
       HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' }}
+      ARCHS: ${{ github.event_name == 'pull_request' && 'arm64' || 'arm64;x86_64' }}
+      ARCH_NAME: ${{ github.event_name == 'pull_request' && 'arm64' || 'universal' }}
+      # Link-time optimisation takes most of the time and changes no behaviour that the tests are about.
+      LTO: ${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }}
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Configure (universal binary)
-        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DTLOS_INSTALL_VST3=OFF -DTLOS_INSTALL_AU=OFF
+      # Pull requests build for the runner's own architecture only. main and version tags build universal binaries
+      # (the released macOS files are made by scripts/release.sh on the maintainer's Mac, not here).
+      - name: Install ccache and Ninja
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install ccache ninja
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-macos-${{ env.ARCH_NAME }}-${{ github.run_id }}
+          restore-keys: ccache-macos-${{ env.ARCH_NAME }}-
+
+      - name: Configure
+        run: >
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCHS"
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+          -DTLOS_INSTALL_VST3=OFF -DTLOS_INSTALL_AU=OFF -DTLOS_LTO="$LTO"
 
       - name: Build
         run: >
-          cmake --build build --config Release
+          cmake --build build
           --target TriPan_VST3 TriPan_AU TriPan_Standalone DistPan_VST3 DistPan_AU DistPan_Standalone
           VecPan_VST3 VecPan_AU VecPan_Standalone ViMiC_VST3 ViMiC_AU ViMiC_Standalone
           ChannelCheck_VST3 ChannelCheck_AU ChannelCheck_Standalone ChannelOrder_VST3 ChannelOrder_AU ChannelOrder_Standalone ChannelMeter_VST3 ChannelMeter_AU ChannelMeter_Standalone
           TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests
           DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
           ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-macos-${{ env.ARCH_NAME }}-${{ github.run_id }}
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
@@ -91,6 +129,9 @@ jobs:
         if: env.HAS_SIGNING != 'true'
         run: |
           mkdir -p dist
+          # Ninja does not sign whole bundles as Xcode does; an unsigned bundle is reported as damaged once downloaded.
+          find build -path "*_artefacts/Release/*" \( -name "*.vst3" -o -name "*.component" -o -name "*.app" \) -prune \
+            -exec codesign --force --sign - {} \;
           for plugin in TriPan DistPan VecPan ViMiC ChannelCheck ChannelOrder ChannelMeter; do
             art="build/$plugin/${plugin}_artefacts/Release"
             ditto -c -k --keepParent "$art/VST3/$plugin.vst3" "dist/$plugin-macOS-VST3.zip"
@@ -105,21 +146,51 @@ jobs:
 
   windows:
     runs-on: windows-2022
+    env:
+      LTO: ${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }}
+      CCACHE_DIR: ${{ github.workspace }}\.ccache
+      CCACHE_MAXSIZE: 2G
+      # The Windows files of a release are built without the cache.
+      LAUNCHER: ${{ !startsWith(github.ref, 'refs/tags/') && 'ccache' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
+      # Ninja compiles the files of a target in parallel (the Visual Studio generator only compiles targets in parallel) and
+      # can use a compiler cache. It needs the compiler's environment, which vcvars64.bat sets up.
+      - name: Install ccache
+        run: choco install ccache --no-progress -y
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-windows-${{ env.LTO }}-${{ github.run_id }}
+          restore-keys: ccache-windows-${{ env.LTO }}-
+
       - name: Configure
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=%LAUNCHER% -DCMAKE_CXX_COMPILER_LAUNCHER=%LAUNCHER% -DTLOS_LTO=%LTO%
 
       - name: Build
-        run: >
-          cmake --build build --config Release --parallel
-          --target TriPan_VST3 TriPan_Standalone DistPan_VST3 DistPan_Standalone VecPan_VST3 VecPan_Standalone ViMiC_VST3 ViMiC_Standalone ChannelCheck_VST3 ChannelCheck_Standalone ChannelOrder_VST3 ChannelOrder_Standalone ChannelMeter_VST3 ChannelMeter_Standalone
-          TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests
-          DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
-          ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake --build build --target TriPan_VST3 TriPan_Standalone DistPan_VST3 DistPan_Standalone VecPan_VST3 VecPan_Standalone ViMiC_VST3 ViMiC_Standalone ChannelCheck_VST3 ChannelCheck_Standalone ChannelOrder_VST3 ChannelOrder_Standalone ChannelMeter_VST3 ChannelMeter_Standalone TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-windows-${{ env.LTO }}-${{ github.run_id }}
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure

@@ -38,13 +38,6 @@ tlos_finish_plugin(ChannelMeter)
 
 # Offline processor and editor tests (no DAW needed).
 foreach(test ProcessorTests EditorTests)
-    add_executable(ChannelMeter${test} tests/${test}.cpp)
-    target_include_directories(ChannelMeter${test} PRIVATE Source)
-    target_link_libraries(ChannelMeter${test}
-        PRIVATE
-            ChannelMeter
-            juce::juce_audio_utils
-            juce::juce_recommended_config_flags
-            juce::juce_recommended_warning_flags)
+    tlos_add_plugin_test(ChannelMeter${test} ChannelMeter tests/${test}.cpp)
     add_test(NAME ChannelMeter${test} COMMAND ChannelMeter${test})
 endforeach()
