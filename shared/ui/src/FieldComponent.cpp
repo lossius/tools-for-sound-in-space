@@ -84,6 +84,7 @@ void FieldComponent::setShowOverlay (bool shouldShow)
 void FieldComponent::updateOverlay (const IncludedSpeakers&, const std::vector<VirtualSpeaker>&) {}
 
 void FieldComponent::paintOverlay (juce::Graphics&) {}
+void FieldComponent::paintSourceFocus (juce::Graphics&, Vec2, double, juce::Colour) const {}
 
 void FieldComponent::paintBackdrop (juce::Graphics&) {}
 
@@ -452,6 +453,8 @@ Hint FieldComponent::getHint() const
 
     Hint hint;
     const auto subject = dragging ? dragging : hovered;
+    const auto turnsAlone = [] (const auto& columns) { return std::any_of (columns.begin(), columns.end(), [] (const auto& c) { return c.isAngle; }); };
+    const juce::String turnText = "Turn it (or rotate the group)";
 
     if (subject)
     {
@@ -469,7 +472,7 @@ Hint FieldComponent::getHint() const
         if (! processor.canEditSources())
         {
             hint.groups = { { "Move", { { { drag }, "Set Sources to Edit first" } } },
-                            { "More", { { { rightClick }, "Mute or solo" } } } };
+                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute, solo or test" } } } };
             return hint;
         }
 
@@ -484,8 +487,8 @@ Hint FieldComponent::getHint() const
             more.rows.push_back ({ { option, doubleClick }, "Reset spread" });
         }
         shape.rows.push_back ({ { option, shift, drag }, "Group apart / together" });
-        shape.rows.push_back ({ { cmd, shift, drag }, "Rotate the group" });
-        more.rows.push_back ({ { rightClick }, "Mute or solo" });
+        shape.rows.push_back ({ { cmd, shift, drag }, turnsAlone (processor.getSourceColumns()) ? turnText : juce::String ("Rotate the group") });
+        more.rows.push_back ({ { rightClick }, "Mute, solo or test" });
         hint.groups.push_back (std::move (shape));
         hint.groups.push_back (std::move (more));
     }
@@ -504,15 +507,15 @@ Hint FieldComponent::getHint() const
         if (! processor.canEditSpeakers())
         {
             hint.groups = { { "Move", { { { drag }, "Set " + noun + "s to Edit first" } } },
-                            { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
+                            { "More", { { { click }, "Show its values" }, { { rightClick }, "Mute, solo, exclude or test" } } } };
             return hint;
         }
 
         hint.groups = { { "Move", { { { drag }, "Move it (and its group)" },
                                     { { cmd, drag }, "Move this one only" } } },
                         { juce::String (juce::CharPointer_UTF8 ("Shape \xc2\xb7 drag up or down")), { { { option, shift, drag }, "Group apart / together" },
-                                                                                                       { { cmd, shift, drag }, "Rotate the group" } } },
-                        { "More", { { { rightClick }, "Mute, solo or exclude" } } } };
+                                                                                                       { { cmd, shift, drag }, turnsAlone (processor.getSpeakerColumns()) ? turnText : juce::String ("Rotate the group") } } },
+                        { "More", { { { rightClick }, "Mute, solo, exclude or test" } } } };
     }
     else
     {
@@ -697,8 +700,24 @@ std::optional<FieldComponent::View> FieldComponent::fittedView() const
 
 bool FieldComponent::canZoomIn() const
 {
+    return viewHalf > std::min (kMinHalf, roomHalf()) + 1e-6;
+}
+
+bool FieldComponent::canFocus() const
+{
     const auto fit = fittedView();
-    return fit && fit->half < viewHalf - 1e-6;
+    return fit && (std::abs (fit->half - viewHalf) > 1e-6 || std::abs (fit->centre.x - viewCentre.x) > 1e-6 || std::abs (fit->centre.y - viewCentre.y) > 1e-6);
+}
+
+void FieldComponent::focus()
+{
+    if (! canFocus())
+        return;
+
+    const auto fit = *fittedView();
+    viewCentre = fit.centre;
+    viewHalf = fit.half;
+    repaint();
 }
 
 bool FieldComponent::canZoomOut() const
@@ -711,10 +730,14 @@ void FieldComponent::zoomIn()
     if (! canZoomIn())
         return;
 
-    const auto fit = *fittedView();
-    const double newHalf = std::max (fit.half, viewHalf / kZoomStep);
-    const double fraction = (viewHalf - newHalf) / (viewHalf - fit.half); // how far to the fitted view
-    viewCentre += (fit.centre - viewCentre) * fraction;
+    const double newHalf = std::max (std::min (kMinHalf, roomHalf()), viewHalf / kZoomStep);
+
+    // On the way in to the speakers the view centres on them; closer than that it stays where it is.
+    if (const auto fit = fittedView(); fit && viewHalf > fit->half + 1e-9)
+    {
+        const double fraction = std::min (1.0, (viewHalf - newHalf) / (viewHalf - fit->half));
+        viewCentre += (fit->centre - viewCentre) * fraction;
+    }
     viewHalf = newHalf;
     repaint();
 }
@@ -753,6 +776,10 @@ void FieldComponent::timerCallback()
     mix (processor.canEditSources() ? 1.0 : 0.0);                                                // a kind on View recedes
     mix (processor.canEditSpeakers() ? 2.0 : 0.0);
     mix (overlayStateKey());
+    const auto test = processor.getTestSignal();
+    mix ((double) test.kind * 100.0 + test.index);
+    for (int i = 0; i < 64; ++i)   // the channel labels are drawn with the handles
+        mix ((double) (processor.getLabel (false, i) + "|" + processor.getLabel (true, i)).hashCode());
 
     excludedSpeakers = processor.getExcludedSpeakers();
 
@@ -810,9 +837,18 @@ void FieldComponent::timerCallback()
 
     updateOverlay (processor.getIncludedSpeakers(), virtualSpeakers);
 
+    // A meter that is off still empties the peak holders, so that switching it on does not show the loudest moment since it was last on.
+    for (int i = 0; i < kMaxChannels; ++i)
+    {
+        if (! showSourceLevels)
+            processor.takeInputPeak (i);
+        if (! showSpeakerLevels)
+            processor.takeOutputPeak (i);
+    }
+
     if (showSourceLevels || showSpeakerLevels)
     {
-        // Peak levels on a -60..0 dB scale for sources and a -48..0 dB scale for speakers: they rise at once and fall by 0.05 of the
+        // Peak levels on a -60..0 dB scale: they rise at once and fall by 0.05 of the
         // scale per tick; a speaker's hold mark stays for 1 s and then falls with the level.
         const auto toScale = [] (float peak, float rangeDb) { return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (peak, -rangeDb) + rangeDb) / rangeDb); };
         for (int s = 0; showSourceLevels && s < kMaxChannels; ++s)
@@ -1113,6 +1149,13 @@ void FieldComponent::paint (juce::Graphics& g)
                 }
             }
 
+    for (int s = 0; showLinks && s < n; ++s)
+        if (focused[(size_t) s] && channelGains.sources[(size_t) s] > 0.0f)
+        {
+            const auto sp = position ({ true, s });
+            paintSourceFocus (g, { sp.x, sp.y }, getSpread (s), sourceColour (s, groups));
+        }
+
     // Level meters: an arc from the top, clockwise, as long as the level (-60..0 dB for sources, -48..0 dB for speakers). The colour is the
     // meter's own below -12 dB (green for speakers, azure for sources, so the two can be told apart), amber above -12 dB, red above -3 dB.
     const auto levelColour = [] (float level, float rangeDb, juce::Colour base)
@@ -1138,6 +1181,18 @@ void FieldComponent::paint (juce::Graphics& g)
             g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre (tip));
         }
     };
+
+    // A ring round whatever the test signal is on.
+    if (const auto test = processor.getTestSignal(); test.kind != TestTarget::Kind::None)
+    {
+        const bool source = test.kind == TestTarget::Kind::Source;
+        if (test.index < (source ? n : m))
+        {
+            const auto pos = position ({ source, test.index });
+            g.setColour (colours::testOn);
+            g.drawEllipse (juce::Rectangle<float> (34.0f, 34.0f).withCentre (toView (pos.x, pos.y)), 2.5f);
+        }
+    }
 
     for (int i = 0; showSpeakerLevels && i < m; ++i)
     {
@@ -1223,6 +1278,14 @@ void FieldComponent::paint (juce::Graphics& g)
 
         if (soloed || muted)
             drawBadge (c, muted);
+
+        // The channel's name under the square, in the gap of the share arcs.
+        if (const auto label = processor.getLabel (true, i); label.isNotEmpty())
+        {
+            g.setColour (colours::muted.withAlpha (alpha));
+            g.setFont (uiFont (10.0f, true));
+            g.drawText (label, juce::Rectangle<float> (44.0f, 12.0f).withCentre ({ c.x, c.y + 18.0f }), juce::Justification::centred);
+        }
     }
 
     // Virtual speakers: dashed rings. They are not outputs; their gain goes to the real speakers around them.
@@ -1271,6 +1334,13 @@ void FieldComponent::paint (juce::Graphics& g)
 
         if (soloed || muted)
             drawBadge (c, muted);
+
+        if (const auto label = processor.getLabel (false, s); label.isNotEmpty())
+        {
+            g.setColour (colours::muted);
+            g.setFont (uiFont (10.0f, true));
+            g.drawText (label, juce::Rectangle<float> (44.0f, 12.0f).withCentre ({ c.x, c.y + kSourceRadius + 7.0f }), juce::Justification::centred);
+        }
     }
 
     // While a vertical drag is going on, show its value: next to the circle for spread, at the centre of gravity
@@ -1293,8 +1363,18 @@ void FieldComponent::paint (juce::Graphics& g)
             c.y += 16.0f;
             text = dragMode == DragMode::Scale ? "scale " + juce::String (juce::roundToInt (dragScale * 100.0)) + " %"
                                                : "rotate " + juce::String (dragAngle * 180.0 / juce::MathConstants<double>::pi, 1) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
-            g.setColour (juce::Colours::white.withAlpha (0.8f));
-            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ c.x, c.y - 16.0f }));
+            if (dragMode == DragMode::Rotate && dragSources.size() == 1 && ! dragAngles.empty())
+            {
+                // One on its own: its orientation, below it.
+                const auto& a = dragAngles.front();
+                c.y += 14.0f;
+                text = "yaw " + juce::String (a.parameter->convertFrom0to1 (a.parameter->getValue()), 1) + juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));
+            }
+            else
+            {
+                g.setColour (juce::Colours::white.withAlpha (0.8f));
+                g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ c.x, c.y - 16.0f }));
+            }
         }
 
         const auto label = juce::Rectangle<float> (90.0f, 16.0f).withCentre (c);
@@ -1344,6 +1424,25 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
 
     if (! dragging)
     {
+        // A source or speaker on View can be selected, to read its values in the Selection card, but not moved.
+        if (const auto locked = findHandleAt (p, true))
+        {
+            const bool ofSources = locked->isSource;
+            const auto members = groupsOf (ofSources).membersOf (locked->index, activeCount (ofSources));
+            auto next = mods.isShiftDown() && selectionIsSpeakers == ! ofSources ? selection : std::vector<int>();   // a selection holds one kind
+            if (mods.isShiftDown() && isSelected (ofSources, locked->index))
+                next.erase (std::remove_if (next.begin(), next.end(), [&] (int v) { return std::find (members.begin(), members.end(), v) != members.end(); }), next.end());
+            else
+                next.insert (next.end(), members.begin(), members.end());
+            setSelectionOf (ofSources, std::move (next));
+            repaint();
+            return;
+        }
+
+        // A click on empty space always lets go of what is selected, also of what is only shown (View).
+        if (! mods.isShiftDown() && planeBounds().contains (p))
+            clearSelection();
+
         // Empty space: start a selection rectangle (sources or speakers must be editable). Shift extends the selection.
         if ((processor.canEditSources() || processor.canEditSpeakers()) && planeBounds().contains (p))
         {
@@ -1351,8 +1450,6 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
             marqueeBaseIsSpeakers = mods.isShiftDown() && selectionIsSpeakers;
             marqueeOrigin = p;
             marquee = juce::Rectangle<float> (p, p);
-            if (! mods.isShiftDown())
-                clearSelection();
         }
         return;
     }
@@ -1409,9 +1506,12 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
 
         dragSources = dragMode == DragMode::MoveOne ? std::vector<int> { s } : movingSetFor (ofSources, s);
 
-        if ((dragMode == DragMode::Scale || dragMode == DragMode::Rotate) && dragSources.size() < 2)
+        const auto columnsOfKind = ofSources ? processor.getSourceColumns() : processor.getSpeakerColumns();
+        const bool turns = std::any_of (columnsOfKind.begin(), columnsOfKind.end(), [] (const auto& c) { return c.isAngle; });
+
+        if ((dragMode == DragMode::Scale || (dragMode == DragMode::Rotate && ! turns)) && dragSources.size() < 2)
         {
-            // Nothing to scale or rotate: a single handle has no shape.
+            // Nothing to scale or rotate: a single handle has no shape, and no orientation to turn.
             dragging.reset();
             dragSources.clear();
             dragMode = DragMode::Move;
@@ -1432,6 +1532,9 @@ void FieldComponent::pressAt (juce::Point<float> p, const juce::ModifierKeys& mo
             dragScale = 1.0;
             dragAngle = 0.0;
             lastSpreadDragY = p.y;
+
+            if (dragMode == DragMode::Rotate && dragSources.size() == 1 && ! isSelected (ofSources, s))
+                setSelectionOf (ofSources, { s });   // so that the Selection card shows what is being turned
 
             if (dragMode == DragMode::Rotate) // orientations (a microphone's yaw) turn with the group
                 for (const auto& column : ofSources ? processor.getSourceColumns() : processor.getSpeakerColumns())
@@ -1645,6 +1748,19 @@ void FieldComponent::toggleExclude (int speaker)
     refresh();
 }
 
+void FieldComponent::toggleTest (const Handle& h)
+{
+    if (h.isVirtual || h.index < 0 || h.index >= tlos::kMaxChannels)
+        return;
+
+    const TestTarget target { h.isSource ? TestTarget::Kind::Source : TestTarget::Kind::Speaker, h.index };
+    if (processor.getTestSignal() == target && ! processor.isTestingAll())
+        processor.stopTestSignal();
+    else
+        processor.setTestSignal (target);
+    refresh();
+}
+
 void FieldComponent::showHandleMenu (const Handle& h)
 {
     if (h.isVirtual)
@@ -1654,11 +1770,14 @@ void FieldComponent::showHandleMenu (const Handle& h)
     const bool soloed = (h.isSource ? srcSoloRaw : spkSoloRaw)[(size_t) h.index]->load() >= 0.5f;
 
     juce::PopupMenu menu;
+    menu.setLookAndFeel (&getLookAndFeel());
     menu.addSectionHeader ((h.isSource ? juce::String ("Source ") : processor.getOutputNoun() + " ") + juce::String (h.index + 1));
     menu.addItem (1, "Mute", true, muted);
     menu.addItem (2, "Solo", true, soloed);
     if (! h.isSource)
         menu.addItem (3, "Exclude from panning", true, excludedSpeakers[(size_t) h.index]);
+    menu.addSeparator();
+    menu.addItem (4, "Test signal", true, processor.getTestSignal() == TestTarget { h.isSource ? TestTarget::Kind::Source : TestTarget::Kind::Speaker, h.index });
 
     menu.showMenuAsync (juce::PopupMenu::Options(), [safe = juce::Component::SafePointer<FieldComponent> (this), h] (int result)
     {
@@ -1668,6 +1787,7 @@ void FieldComponent::showHandleMenu (const Handle& h)
         if (result == 1) safe->toggleMute (h);
         if (result == 2) safe->toggleSolo (h);
         if (result == 3) safe->toggleExclude (h.index);
+        if (result == 4) safe->toggleTest (h);
     });
 }
 
@@ -1711,7 +1831,11 @@ void FieldComponent::mouseMove (const juce::MouseEvent& e)
     if (changed && onHintChanged)
         onHintChanged();
     const auto mode = dragModeFor (e.mods);
-    const bool spreading = h && h->isSource && mode != DragMode::Move && mode != DragMode::MoveOne; // vertical drags
+    bool turning = false;
+    if (h && ! h->isVirtual && mode == DragMode::Rotate)
+        for (const auto& c : h->isSource ? processor.getSourceColumns() : processor.getSpeakerColumns())
+            turning = turning || c.isAngle;
+    const bool spreading = turning || (h && h->isSource && mode != DragMode::Move && mode != DragMode::MoveOne); // vertical drags
     setMouseCursor (spreading ? juce::MouseCursor::UpDownResizeCursor
                               : h ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
     if (changed)

@@ -22,10 +22,14 @@ namespace colours
     inline const juce::Colour grid       { 0xff222226 };  ///< Pad grid and rings.
     inline const juce::Colour geometry   { 0xff3a3a41 };  ///< Triangulation, speaker pairs, menu borders.
     inline const juce::Colour text       { 0xffececee };  ///< Values and titles.
+    inline const juce::Colour pattern    { 0xff6f9a94 };  ///< Pickup patterns of microphones: a muted teal, apart from the speaker squares that can be dragged.
     inline const juce::Colour muted      { 0xffa2a2aa };  ///< Control names, grid labels, secondary text.
     inline const juce::Colour output     { 0xffd6d6dc };  ///< Badges, dial arcs of global settings.
     inline const juce::Colour speakerFed { 0xff404047 };  ///< A speaker a source feeds.
     inline const juce::Colour speakerRim { 0xff55555d };  ///< The rim of every speaker.
+    inline const juce::Colour muteOn     { 0xffe0564f };  ///< The M button while muted.
+    inline const juce::Colour soloOn     { 0xffe2b23c };  ///< The S button while soloed.
+    inline const juce::Colour testOn     { 0xffb392f0 };  ///< The T button, the ring and the table row while the test signal is on a channel.
     inline const juce::Colour help       { 0xf2182030 };  ///< The hints overlay: a blue-grey tint, so it reads as help and not as a control.
     inline const juce::Colour helpLine   { 0xff2f3a52 };  ///< Its border, and the border of the Selection card.
     inline const juce::Colour helpText   { 0xff8aa0c8 };  ///< Its muted text.
@@ -44,6 +48,10 @@ public:
     /** A flat disc, one pointer and a 4 px arc from -135 to +135 degrees. */
     void drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
                            float startAngle, float endAngle, juce::Slider& slider) override;
+
+    /** A slider with the property "defaultValue" (in its own units) gets a small mark where that value is. */
+    void drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float position, float minPosition, float maxPosition,
+                           juce::Slider::SliderStyle style, juce::Slider& slider) override;
 
     /** A button is a quiet rounded surface; one with the property "segment" is part of a switch and filled when chosen, one with the
         property "flat" sits on a surface that draws itself and only shows where the mouse is. */

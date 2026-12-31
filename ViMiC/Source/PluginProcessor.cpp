@@ -5,6 +5,7 @@
     @brief Microphone and reflection bank publishing and the real-time rendering loop of ViMiC. */
 
 #include "PluginProcessor.h"
+#include "MicrophoneSetups.h"
 #include "vimic/Directivity.h"
 #include "PluginEditor.h"
 #include "tlos/Parameters.h"
@@ -28,8 +29,8 @@ const std::vector<juce::String>& globalIds()
     static const std::vector<juce::String> ids = []
     {
         namespace p = vimic::params;
-        std::vector<juce::String> v { p::kDistanceLawId, p::kDistancePowerId, p::kDistanceDbId, p::kMinDistanceId, p::kMicPowerId, p::kMicPolarityId,
-                                      p::kSourcePowerId, p::kDelayModeId, p::kFadeThresholdId, p::kFadeTimeId, p::kTemperatureId, p::kDirectGainId,
+        std::vector<juce::String> v { p::kDistanceLawId, p::kDistancePowerId, p::kDistanceDbId, p::kMinDistanceId,
+                                      p::kDelayModeId, p::kFadeThresholdId, p::kFadeTimeId, p::kTemperatureId, p::kDirectGainId,
                                       p::kOutputGainId, p::kRoomWidthId, p::kRoomDepthId, p::kRoomHeightId, p::kReflOrderId, p::kRefl1GainId,
                                       p::kRefl2GainId, p::kThresholdId, p::kAirCutoffId, p::kLowMidId, p::kMidHighId };
         for (int wall = 0; wall < vimic::WallCount; ++wall)
@@ -61,6 +62,9 @@ ViMiCAudioProcessor::ViMiCAudioProcessor()
         srcPitchParam[(size_t) i] = apvts.getRawParameterValue (vimic::params::srcPitchId (i));
         heightParam[(size_t) i] = apvts.getRawParameterValue (vimic::params::micHeightId (i));
         pitchParam[(size_t) i] = apvts.getRawParameterValue (vimic::params::micPitchId (i));
+        srcExponentParam[(size_t) i] = apvts.getRawParameterValue (vimic::params::srcExponentId (i));
+        exponentParam[(size_t) i] = apvts.getRawParameterValue (vimic::params::micExponentId (i));
+        polarityParam[(size_t) i] = apvts.getRawParameterValue (vimic::params::micPolarityId (i));
     }
 
     const std::size_t paths = (std::size_t) tlos::kMaxChannels * tlos::kMaxChannels * kMaxImages;
@@ -73,8 +77,8 @@ ViMiCAudioProcessor::ViMiCAudioProcessor()
 
 std::vector<tlos::OscParameter> ViMiCAudioProcessor::getOscParameters() const
 {
-    std::vector<juce::String> addresses { "/vimic/law", "/vimic/power", "/vimic/db", "/vimic/mindist", "/vimic/micpower", "/vimic/polarity",
-                                          "/vimic/sourcepower", "/vimic/delaymode", "/vimic/fadethreshold", "/vimic/fadetime", "/vimic/temperature",
+    std::vector<juce::String> addresses { "/vimic/law", "/vimic/power", "/vimic/db", "/vimic/mindist",
+                                          "/vimic/delaymode", "/vimic/fadethreshold", "/vimic/fadetime", "/vimic/temperature",
                                           "/vimic/directgain", "/vimic/gain", "/vimic/roomwidth", "/vimic/roomdepth", "/vimic/roomheight",
                                           "/vimic/reflorder", "/vimic/refl1gain", "/vimic/refl2gain", "/vimic/threshold", "/vimic/aircutoff",
                                           "/vimic/lowmid", "/vimic/midhigh" };
@@ -100,24 +104,49 @@ static std::vector<tlos::SpeakerColumn::Preset> patternPresets()
              { "Figure-8", vimic::presetRatio (PatternPreset::Figure8) } };
 }
 
+namespace
+{
+/** Gives the columns of the sources or microphones their explanations. */
+std::vector<tlos::SpeakerColumn> explained (std::vector<tlos::SpeakerColumn> columns, const juce::String& who)
+{
+    const bool source = who == "source";
+    for (auto& column : columns)
+    {
+        const auto& id = column.attribute;
+        column.help = id == "z"        ? "Height of the " + who + " above the floor, in metres."
+                    : id == "yaw"      ? "Where the " + who + " points in the horizontal plane, in degrees counter-clockwise from the front."
+                    : id == "pitch"    ? "Tilt of the " + who + " in degrees: positive is up."
+                    : id == "pattern"  ? (source ? juce::String ("How the source radiates: from 1 (the same in all directions) to 0 (figure-8).")
+                                                 : juce::String ("Shape of the pickup: from 1 (omnidirectional) through 0.5 (cardioid) to 0 (figure-8)."))
+                    : id == "exponent" ? juce::String ("Sharpens the pattern. 1 keeps it as it is; higher values make it narrower.")
+                                       : juce::String ("Restricted removes the anti-phase rear lobe of figure-8 and hypercardioid patterns. Bipolar keeps it.");
+    }
+    return columns;
+}
+}
+
 std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSpeakerColumns() const
 {
     const auto yawTitle = "Yaw (" + juce::String::charToString (0xb0) + ")";
     const auto pitchTitle = "Pitch (" + juce::String::charToString (0xb0) + ")";
-    return { tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::micHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
+    return explained ({ tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::micHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
              tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::micYawId (i); }, -180.0, 180.0, 0.0, 1, true },
              tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::micPitchId (i); }, -90.0, 90.0, 0.0, 1, false, {}, true },
-             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::micPatternId (i); }, 0.0, 1.0, 0.5, 2, false, patternPresets() } };
+             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::micPatternId (i); }, 0.0, 1.0, 0.5, 2, false, patternPresets() },
+             tlos::SpeakerColumn { "Exponent", "exponent", [] (int i) { return vimic::params::micExponentId (i); }, 0.0, (double) vimic::params::kMaxExponent, 1.0, 2 },
+             tlos::SpeakerColumn { "Polarity", "polarity", [] (int i) { return vimic::params::micPolarityId (i); }, 0.0, 1.0, 1.0, 0, false,
+                                   { { "Restricted", 1.0 }, { "Bipolar", 0.0 } }, false, true } }, "microphone");
 }
 
 std::vector<tlos::SpeakerColumn> ViMiCAudioProcessor::getSourceColumns() const
 {
     const auto yawTitle = "Yaw (" + juce::String::charToString (0xb0) + ")";
     const auto pitchTitle = "Pitch (" + juce::String::charToString (0xb0) + ")";
-    return { tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::srcHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
+    return explained ({ tlos::SpeakerColumn { "Height (m)", "z", [] (int i) { return vimic::params::srcHeightId (i); }, 0.0, (double) vimic::params::kMaxHeight, (double) vimic::params::kDefaultHeight, 2 },
              tlos::SpeakerColumn { yawTitle, "yaw", [] (int i) { return vimic::params::srcYawId (i); }, -180.0, 180.0, 0.0, 1, true },
              tlos::SpeakerColumn { pitchTitle, "pitch", [] (int i) { return vimic::params::srcPitchId (i); }, -90.0, 90.0, 0.0, 1, false, {}, true },
-             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::srcPatternId (i); }, 0.0, 1.0, 1.0, 2, false, patternPresets() } };
+             tlos::SpeakerColumn { "Pattern", "pattern", [] (int i) { return vimic::params::srcPatternId (i); }, 0.0, 1.0, 1.0, 2, false, patternPresets() },
+             tlos::SpeakerColumn { "Exponent", "exponent", [] (int i) { return vimic::params::srcExponentId (i); }, 0.0, (double) vimic::params::kMaxExponent, 1.0, 2 } }, "source");
 }
 
 vimic::Source ViMiCAudioProcessor::getSource (int index) const noexcept
@@ -125,7 +154,8 @@ vimic::Source ViMiCAudioProcessor::getSource (int index) const noexcept
     index = std::clamp (index, 0, tlos::kMaxChannels - 1);
     return vimic::Source ({ (double) srcX[(size_t) index]->load(), (double) srcY[(size_t) index]->load() },
                           (double) srcYawParam[(size_t) index]->load() * kDegreesToRadians, (double) srcPatternParam[(size_t) index]->load(),
-                          (double) srcHeightParam[(size_t) index]->load(), (double) srcPitchParam[(size_t) index]->load() * kDegreesToRadians);
+                          (double) srcHeightParam[(size_t) index]->load(), (double) srcPitchParam[(size_t) index]->load() * kDegreesToRadians,
+                          (double) srcExponentParam[(size_t) index]->load());
 }
 
 vimic::PathSettings ViMiCAudioProcessor::getPathSettings() const noexcept
@@ -138,9 +168,6 @@ vimic::PathSettings ViMiCAudioProcessor::getPathSettings() const noexcept
     s.power = v (g::Power);
     s.dbPerMetre = v (g::Db);
     s.minDistance = v (g::MinDistance);
-    s.micPower = (int) std::lround (v (g::MicPower));
-    s.restrictPolarity = v (g::Polarity) >= 0.5;
-    s.sourcePower = (int) std::lround (v (g::SourcePower));
     s.temperatureCelsius = v (g::Temperature);
     return s;
 }
@@ -192,10 +219,36 @@ std::vector<vimic::Microphone> ViMiCAudioProcessor::getMicrophones (const tlos::
         const int channel = speakers.channelOf[i];
         out.push_back ({ speakers.positions[i], (double) yawParam[(size_t) channel]->load() * kDegreesToRadians,
                          (double) patternParam[(size_t) channel]->load(), (double) heightParam[(size_t) channel]->load(),
-                         (double) pitchParam[(size_t) channel]->load() * kDegreesToRadians });
+                         (double) pitchParam[(size_t) channel]->load() * kDegreesToRadians, (double) exponentParam[(size_t) channel]->load(),
+                         polarityParam[(size_t) channel]->load() >= 0.5f });
     }
 
     return out;
+}
+
+juce::StringArray ViMiCAudioProcessor::getOutputSetupTexts() const
+{
+    juce::StringArray texts;
+    for (int i = 0; i < microphone_setups::namedResourceListSize; ++i)
+    {
+        int size = 0;
+        if (const char* data = microphone_setups::getNamedResource (microphone_setups::namedResourceList[i], size))
+            texts.add (juce::String::fromUTF8 (data, size));
+    }
+    return texts;
+}
+
+juce::String ViMiCAudioProcessor::getDefaultOutputSetup (int channels) const
+{
+    switch (channels)
+    {
+        case 2:  return "Stereo ORTF";
+        case 4:  return "Ring of 4 cardioids";
+        case 6:  return "5.1 cardioids";
+        case 8:  return "Ring of 8 cardioids";
+        case 12: return "Atmos 7.1.4";
+        default: return {};
+    }
 }
 
 void ViMiCAudioProcessor::layoutWasReset (bool sourcesReset, bool speakersReset)
@@ -279,8 +332,30 @@ void ViMiCAudioProcessor::refreshBank()
     bankExchange.publish (std::move (bank));
 }
 
+void ViMiCAudioProcessor::adoptLegacyPatternSettings()
+{
+    namespace p = vimic::params;
+
+    const auto adopt = [this] (const char* legacyId, juce::String (*idFor) (int))
+    {
+        const auto old = apvts.state.getChildWithProperty ("id", juce::String (legacyId));
+        if (! old.isValid())
+            return;
+
+        const float value = (float) old.getProperty ("value");
+        apvts.state.removeChild (old, nullptr);
+        for (int i = 0; i < tlos::kMaxChannels; ++i)
+            setParameterValue (idFor (i), value);
+    };
+
+    adopt (p::kLegacyMicPower, p::micExponentId);
+    adopt (p::kLegacyMicPolarity, p::micPolarityId);
+    adopt (p::kLegacySourcePower, p::srcExponentId);
+}
+
 void ViMiCAudioProcessor::stateRestored()
 {
+    adoptLegacyPatternSettings();
     restartRamp = true; // start from the restored positions without a ramp
     refreshLayout();
 }
@@ -339,6 +414,7 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         return;
     }
 
+    beginTestSignal (buffer, n);
     recordInputLevels (buffer, n);
 
     const MicSet* mics = exchange.acquire();
@@ -370,8 +446,11 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         settings.pattern[(size_t) k] = patternParam[(size_t) channel]->load();
         settings.height[(size_t) k] = heightParam[(size_t) channel]->load();
         settings.pitch[(size_t) k] = pitchParam[(size_t) channel]->load();
+        settings.exponent[(size_t) k] = exponentParam[(size_t) channel]->load();
+        settings.polarity[(size_t) k] = polarityParam[(size_t) channel]->load();
         micArray[(size_t) k] = { mics->positions[(size_t) k], (double) settings.yaw[(size_t) k] * kDegreesToRadians, (double) settings.pattern[(size_t) k],
-                                 (double) settings.height[(size_t) k], (double) settings.pitch[(size_t) k] * kDegreesToRadians };
+                                 (double) settings.height[(size_t) k], (double) settings.pitch[(size_t) k] * kDegreesToRadians,
+                                 (double) settings.exponent[(size_t) k], settings.polarity[(size_t) k] >= 0.5f };
     }
 
     // Only what the paths depend on (not the absorption, the crossovers and the air cut-off, which only change the filters) recomputes them.
@@ -381,7 +460,9 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
                            && std::equal (usedSettings.yaw.begin(), usedSettings.yaw.begin() + micCount, settings.yaw.begin(), equal)
                            && std::equal (usedSettings.pattern.begin(), usedSettings.pattern.begin() + micCount, settings.pattern.begin(), equal)
                            && std::equal (usedSettings.height.begin(), usedSettings.height.begin() + micCount, settings.height.begin(), equal)
-                           && std::equal (usedSettings.pitch.begin(), usedSettings.pitch.begin() + micCount, settings.pitch.begin(), equal);
+                           && std::equal (usedSettings.pitch.begin(), usedSettings.pitch.begin() + micCount, settings.pitch.begin(), equal)
+                           && std::equal (usedSettings.exponent.begin(), usedSettings.exponent.begin() + micCount, settings.exponent.begin(), equal)
+                           && std::equal (usedSettings.polarity.begin(), usedSettings.polarity.begin() + micCount, settings.polarity.begin(), equal);
     if (! sameSettings)
     {
         const bool modeChanged = usedSettings.valid && ! juce::exactlyEqual (usedSettings.globals[g::DelayModeIndex], settings.globals[g::DelayModeIndex]);
@@ -449,11 +530,12 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
         const float x = srcX[(size_t) s]->load(), y = srcY[(size_t) s]->load();
         const float yaw = srcYawParam[(size_t) s]->load(), pattern = srcPatternParam[(size_t) s]->load();
         const float height = srcHeightParam[(size_t) s]->load(), pitch = srcPitchParam[(size_t) s]->load();
+        const float exponent = srcExponentParam[(size_t) s]->load();
         if (key.valid && juce::exactlyEqual (key.x, x) && juce::exactlyEqual (key.y, y) && juce::exactlyEqual (key.yaw, yaw) && juce::exactlyEqual (key.pattern, pattern)
-            && juce::exactlyEqual (key.height, height) && juce::exactlyEqual (key.pitch, pitch))
+            && juce::exactlyEqual (key.height, height) && juce::exactlyEqual (key.pitch, pitch) && juce::exactlyEqual (key.exponent, exponent))
             continue;
 
-        const vimic::Source source ({ (double) x, (double) y }, (double) yaw * kDegreesToRadians, (double) pattern, (double) height, (double) pitch * kDegreesToRadians);
+        const vimic::Source source ({ (double) x, (double) y }, (double) yaw * kDegreesToRadians, (double) pattern, (double) height, (double) pitch * kDegreesToRadians, (double) exponent);
 
         // Relative delays: only the differences from the shortest direct path (the reflections come later than the direct sound); absolute: the true time of flight.
         double shortest = std::numeric_limits<double>::max();
@@ -477,7 +559,7 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             }
         }
 
-        key = { x, y, yaw, pattern, height, pitch, true };
+        key = { x, y, yaw, pattern, height, pitch, exponent, true };
     }
 
     // Trim, mute and solo of the sources and microphones, the gain of the direct sound and the output gain scale the path gains. Reflections are silent until
@@ -660,6 +742,7 @@ void ViMiCAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
     std::copy_n (targetDelays.begin(), (long) used, prevDelays.begin());
     lastImageCount = imageCount;
 
+    endTestSignal (buffer, m);
     recordOutputLevels (buffer, m);
 }
 

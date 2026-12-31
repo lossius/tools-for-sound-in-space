@@ -60,6 +60,29 @@ LookAndFeel::LookAndFeel()
     setColour (juce::TooltipWindow::outlineColourId, colours::geometry);
 }
 
+void LookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int width, int height, float position, float minPosition, float maxPosition,
+                                    juce::Slider::SliderStyle style, juce::Slider& slider)
+{
+    // A slider that does nothing just now is faded as a whole, not only its number.
+    const bool faded = ! slider.isEnabled();
+    if (faded)
+        g.beginTransparencyLayer (0.3f);
+
+    juce::LookAndFeel_V4::drawLinearSlider (g, x, y, width, height, position, minPosition, maxPosition, style, slider);
+
+    if (const auto* value = slider.getProperties().getVarPointer ("defaultValue"))
+    {
+        // A hair across the slider at its default.
+        const float at = std::floor (slider.getPositionOfValue ((double) *value));
+        const float half = style == juce::Slider::LinearBar ? 0.5f * (float) height - 1.0f : 10.0f;
+        g.setColour (colours::text.withAlpha (0.7f));
+        g.fillRect (juce::Rectangle<float> (at, (float) y + 0.5f * (float) height - half, 1.0f, 2.0f * half));
+    }
+
+    if (faded)
+        g.endTransparencyLayer();
+}
+
 void LookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int width, int height, float position,
                                     float, float, juce::Slider& slider)
 {
@@ -130,7 +153,8 @@ void LookAndFeel::drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderCom
 
     g.setColour (header.findColour (juce::TableHeaderComponent::textColourId));
     g.setFont (uiFont (12.0f));
-    g.drawFittedText (columnName, centred ? juce::Rectangle<int> (0, 0, width, height) : juce::Rectangle<int> (8, 0, width - 16, height),
+    const int inset = header.getProperties().getWithDefault ("inset" + juce::String (columnId), 8);
+    g.drawFittedText (columnName, centred ? juce::Rectangle<int> (0, 0, width, height) : juce::Rectangle<int> (8, 0, width - 8 - inset, height),
                       centred ? juce::Justification::centred : juce::Justification::centredRight, 1, 0.9f);
 }
 

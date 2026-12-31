@@ -140,7 +140,7 @@ Global (after the shared counts, before everything per source), all automatable:
 | `sourceHeight`, `micHeight` | Source / Microphone Height | 0..H, 1.5 / 1.5 |
 | `temperature` | Temperature | −20..40 °C, 20 |
 | `distanceLaw`, `distancePower`, `distanceDb`, `minDistance` | Distance law, exponent q, dB per m k, minimum distance | inverse; 1.0; 6 dB/m; 1 m |
-| `micPower`, `micPolarity` | Microphone exponent w, restrict polarity | 1; on |
+| `spk<N>exponent`, `spk<N>polarity`, `src<N>exponent` | Exponent w (0..9, decimal) and restrict polarity, per microphone; exponent per source | 1; on; 1 |
 | `delayMode` | Delay | Relative smooth / Relative cross-fade / Absolute Doppler / Absolute cross-fade |
 | `directGain`, `refl1Gain`, `refl2Gain`, `outputGain` | Direct, 1st, 2nd order, output gain | dB |
 | `reflOrder` | Reflections | Off / 1st / 2nd order |
@@ -224,7 +224,7 @@ changing delay), 4.1 (lobes on the pad; microphone setups; the coordinates start
 
 - Per-source parameters, which the shared code did not have, were added (change 2 of section 6): `PluginParameters::perSource`, `getSourceColumns()`, source table columns, file attributes and OSC for sources.
 - The source pattern is the same `(a + (1 - a) cos φ)^w` as the microphones', with `a` per source (`src<N>pattern`, default 1 = omni), the yaw per source (`src<N>yaw`) and one global exponent
-  (`sourcePower`). It is never negative. A free-hand 1-degree directivity curve (j.vimic~'s editor) was not done; the formula covers omni to figure-8.
+  (`src<N>exponent`). It is never negative. A free-hand 1-degree directivity curve (j.vimic~'s editor) was not done; the formula covers omni to figure-8.
 - **Orientation modes**: only static (the yaw parameter). "Center" (always facing the origin) and "follow" (facing the direction of movement; not implemented in j.vimic~ either) are left out. The default
   layout, and "Reset layout", turn every source to face the centre.
 - On the pad: the radiation lobe and an arrow along the yaw for sources with a pattern below 1 (omni sources have no direction).

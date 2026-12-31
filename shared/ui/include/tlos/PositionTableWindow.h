@@ -7,6 +7,7 @@
 #pragma once
 
 #include "tlos/Controls.h"
+#include "tlos/Help.h"
 #include "tlos/SpatialProcessor.h"
 #include "tlos/PositionIO.h"
 
@@ -25,6 +26,7 @@ namespace tlos
     mute, solo and exclude cells are check boxes. Edits go through the parameters (with change gestures), so
     hosts record them; exclude is saved with the session instead. Message thread only. */
 class PositionTable final : public juce::Component,
+                            public HelpProvider,
                             private juce::TableListBoxModel
 {
 public:
@@ -36,7 +38,7 @@ public:
         VirtualSpeakers   ///< The manual virtual speakers: x and y.
     };
 
-    /** Column IDs. The order on screen is: #, X, Y, Spread, the plugin's own columns, Trim, Exclude, Mute, Solo, Group. */
+    /** Column IDs. The order on screen is: #, X, Y, Spread, the plugin's own columns, Trim, Exclude, Test, Mute, Solo, Group. */
     enum Column
     {
         indexColumn = 1,  ///< Row number (1-based), not editable.
@@ -48,7 +50,9 @@ public:
         muteColumn,       ///< Mute switch, a check box (sources and speakers).
         soloColumn,       ///< Solo switch, a check box (sources and speakers).
         excludeColumn,    ///< Exclude from panning, a check box (speakers only).
-        extraColumn       ///< The plugin's own per-channel parameters (SpatialProcessor::getSourceColumns() / getSpeakerColumns()): extraColumn + k is the k-th (zero-based).
+        testColumn,       ///< Test signal on this channel, a button (sources and speakers); usable while the table is locked.
+        extraColumn,      ///< The plugin's own per-channel parameters (SpatialProcessor::getSourceColumns() / getSpeakerColumns()): extraColumn + k is the k-th (zero-based).
+        labelColumn = 100 ///< The channel label, edited as text (not for virtual speakers). Shown right after the number.
     };
 
     static constexpr int kRowHeight = 44;       ///< Height of a row in pixels.
@@ -70,6 +74,9 @@ public:
 
     /** @return The number of rows: the sources or speakers in use, or the manual virtual speakers. */
     int getRowCount() const;
+
+    /** Sets the label of a row's channel (cut to the longest allowed). @param row  Zero-based. @param text  The label. */
+    void setLabelText (int row, const juce::String& text);
 
     /** @return The value in a cell: metres for xColumn, yColumn and spreadColumn (in polar mode degrees for
         xColumn and metres for yColumn, see SpatialProcessor::getCoordinateMode()), dB for trimColumn, and 0 or 1 for
@@ -103,6 +110,12 @@ public:
     /** Sets a cell to a named value in one undo step. @param row  Zero-based row. @param column  The column. @param value  The value. */
     void setPreset (int row, int column, double value);
     /// @}
+
+    /** @return The explanation of the column under `position` (empty outside the columns). @param position  In this component's coordinates. */
+    Help helpAt (juce::Point<int> position) override;
+
+    /** Sets a switch cell (mute, solo, exclude or the test signal) of a row. @param row  Zero-based row. @param column  The column. @param on  The new state. */
+    void setSwitch (int row, int column, bool on);
 
     /** @return The table component, for the tests. */
     juce::TableListBox& getTable() noexcept { return table; }
@@ -140,8 +153,12 @@ private:
     /** Shows the menu of named values of a cell. */
     void showPresetMenu (int row, int column, juce::Component& cell);
 
-    /** Sets a switch cell (mute, solo or exclude) of a row. */
-    void setSwitch (int row, int column, bool on);
+
+    /** @return Whether the rows may be changed: not while their kind is set to View. */
+    bool isEditable() const;
+
+    /** @return The width in pixels of a column. @param columnId  The column. */
+    int widthOf (int columnId) const;
 
     /** @return A number that changes when any displayed value or the row count changes. */
     size_t signature() const;
@@ -193,6 +210,7 @@ public:
     static constexpr int kCoordinateSwitchWidth = 120;   ///< Width of the coordinate switch in pixels.
     static constexpr int kActionButtonWidth = 170;    ///< Width of the speaker action button in pixels.
     static constexpr int kMinVisibleRows = 4; ///< The window can not be made smaller than this many rows.
+    static constexpr int kHelpHeight = 48;    ///< Height of the row with the Hints switch and the explanation in pixels.
 
     /** Creates the content and starts a 10 Hz timer that follows the parameters.
         @param processor  The processor whose parameters are shown and edited.
@@ -201,6 +219,27 @@ public:
 
     /** Stops the timer. */
     ~PositionTableContent() override;
+
+    /** @return The button that tests every channel in turn (Stop while it runs). */
+    juce::TextButton& getTestAllButton() noexcept { return testAllButton; }
+
+    /** @return The row with the Hints switch and the explanation. */
+    HelpBar& getHelpBar() noexcept { return helpBar; }
+
+    /** Explains what is at a position of a control or table (the mouse does so as it moves; nothing while the switch is off).
+        @param component  Something in this window. @param position  In its coordinates. */
+    void explain (juce::Component& component, juce::Point<int> position);
+
+    /** A control was entered: explains it. */
+    void mouseEnter (const juce::MouseEvent& e) override;
+    /** The mouse moved: explains what is there. */
+    void mouseMove (const juce::MouseEvent& e) override;
+
+    /** @return The width the controls would need side by side in one row. */
+    int oneRowWidth() const;
+
+    /** @return Whether the controls take two rows, because one would be wider than the table. */
+    bool hasSecondRow() const;
 
     /** @return The width in pixels that fits the controls and all tables currently shown. */
     int getPreferredWidth() const;
@@ -220,6 +259,12 @@ public:
     /** Called when the preferred width or the number of rows changed, so that the window can adapt. */
     std::function<void()> onLayoutChanged;
 
+    /** Opens the setup menu at the given button; set by the editor, which owns the menu. */
+    std::function<void (juce::Component&)> onSetupMenu;
+
+    /** @return The setup button in the top row. */
+    MenuButton& getSetupButton() noexcept { return setupButton; }
+
     /// @name Access to the parts (used by the tests)
     /// @{
     PositionTable& getMainTable() noexcept { return *mainTable; }                    ///< The sources or speakers table.
@@ -227,7 +272,7 @@ public:
     juce::ComboBox& getCountBox() noexcept { return *countBox; }                     ///< Number of sources or speakers.
     juce::ComboBox& getVirtualModeBox() noexcept { return virtualModeBox; }          ///< Auto / Manual / Off (speakers window).
     juce::TextButton* getActionButton() noexcept { return actionButton.get(); }      ///< The plugin's speaker action (speakers window), or nullptr.
-    const std::vector<std::unique_ptr<juce::ToggleButton>>& getToggles() const noexcept { return toggles; }   ///< The check boxes of global settings in the top row (see SpatialProcessor::getSelectionToggles()).
+    SegmentedSwitch& getEditSwitch() noexcept { return editSwitch; }                 ///< Edit / View (the same setting as in the main window).
     SegmentedSwitch& getCoordinateSwitch() noexcept { return coordinateSwitch; }     ///< x, y / Polar (the same setting as in the main window).
     /// @}
 
@@ -242,6 +287,7 @@ public:
     void paint (juce::Graphics&) override;
 
 private:
+    MenuButton setupButton { "Custom" };   ///< The current setup; opens the menu of setups.
     /** Timer callback. */
     void timerCallback() override { refresh(); }
 
@@ -256,13 +302,15 @@ private:
     juce::Label virtualLabel { {}, "Virtual speakers" };   ///< Caption of the virtual speaker menu (speakers window of a plugin that has virtual speakers).
     juce::ComboBox virtualModeBox;     ///< Auto / Manual / Off (speakers window).
     SegmentedSwitch coordinateSwitch { "Coordinates" };   ///< x, y / Polar (SpatialProcessor::getCoordinateMode()).
-    std::vector<std::unique_ptr<juce::ToggleButton>> toggles;                          ///< The plugin's global settings for this kind (ViMiC: "Restrict polarity (global)" over the microphones).
-    std::vector<std::unique_ptr<juce::ButtonParameterAttachment>> toggleAttachments;   ///< Tie them to their parameters.
+    SegmentedSwitch editSwitch { "Edit or view" };   ///< Whether this kind can be changed; in View the table is locked.
     std::unique_ptr<juce::TextButton> actionButton;   ///< The plugin's action on all speakers (SpatialProcessor::getSpeakerAction()), speakers window only.
 
     std::unique_ptr<PositionTable> mainTable;      ///< Sources or speakers.
     std::unique_ptr<PositionTable> virtualTable;   ///< Manual virtual speakers, only while they can be edited.
 
+    HelpBar helpBar;           ///< The window's Hints switch and the explanation.
+    juce::TextButton testAllButton { "Test all" };   ///< Sends the test signal to every channel in turn.
+    static constexpr int kTestWidth = 80;            ///< Width of that button in pixels.
     int lastRows = 0;          ///< Row count at the last refresh().
     bool syncing = false;      ///< True while the controls are updated from the parameters.
     bool hasVirtualMenu = false;   ///< Whether this window has the virtual speaker menu (the speakers window of a plugin that has virtual speakers).

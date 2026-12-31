@@ -8,6 +8,7 @@
 #include "tlos/Hull.h"
 #include "tlos/Limits.h"
 #include "tlos/Polar.h"
+#include "tlos/TestSignal.h"
 
 #include <cmath>
 #include <cstdio>
@@ -265,6 +266,62 @@ static void testPolar()
         }
 }
 
+/** The test signal: bursts at a fixed level, fades without clicks, and one pass through all channels. */
+static void testTestSignal()
+{
+    constexpr int rate = 48000;
+    const int burst = (int) (tlos::TestSignal::kBurstSeconds * rate);
+    const int period = burst + (int) (tlos::TestSignal::kGapSeconds * rate);
+
+    tlos::TestSignal signal;
+    signal.setSampleRate (rate);
+    CHECK (! signal.isActive());
+    const auto idle = signal.next();
+    CHECK (idle.noise == 0.0f && idle.programme == 1.0f && idle.target.kind == tlos::TestTarget::Kind::None);
+
+    signal.play ({ tlos::TestTarget::Kind::Speaker, 2 });
+    CHECK (signal.isActive() && signal.current().index == 2 && ! signal.isSequence());
+    auto copy = signal;
+    double sum = 0.0, peak = 0.0, gapPeak = 0.0;
+    float previous = 0.0f, programme = 1.0f;
+    for (int i = 0; i < 4 * period; ++i)
+    {
+        const auto s = signal.next();
+        if (i < 100) CHECK (s.noise == copy.next().noise);   // a copy gives the same samples
+        const int at = i % period;
+        if (at > 1000 && at < burst - 1000) sum += (double) s.noise * s.noise;
+        if (at > burst + 100) gapPeak = std::max (gapPeak, (double) std::abs (s.noise));
+        peak = std::max (peak, (double) std::abs (s.noise));
+        CHECK (s.programme <= programme);   // the other audio fades out and stays out
+        programme = s.programme;
+        if (i == 0) CHECK (std::abs (s.noise) < 0.001f);   // starts from silence
+        previous = s.noise;
+    }
+    const double rms = 10.0 * std::log10 (sum / (4.0 * (burst - 2000)));
+    CHECK (std::abs (rms - tlos::TestSignal::kLevelDb) < 2.0);
+    CHECK (peak < 0.5 && gapPeak == 0.0 && programme == 0.0f);
+
+    signal.play ({});
+    for (int i = 0; i < rate / 10; ++i)
+        previous = signal.next().noise;
+    CHECK (previous == 0.0f && ! signal.isActive() && signal.next().programme == 1.0f);
+
+    // All channels: one burst each, in order, then silence.
+    signal.playAll (tlos::TestTarget::Kind::Source, 3);
+    CHECK (signal.isSequence());
+    for (int channel = 0; channel < 3; ++channel)
+    {
+        for (int i = 0; i < period; ++i)
+        {
+            const auto s = signal.next();
+            if (i == burst / 2) CHECK (s.target.index == channel && s.target.kind == tlos::TestTarget::Kind::Source);
+        }
+    }
+    for (int i = 0; i < rate / 10; ++i)
+        signal.next();
+    CHECK (signal.current().kind == tlos::TestTarget::Kind::None && ! signal.isSequence() && ! signal.isActive());
+}
+
 /** Runs all shared core tests. @return 0 if every check passed, otherwise 1. */
 int main()
 {
@@ -274,6 +331,7 @@ int main()
     testHull();
     testOutsideFactor();
     testPolar();
+    testTestSignal();
 
     if (failures == 0)
         std::printf ("All tests passed\n");

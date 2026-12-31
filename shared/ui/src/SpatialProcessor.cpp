@@ -35,7 +35,7 @@ const juce::Identifier kRoomHalf { "roomHalfExtent" };
 /// State property: the CoordinateMode as an integer (0 Cartesian, 1 Polar).
 const juce::Identifier kCoordinateMode { "coordinateMode" };
 /// State property: whether the hints overlay is shown (a bool; off if missing).
-const juce::Identifier kShowHints { "showHints" };
+const juce::Identifier kShowHints[] { "showHints", "showSettingsHints", "showSourcesHints", "showSpeakersHints" };   // by HintsWindow
 /// State property: whether OSC listens.
 const juce::Identifier kOscReceive { "oscReceive" };
 /// State property: the port OSC listens on.
@@ -322,6 +322,21 @@ void SpatialProcessor::setParameterValue (const juce::String& id, float realValu
 
 void SpatialProcessor::resetLayoutToRings (bool resetSources, bool resetSpeakers)
 {
+    // Rings are not a setup: no labels, and nothing that follows the channel count. What a setup switched off is switched on again.
+    if (resetSources)
+    {
+        for (int i = 0; i < kMaxChannels; ++i)
+            if (getLabel (false, i) == "LFE")
+                setParameterValue (params::sourceMuteId (i), 0.0f);
+        forgetSetup (false);
+    }
+    if (resetSpeakers)
+    {
+        if (getSetupName (true) != "Custom")
+            setExcludedSpeakers ({});
+        forgetSetup (true);
+    }
+
     const int n = getActiveSources();
     const int m = getActiveSpeakers();
 
@@ -351,9 +366,14 @@ void SpatialProcessor::layoutWasReset (bool, bool) {}
 void SpatialProcessor::initialiseLayoutIfFirstRun()
 {
     if (! apvts.state.getProperty (kLayoutInitialised, false))
-        resetLayoutToRings();
+    {
+        applyDefaultSetup (false);
+        applyDefaultSetup (true);
+    }
     else
-        refreshLayout();
+        followChannelCount();
+
+    refreshLayout();
 }
 
 bool SpatialProcessor::canEditSources() const
@@ -428,14 +448,103 @@ void SpatialProcessor::setCoordinateMode (CoordinateMode mode)
     apvts.state.setProperty (kCoordinateMode, mode == CoordinateMode::Polar ? 1 : 0, nullptr);
 }
 
-bool SpatialProcessor::getShowHints() const
+std::uint32_t SpatialProcessor::packTest (TestTarget target, bool all) noexcept
 {
-    return (bool) apvts.state.getProperty (kShowHints, false);
+    return (std::uint32_t) target.index | ((std::uint32_t) target.kind << 8) | (all ? 1u << 10 : 0u);
 }
 
-void SpatialProcessor::setShowHints (bool shouldShow)
+void SpatialProcessor::setTestSignal (TestTarget target) noexcept
 {
-    apvts.state.setProperty (kShowHints, shouldShow, nullptr);
+    const std::uint32_t serial = (testRequest.load() >> 16) + 1;
+    testRequest.store ((serial << 16) | packTest (target, false));
+}
+
+void SpatialProcessor::testAll (TestTarget::Kind kind) noexcept
+{
+    const std::uint32_t serial = (testRequest.load() >> 16) + 1;
+    testRequest.store ((serial << 16) | packTest ({ kind, 0 }, true));
+}
+
+TestTarget SpatialProcessor::getTestSignal() const noexcept
+{
+    // Until the audio thread has taken up a request, the request itself is what is shown.
+    const auto request = testRequest.load();
+    const auto packed = testSeen.load() == request ? testPlaying.load() : request;
+    const auto kind = (TestTarget::Kind) ((packed >> 8) & 3u);
+    return kind == TestTarget::Kind::None ? TestTarget {} : TestTarget { kind, (int) (packed & 0xffu) };
+}
+
+bool SpatialProcessor::isTestingAll() const noexcept
+{
+    const auto request = testRequest.load();
+    return ((testSeen.load() == request ? testPlaying.load() : request) & (1u << 10)) != 0;
+}
+
+void SpatialProcessor::beginTestSignal (juce::AudioBuffer<float>& buffer, int numInputs) noexcept
+{
+    const auto request = testRequest.load();
+    if (request != testSeen.load())
+    {
+        testSignal.setSampleRate (getSampleRate());
+        const TestTarget target { (TestTarget::Kind) ((request >> 8) & 3u), (int) (request & 0xffu) };
+        if ((request & (1u << 10)) != 0)
+            testSignal.playAll (target.kind, target.kind == TestTarget::Kind::Source ? getActiveSources() : getActiveSpeakers());
+        else
+            testSignal.play (target);
+        testPlaying.store (packTest (testSignal.current(), testSignal.isSequence()));
+        testSeen.store (request);
+    }
+
+    // A channel that went out of use is no longer tested.
+    const auto current = testSignal.current();
+    if ((current.kind == TestTarget::Kind::Source && current.index >= getActiveSources())
+        || (current.kind == TestTarget::Kind::Speaker && current.index >= getActiveSpeakers()))
+        testSignal.play ({});
+
+    if (! testSignal.isActive())
+        return;
+
+    // A copy reads the same samples as endTestSignal() will.
+    auto signal = testSignal;
+    const int channels = std::min (numInputs, buffer.getNumChannels());
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        const auto sample = signal.next();
+        if (sample.target.kind != TestTarget::Kind::Source)
+            continue;
+        for (int ch = 0; ch < channels; ++ch)
+            buffer.getWritePointer (ch)[i] = buffer.getReadPointer (ch)[i] * sample.programme
+                                             + (ch == sample.target.index ? sample.noise : 0.0f);
+    }
+}
+
+void SpatialProcessor::endTestSignal (juce::AudioBuffer<float>& buffer, int numOutputs) noexcept
+{
+    if (! testSignal.isActive())
+        return;
+
+    const int channels = std::min (numOutputs, buffer.getNumChannels());
+    for (int i = 0; i < buffer.getNumSamples(); ++i)
+    {
+        const auto sample = testSignal.next();
+        if (sample.target.kind != TestTarget::Kind::Speaker)
+            continue;
+        const auto trim = spkTrim[(size_t) sample.target.index]->load();
+        const float noise = sample.noise * juce::Decibels::decibelsToGain (trim);
+        for (int ch = 0; ch < channels; ++ch)
+            buffer.getWritePointer (ch)[i] = buffer.getReadPointer (ch)[i] * sample.programme + (ch == sample.target.index ? noise : 0.0f);
+    }
+    testPlaying.store (packTest (testSignal.current(), testSignal.isSequence()));
+}
+
+bool SpatialProcessor::getShowHints (HintsWindow window) const
+{
+    return (bool) apvts.state.getProperty (kShowHints[(int) window], false);
+}
+
+void SpatialProcessor::setShowHints (bool shouldShow, HintsWindow window)
+{
+    apvts.state.setProperty (kShowHints[(int) window], shouldShow, nullptr);
 }
 
 int SpatialProcessor::getEditorWidth() const

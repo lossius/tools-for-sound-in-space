@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriPanSpeakers version="1" count="2" virtual="auto" name="Stereo" order="10">
+  <!-- Stereo: L and R at -30 and 30 degrees -->
+  <Speaker index=" 1" x=" -2.500" y="  4.330" label="L"/>
+  <Speaker index=" 2" x="  2.500" y="  4.330" label="R"/>
+</TriPanSpeakers>

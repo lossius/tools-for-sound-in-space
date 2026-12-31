@@ -167,6 +167,43 @@ void addPower (const Layout& layout, double azimuth, double weight, std::array<d
 }
 }
 
+std::optional<double> perceivedAzimuth (const Layout& layout, double azimuth) noexcept
+{
+    if (layout.size() == 0 || ! std::isfinite (azimuth))
+        return std::nullopt;
+
+    std::array<double, (size_t) tlos::kMaxGainEntries> power {};
+    addPower (layout, azimuth, 1.0, power);
+
+    double x = 0.0, y = 0.0;
+    for (const auto& e : layout.entries())
+    {
+        const double gain = std::sqrt (power[(size_t) e.speaker]);
+        double ux, uy;
+        direction (e.azimuth, ux, uy);
+        x += gain * ux;
+        y += gain * uy;
+    }
+
+    if (std::hypot (x, y) < 1e-6)
+        return std::nullopt;
+
+    return std::atan2 (-x, y);
+}
+
+double directionalWeight (double distance, double centreRadius) noexcept
+{
+    const double radius = std::isfinite (centreRadius) ? std::max (centreRadius, 0.0) : 0.0;
+
+    if (distance < 1e-9)
+        return 0.0;
+    if (distance >= radius)
+        return 1.0;
+
+    const double f = distance / radius;
+    return f * f * (3.0 - 2.0 * f); // smoothstep
+}
+
 tlos::SourceGains computeGains (const Layout& layout, tlos::Vec2 source, double spread, const VbapSettings& settings) noexcept
 {
     tlos::SourceGains result;
@@ -176,14 +213,7 @@ tlos::SourceGains computeGains (const Layout& layout, tlos::Vec2 source, double 
 
     std::array<double, (size_t) tlos::kMaxGainEntries> power {};
     const double distance = std::hypot (source.x, source.y);
-    const double radius = std::isfinite (settings.centreRadius) ? std::max (settings.centreRadius, 0.0) : 0.0;
-
-    // Weight of the directional panning: 0 at the listener, 1 from the centre radius outwards (smoothstep in between).
-    double directional = 1.0;
-    if (distance < 1e-9)
-        directional = 0.0;
-    else if (distance < radius)
-        directional = (distance / radius) * (distance / radius) * (3.0 - 2.0 * distance / radius);
+    const double directional = directionalWeight (distance, settings.centreRadius);
 
     if (directional > 0.0)
     {

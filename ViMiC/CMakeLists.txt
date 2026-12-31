@@ -50,6 +50,12 @@ source_group("Sources/include" FILES
 tlos_finish_plugin(ViMiC)
 target_link_libraries(ViMiC PUBLIC ViMiCCore)
 
+# The microphone setups are compiled in, like the speaker layouts in the shared UI.
+file(GLOB VIMIC_MICROPHONE_SETUPS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/layouts/microphones/*.xml)
+juce_add_binary_data(ViMiCMicrophoneSetups NAMESPACE microphone_setups HEADER_NAME MicrophoneSetups.h SOURCES ${VIMIC_MICROPHONE_SETUPS})
+set_target_properties(ViMiCMicrophoneSetups PROPERTIES POSITION_INDEPENDENT_CODE TRUE)
+target_link_libraries(ViMiC PRIVATE ViMiCMicrophoneSetups)
+
 # Offline processor tests (no DAW needed)
 add_executable(ViMiCProcessorTests tests/ProcessorTests.cpp)
 target_include_directories(ViMiCProcessorTests PRIVATE Source)
@@ -61,7 +67,7 @@ target_link_libraries(ViMiCProcessorTests
         juce::juce_audio_utils
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
-add_test(NAME ViMiCProcessorTests COMMAND ViMiCProcessorTests "${CMAKE_SOURCE_DIR}/speaker layouts" "${CMAKE_SOURCE_DIR}/microphone setups")
+add_test(NAME ViMiCProcessorTests COMMAND ViMiCProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers" "${CMAKE_SOURCE_DIR}/layouts/microphones")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
 add_executable(ViMiCEditorTests tests/EditorTests.cpp)

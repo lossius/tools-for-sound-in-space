@@ -5,6 +5,7 @@
     @brief Editor tests for DistPan: the shared controls are present or hidden as intended, the pad drags through the
     parameters, the rolloff and blur sliders follow their parameters; optional PNG snapshot (pass an output path as argv[1]). */
 
+#include "../../shared/tests/HelpChecks.h"
 #include "../Source/DistPanParameters.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/PluginProcessor.h"
@@ -12,6 +13,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <iostream>
 
 /** Number of failed checks so far; the exit code of main(). */
 static int failures = 0;
@@ -57,6 +59,8 @@ int main (int argc, char** argv)
     CHECK (p.setBusesLayout (layout));
     p.setPlayConfigDetails (4, 6, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
+    if (p.getSetupName (true) != "Custom" || p.getSetupName (false) != "Custom")
+        p.resetLayoutToRings(); // these tests are written for rings, not for the default setup; a restored state is left alone
 
     std::unique_ptr<DistPanAudioProcessorEditor> editor (static_cast<DistPanAudioProcessorEditor*> (p.createEditor()));
     CHECK (editor != nullptr);
@@ -159,7 +163,8 @@ int main (int argc, char** argv)
     CHECK (! p.isSpeakerExcluded (4));
     {
         auto& speakers = editor->showTableWindow (tlos::io::Kind::Speakers).getContent();
-        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 9);        // #, X, Y, Trim, Mute, Solo, Excl., Weight, Group
+        p.setSpeakersEditable (true);
+        CHECK (speakers.getMainTable().getTable().getHeader().getNumColumns (true) == 11);        // #, X, Y, Trim, Mute, Solo, Excl., Weight, Group
         CHECK (speakers.getMainTable().getValue (1, tlos::PositionTable::extraColumn) == 1.0);
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "0.4") == "0.40");
         CHECK (std::abs (value (p, distpan::params::speakerWeightId (1)) - 0.4f) < 1e-4f);
@@ -167,7 +172,7 @@ int main (int argc, char** argv)
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "-2") == "0.00");
         CHECK (speakers.getMainTable().setValueFromText (1, tlos::PositionTable::extraColumn, "much") == "0.00");   // rubbish is rejected
         setParam (p, distpan::params::speakerWeightId (1), 1.0f);
-        CHECK (editor->showTableWindow (tlos::io::Kind::Sources).getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 8);
+        CHECK (editor->showTableWindow (tlos::io::Kind::Sources).getContent().getMainTable().getTable().getHeader().getNumColumns (true) == 10);
     }
 
     // Links can be switched off, and the pad paints with them on (no crash with many sources and speakers).
@@ -194,6 +199,18 @@ int main (int argc, char** argv)
         juce::PNGImageFormat png;
         CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
         std::printf ("wrote %s\n", out.getFullPathName().toRawUTF8());
+    }
+
+    // With Hints on, every control of the window explains itself.
+    {
+        p.setShowHints (true);
+        editor->syncControls();
+        auto* content = editor->getField().getParentComponent();
+        juce::StringArray missing;
+        tlos::test::findUnexplained (*content, content, &editor->getField(), missing);
+        CHECK (missing.isEmpty());
+        if (! missing.isEmpty())
+            std::cerr << "Without explanation: " << missing.joinIntoString ("; ") << std::endl;
     }
 
     editor.reset();

@@ -5,6 +5,7 @@
     @brief The OSC settings panel. */
 
 #include "tlos/OscSettingsPanel.h"
+#include "tlos/Help.h"
 #include "tlos/LookAndFeel.h"
 
 namespace tlos
@@ -22,6 +23,12 @@ OscSettingsPanel::OscSettingsPanel (SpatialProcessor& p) : processor (p)
     setUpPort (receivePort);
     setUpPort (sendPort);
 
+    receivePort.setTitle ("Receive port");
+    receivePort.setTooltip ("The UDP port that OSC messages are received on. Each instance needs its own.");
+    sendPort.setTitle ("Send port");
+    sendPort.setTooltip ("The UDP port that changes are sent to.");
+    sendHost.setTitle ("Send host");
+    sendHost.setTooltip ("The computer that changes are sent to: a name or an IP address. 127.0.0.1 is this computer.");
     sendHost.setInputRestrictions (253);
     sendHost.onReturnKey = [this] { apply(); };
     sendHost.onFocusLost = [this] { apply(); };
@@ -41,6 +48,9 @@ OscSettingsPanel::OscSettingsPanel (SpatialProcessor& p) : processor (p)
     formatBox.setTooltip ("Which addresses changes are sent with. Incoming messages of both kinds are always understood.");
     formatBox.onChange = [this] { apply(); };
     addAndMakeVisible (formatBox);
+    setHelpTitle (formatBox, "Send as");
+    formatLabel.setTooltip (formatBox.getTooltip());
+    setHelpTitle (formatLabel, "Send as");
     formatLabel.setColour (juce::Label::textColourId, colours::text);
     addAndMakeVisible (formatLabel);
 

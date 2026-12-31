@@ -9,6 +9,7 @@
 #include "tlos/OscControl.h"
 #include "tlos/OscSettingsPanel.h"
 #include "tlos/PositionIO.h"
+#include "tlos/Setups.h"
 #include "tripan/Gains.h"
 
 #include <atomic>
@@ -498,7 +499,7 @@ static void testUnusedSpeakersAreSilentImmediately()
     CHECK (energy > 1.0);
 }
 
-/** The speaker layouts in "speaker layouts/" must import cleanly and give a usable triangulation. */
+/** The speaker layouts in "layouts/speakers/" must import cleanly and give a usable triangulation. */
 static void testSpeakerPresets (const juce::File& dir)
 {
     struct Expected { const char* file; int count; int manualVirtual; }; // manualVirtual 0: the file says virtual="auto"
@@ -508,7 +509,9 @@ static void testSpeakerPresets (const juce::File& dir)
                                   { "Grid-3x3.xml", 9, 0 }, { "Grid-4x4.xml", 16, 0 }, { "Random-16.xml", 16, 0 },
                                   { "Grid-3x3-virtual-centres.xml", 9, 4 }, { "Grid-4x4-virtual-centres.xml", 16, 9 },
                                   { "Corridor-8x2.xml", 16, 0 }, { "Corridor-8x2-virtual-centres.xml", 16, 7 },
-                                  { "Grid-8x8.xml", 64, 0 }, { "Grid-8x8-virtual-centres.xml", 64, 49 } };
+                                  { "Grid-8x8.xml", 64, 0 }, { "Grid-8x8-virtual-centres.xml", 64, 49 },
+                                  { "Stereo.xml", 2, 0 }, { "5.1-film.xml", 6, 0 }, { "7.1-wave.xml", 8, 0 }, { "5.1.4.xml", 10, 0 },
+                                  { "7.1.4.xml", 12, 0 }, { "Irregular-8.xml", 8, 0 } };
 
     CHECK (dir.isDirectory());
     CHECK (dir.findChildFiles (juce::File::findFiles, false, "*.xml").size() == (int) std::size (expected));
@@ -547,7 +550,7 @@ static void testSpeakerPresets (const juce::File& dir)
         CHECK (minDistance > 1.0);
 
         const tripan::Triangulation tri (pts);
-        CHECK (! tri.triangles().empty());
+        CHECK (e.count < 3 || ! tri.triangles().empty());
 
         // A virtual speaker at the centre of a cell: its four nearest real speakers (the corners) are equally far away.
         for (const auto& v : p.getManualVirtualSpeakers())
@@ -1108,7 +1111,8 @@ static void testOutsideFalloff()
     juce::MidiBuffer midi;
     std::mt19937 rng (21);
 
-    // The default speaker ring has radius 5, so the speaker at the front is at (0, 5): a source at (0, 6) is 1 m outside.
+    // The speaker ring has radius 5, so the speaker at the front is at (0, 5): a source at (0, 6) is 1 m outside.
+    p.resetLayoutToRings();
     const auto energyRatioAt = [&] (float x, float y)
     {
         setParam (p, tlos::params::sourceId (0, 'x'), x);
@@ -1824,9 +1828,204 @@ static void testLegacyStateMigration()
     CHECK (c.getSourceGroups() == groups && c.isSpeakerExcluded (7) && c.getManualVirtualSpeakers().size() == 2 && c.getVirtualMode() == tlos::VirtualMode::Manual);
 }
 
+/** Built-in setups, channel labels and the default layout that follows the track's channel count. */
+static void testSetups()
+{
+    const auto raw = [] (TriPanAudioProcessor& p, const juce::String& id) { return p.getValueTreeState().getRawParameterValue (id)->load(); };
+    const auto spk = [&] (TriPanAudioProcessor& p, int i, char axis) { return (double) raw (p, tlos::params::speakerId (i, axis)); };
+    const auto find = [] (TriPanAudioProcessor& p, bool speakers, const juce::String& name)
+    {
+        for (const auto& s : p.getSetups (speakers))
+            if (s.name == name)
+                return std::optional<tlos::setups::Setup> (s);
+        return std::optional<tlos::setups::Setup>();
+    };
+
+    // Every built-in setup has one label per channel, or none.
+    {
+        TriPanAudioProcessor p;
+        const auto all = p.getSetups (true);
+        CHECK (all.size() == 20);   // not the flattened beds with height channels
+        for (const auto& s : all)
+            CHECK (s.name.isNotEmpty() && s.channels > 0 && (s.labels.isEmpty() || s.labels.size() == s.channels));
+        CHECK (p.getSetups (false).size() == 18);   // the virtual-centres variants are not for sources
+    }
+
+    // A new instance starts with the setup for its channel count and follows the track while untouched.
+    {
+        TriPanAudioProcessor p;
+        CHECK (configure (p, 2, 2, 256));
+        CHECK (std::abs (spk (p, 0, 'x') + 2.5) < 0.01 && p.getSetupName (true) == "Stereo" && p.getLabel (true, 0) == "L");
+        CHECK (configure (p, 16, 16, 256));
+        p.followChannelCount();
+        for (int i = 0; i < 16; ++i)
+        {
+            CHECK (std::abs (std::hypot (spk (p, i, 'x'), spk (p, i, 'y')) - 5.0) < 0.01);
+            CHECK (std::hypot (raw (p, tlos::params::sourceId (i, 'x')), raw (p, tlos::params::sourceId (i, 'y'))) > 1.0f);
+        }
+        CHECK (p.getLabel (true, 0).isEmpty() && p.getActiveSpeakers() == 16);
+        CHECK (configure (p, 8, 8, 256));
+        p.followChannelCount();
+        CHECK (p.getSetupName (true) == "Octagon, symmetric" && std::abs (spk (p, 0, 'x') + 1.913) < 0.01);
+    }
+
+    // Once a speaker has been moved nothing follows any more; the sources still do.
+    {
+        TriPanAudioProcessor p;
+        CHECK (configure (p, 2, 2, 256));
+        setParam (p, tlos::params::speakerId (0, 'x'), -1.0f);
+        CHECK (p.getSetupName (true) == "Custom");
+        CHECK (configure (p, 16, 16, 256));
+        p.followChannelCount();
+        CHECK (std::abs (spk (p, 0, 'x') + 1.0) < 0.01 && std::abs (spk (p, 1, 'x') - 2.5) < 0.01);
+        CHECK (std::hypot (raw (p, tlos::params::sourceId (9, 'x')), raw (p, tlos::params::sourceId (9, 'y'))) > 1.0f);
+    }
+
+    // Also a change to a channel that is not in use yet, or to a label, ends the following.
+    {
+        TriPanAudioProcessor p;
+        CHECK (configure (p, 2, 2, 256));
+        setParam (p, tlos::params::speakerId (5, 'x'), 3.0f);
+        p.setLabels (false, { "Vox" });
+        CHECK (configure (p, 8, 8, 256));
+        p.followChannelCount();
+        CHECK (std::abs (spk (p, 5, 'x') - 3.0) < 0.01 && p.getLabel (false, 0) == "Vox");
+    }
+
+    // A session saved without the marker (an earlier version) is never touched.
+    {
+        TriPanAudioProcessor p;
+        CHECK (configure (p, 2, 2, 256));
+        p.resetLayoutToRings();   // rings carry no marker, like an old session
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        TriPanAudioProcessor q;
+        CHECK (configure (q, 8, 8, 256));
+        q.setStateInformation (state.getData(), (int) state.getSize());
+        const auto x = spk (q, 0, 'x'), y = spk (q, 0, 'y');
+        q.followChannelCount();
+        CHECK (juce::exactlyEqual (spk (q, 0, 'x'), x) && juce::exactlyEqual (spk (q, 0, 'y'), y));
+    }
+
+    // Choosing a setup replaces exclusions and labels; one larger than the track says so.
+    {
+        TriPanAudioProcessor p;
+        CHECK (configure (p, 8, 8, 256));
+        tlos::io::ImportReport report;
+        CHECK (p.applySetup (true, *find (p, true, "7.1 (Dolby order)"), report).wasOk());
+        CHECK (p.isSpeakerExcluded (3) && p.getLabel (true, 3) == "LFE" && p.getSetupName (true) == "7.1 (Dolby order)");
+        CHECK (p.applySetup (true, *find (p, true, "Octagon, symmetric"), report).wasOk());
+        CHECK (! p.isSpeakerExcluded (3) && p.getLabel (true, 3).isEmpty());
+        CHECK (p.applySetup (true, *find (p, true, "Quad"), report).wasOk());
+        CHECK (p.getActiveSpeakers() == 4 && p.getLabel (true, 0) == "FL");
+        CHECK (p.applySetup (true, *find (p, true, "3x3 grid"), report).wasOk());
+        CHECK (report.fileCount == 9 && report.speakersSetTo == 0 && p.getActiveSpeakers() <= 8);
+
+        // As a source bed: the LFE is muted, the height channels are not, and the labels are the sources'.
+        CHECK (p.applySetup (false, *find (p, false, "5.1.4 bed"), report).wasOk());
+        CHECK (raw (p, tlos::params::sourceMuteId (3)) > 0.5f && raw (p, tlos::params::sourceMuteId (6)) < 0.5f);
+        CHECK (p.getLabel (false, 3) == "LFE" && p.getSetupName (false) == "5.1.4 bed");
+        CHECK (p.applySetup (false, *find (p, false, "Octagon, symmetric"), report).wasOk());
+        CHECK (raw (p, tlos::params::sourceMuteId (3)) < 0.5f && p.getActiveSources() == 8);
+
+        // Labels are saved with the state and written to files.
+        p.setLabels (true, { "A", "toolong" });
+        CHECK (p.getLabel (true, 0) == "A" && p.getLabel (true, 1) == "tool");
+        juce::MemoryBlock state;
+        p.getStateInformation (state);
+        TriPanAudioProcessor q;
+        q.setStateInformation (state.getData(), (int) state.getSize());
+        CHECK (q.getLabel (true, 0) == "A");
+        const auto xml = tlos::io::toXml (p, tlos::io::Kind::Speakers);
+        CHECK (xml->getChildElement (0)->getStringAttribute ("label") == "A");
+
+        // The computed source arrangements.
+        CHECK (configure (p, 3, 8, 256));
+        p.applyFrontArc();
+        CHECK (raw (p, tlos::params::sourceId (0, 'x')) < -1.0f && std::abs (raw (p, tlos::params::sourceId (1, 'x'))) < 0.01f
+               && raw (p, tlos::params::sourceId (2, 'x')) > 1.0f && p.getSetupName (false) == "Front arc");
+        p.applySourceRing();
+        CHECK (p.getSetupName (false) == "Ring");
+    }
+}
+
+/** The test signal: a speaker test reaches one output only, a source test is panned, both silence the track, and neither is saved. */
+static void testTestSignalOutput()
+{
+    using Kind = tlos::TestTarget::Kind;
+    TriPanAudioProcessor p;
+    CHECK (configure (p, 2, 4, 512));
+    p.resetLayoutToRings();
+    juce::AudioBuffer<float> buf (4, 512);
+    juce::MidiBuffer midi;
+
+    std::array<double, 4> energy {};
+    const auto run = [&] (int blocks)
+    {
+        energy = {};
+        for (int block = 0; block < blocks; ++block)
+        {
+            buf.clear();
+            for (int i = 0; i < 512; ++i) buf.setSample (0, i, 1.0f);   // the track plays on source 1
+            p.processBlock (buf, midi);
+            if (block > 3)   // after the fade of the track
+                for (int ch = 0; ch < 4; ++ch)
+                    energy[(size_t) ch] += channelEnergy (buf, ch);
+        }
+    };
+
+    // A speaker: that output only, whatever mute, solo and exclude say; Trim applies.
+    setParam (p, tlos::params::speakerMuteId (2), 1.0f);
+    p.setSpeakerExcluded (2, true);
+    p.refreshLayout();
+    p.setTestSignal ({ Kind::Speaker, 2 });
+    CHECK (p.getTestSignal() == (tlos::TestTarget { Kind::Speaker, 2 }) && ! p.isTestingAll());
+    run (40);
+    CHECK (energy[2] > 0.1 && energy[0] == 0.0 && energy[1] == 0.0 && energy[3] == 0.0);
+    const double full = energy[2];
+    p.stopTestSignal();
+    run (10);
+    setParam (p, tlos::params::speakerTrimId (2), -20.0f);
+    p.setTestSignal ({ Kind::Speaker, 2 });
+    run (40);
+    CHECK (energy[2] < 0.02 * full && energy[2] > 0.005 * full);
+
+    // Stopping brings the track back.
+    p.stopTestSignal();
+    run (20);
+    CHECK (p.getTestSignal().kind == Kind::None && energy[0] + energy[1] + energy[3] > 100.0);
+
+    // A source: panned like audio, and the track is silent (a constant 1 would give an energy in the thousands).
+    p.setTestSignal ({ Kind::Source, 1 });
+    run (40);
+    const double total = energy[0] + energy[1] + energy[2] + energy[3];
+    CHECK (total > 0.1 && total < 100.0);
+
+    // All speakers, one after the other, then off.
+    p.testAll (Kind::Speaker);
+    CHECK (p.isTestingAll());
+    run (4 * 100);   // 4 channels of one second in blocks of 512
+    CHECK (p.getTestSignal().kind == Kind::None && ! p.isTestingAll());
+    CHECK (energy[0] > 0.1 && energy[1] > 0.1 && energy[2] > 0.001 && energy[3] > 0.1);
+
+    // A channel that goes out of use stops; nothing is saved.
+    p.setTestSignal ({ Kind::Speaker, 3 });
+    run (2);
+    setParam (p, tlos::params::kNumSpeakersId, 3.0f);
+    run (2);
+    CHECK (p.getTestSignal().kind == Kind::None);
+    p.setTestSignal ({ Kind::Speaker, 0 });
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    TriPanAudioProcessor q;
+    q.setStateInformation (state.getData(), (int) state.getSize());
+    CHECK (q.getTestSignal().kind == Kind::None);
+}
+
 /** Runs all processor tests. @param argc,argv  argv[1] is the folder with the speaker layouts. @return 0 if every check passed. */
 int main (int argc, char** argv)
 {
+    testTestSignalOutput();
     juce::ScopedJuceInitialiser_GUI juceInit;
 
     testParameterOrder();
@@ -1856,6 +2055,7 @@ int main (int argc, char** argv)
     testUnchangedSourcesFollowLayoutChanges();
     testSourceSpread();
     testFullSize64x64();
+    testSetups();
 
     if (argc > 1)
     {

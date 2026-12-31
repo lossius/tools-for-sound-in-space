@@ -57,7 +57,7 @@ target_link_libraries(VecPanProcessorTests
         juce::juce_audio_utils
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
-add_test(NAME VecPanProcessorTests COMMAND VecPanProcessorTests "${CMAKE_SOURCE_DIR}/speaker layouts")
+add_test(NAME VecPanProcessorTests COMMAND VecPanProcessorTests "${CMAKE_SOURCE_DIR}/layouts/speakers")
 
 # Editor interaction test; with a path argument it also writes a PNG snapshot of the editor.
 add_executable(VecPanEditorTests tests/EditorTests.cpp)

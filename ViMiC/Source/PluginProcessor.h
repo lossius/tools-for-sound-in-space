@@ -66,21 +66,25 @@ public:
     /** @return The height, yaw, pitch and pattern columns of the source table and files. */
     std::vector<tlos::SpeakerColumn> getSourceColumns() const override;
 
+    /** @return The microphone setups compiled into ViMiC. */
+    juce::StringArray getOutputSetupTexts() const override;
+
+    /** @return The name of the microphone setup a new instance with `channels` outputs starts with, or empty for a ring. */
+    juce::String getDefaultOutputSetup (int channels) const override;
+
+    /** @return 0.5: a source bed stays inside the default room. */
+    double getSourceSetupScale() const override { return 0.5; }
+
+    /** @return The pickup or radiation pattern of one channel, for the tables. */
+    juce::Path getPatternOutline (bool forSpeakers, int index) const override;
+
     /** @return "Microphone". */
     juce::String getOutputNoun() const override { return "Microphone"; }
     /** @return false: ViMiC has no use for the spread of a source. */
     bool usesSpread() const override { return false; }
     /** @return false: the level of ViMiC follows its distance law, not the outside rolloff. */
     bool usesOutsideRolloff() const override { return false; }
-    /** @return "Display": the first section of the settings window is about the pad, not about the room (which has its own section). */
-    /** @return For microphones the global "Restrict polarity (global)" switch, so that it is at hand where the pattern is set. */
-    std::vector<tlos::SelectionToggle> getSelectionToggles (bool forSpeakers) const override
-    {
-        if (! forSpeakers)
-            return {};
-        return { { "Restrict polarity (global)", "Whether a microphone pattern may give anti-phase gains (the rear lobe of a supercardioid or figure-8). This is one setting for every microphone, not for the selection.",
-                   vimic::params::kMicPolarityId } };
-    }
+    /** @return "Room": the title of the card with the pad size and the room dials. */
     juce::String getDisplaySectionTitle() const override { return "Room"; }
     /** @return A pad that shows the whole room of the default size (10 x 10 m) with a metre to spare, so 6 m. */
     double defaultRoomHalfExtent() const override { return 6.0; }
@@ -129,6 +133,9 @@ protected:
     void layoutWasReset (bool sources, bool speakers) override;
 
 private:
+    /** Copies the global exponent and polarity settings of an earlier version, if the restored state has them, to every channel. */
+    void adoptLegacyPatternSettings();
+
     /** The microphones in use at one moment, handed to the audio thread. Never changed after publishing. */
     struct MicSet
     {
@@ -172,6 +179,8 @@ private:
         std::array<float, tlos::kMaxChannels> pattern {};        ///< Pattern of each microphone in the set.
         std::array<float, tlos::kMaxChannels> height {};         ///< Height of each microphone in the set (metres).
         std::array<float, tlos::kMaxChannels> pitch {};          ///< Pitch of each microphone in the set (degrees).
+        std::array<float, tlos::kMaxChannels> exponent {};       ///< Exponent of each microphone in the set.
+        std::array<float, tlos::kMaxChannels> polarity {};       ///< Restriction of polarity of each microphone in the set.
         std::uint64_t setId = 0;                                 ///< Id of the microphone set.
         double sampleRate = 0.0;                                 ///< The sample rate the delays were computed for.
         bool valid = false;                                      ///< False until set once.
@@ -186,6 +195,7 @@ private:
         float pattern = 1.0f;      ///< Source pattern.
         float height = 1.5f;       ///< Source height in metres.
         float pitch = 0.0f;        ///< Source pitch in degrees.
+        float exponent = 1.0f;     ///< Exponent of the source pattern.
         bool valid = false;        ///< False until computed.
     };
 
@@ -218,6 +228,9 @@ private:
     std::array<std::atomic<float>*, tlos::kMaxChannels> srcPitchParam {};    ///< Raw values of the source pitches.
     std::array<std::atomic<float>*, tlos::kMaxChannels> heightParam {};      ///< Raw values of the microphone heights.
     std::array<std::atomic<float>*, tlos::kMaxChannels> pitchParam {};       ///< Raw values of the microphone pitches.
+    std::array<std::atomic<float>*, tlos::kMaxChannels> srcExponentParam {};   ///< Exponent of each source's pattern.
+    std::array<std::atomic<float>*, tlos::kMaxChannels> exponentParam {};      ///< Exponent of each microphone's pattern.
+    std::array<std::atomic<float>*, tlos::kMaxChannels> polarityParam {};      ///< Whether each microphone's polarity is restricted.
 
     // Audio thread only
     double sampleRate = 48000.0;               ///< The sample rate from prepareToPlay().

@@ -90,6 +90,17 @@ juce::Result save (const SpatialProcessor& processor, Kind kind, const juce::Fil
     @return           Success, or an error message describing what is wrong with the file. */
 juce::Result load (SpatialProcessor& processor, Kind kind, const juce::File& file, ImportReport& report);
 
+/** Applies a setup: like load(), but the document may hold speakers where sources are asked for (a multichannel bed), and it replaces the
+    whole state of the channels it lists: exclusions and the plug-in's per-channel values the file does not give go back to their defaults.
+    As sources, a channel labelled LFE is muted and the positions are scaled by SpatialProcessor::getSourceSetupScale().
+    @param processor  The processor whose parameters are written.
+    @param kind       Where to apply it.
+    @param xml        The document.
+    @param report     What was done.
+    @param setCounts  Whether to set "Number of Sources / Speakers" to the setup's size (if the track has that many).
+    @return           Success, or an error message. */
+juce::Result loadSetup (SpatialProcessor& processor, Kind kind, const juce::XmlElement& xml, ImportReport& report, bool setCounts = true);
+
 /** @return The singular word used for the kind in messages ("source" or "speaker"). */
 juce::String describe (Kind);
 }

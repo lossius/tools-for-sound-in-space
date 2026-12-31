@@ -17,7 +17,8 @@ namespace
 {
 constexpr int kPadding = 12;     ///< Space inside the card.
 constexpr int kFieldGap = 6;     ///< Space between fields.
-constexpr int kTitleHeight = 18; ///< Height of the title row.
+constexpr int kTitleHeight = 20; ///< Height of the title row.
+constexpr int kNarrowColumn = 96; ///< Width of the column with the level (and a choice) beside the picture.
 constexpr double kPadPixels = 700.0; ///< Side of the pad in pixels at the base size of the editor.
 
 /** @return The text of `value` with `decimals` decimals and `unit`; a tiny negative number is shown as zero. */
@@ -37,8 +38,8 @@ juce::String dash()
 SelectionPanel::SelectionPanel (SpatialProcessor& owner, FieldComponent& pad)
     : processor (owner), field (pad)
 {
-    setInterceptsMouseClicks (false, true);
-    for (auto* b : { &muteButton, &soloButton })
+    setInterceptsMouseClicks (true, true);
+    for (auto* b : { &muteButton, &soloButton, &testButton })
     {
         b->setClickingTogglesState (false);
         b->setVisible (false);
@@ -48,6 +49,20 @@ SelectionPanel::SelectionPanel (SpatialProcessor& owner, FieldComponent& pad)
     soloButton.setTooltip ("Solo the selection");
     muteButton.onClick = [this] { toggleSwitch (false); };
     soloButton.onClick = [this] { toggleSwitch (true); };
+    testButton.onClick = [this] { toggleTest(); };
+}
+
+void SelectionPanel::toggleTest()
+{
+    if (members().size() != 1)
+        return;
+
+    const TestTarget target { field.selectionHoldsSpeakers() ? TestTarget::Kind::Speaker : TestTarget::Kind::Source, members().front() };
+    if (processor.getTestSignal() == target && ! processor.isTestingAll())
+        processor.stopTestSignal();
+    else
+        processor.setTestSignal (target);
+    refresh();
 }
 
 bool SelectionPanel::allSwitched (bool solo) const
@@ -67,8 +82,16 @@ bool SelectionPanel::allSwitched (bool solo) const
     return true;
 }
 
+bool SelectionPanel::isReadOnly() const
+{
+    return field.selectionHoldsSpeakers() ? ! processor.canEditSpeakers() : ! processor.canEditSources();
+}
+
 void SelectionPanel::toggleSwitch (bool solo)
 {
+    if (isReadOnly())
+        return;
+
     const bool forSpeakers = field.selectionHoldsSpeakers();
     const float target = allSwitched (solo) ? 0.0f : 1.0f;
     std::vector<juce::RangedAudioParameter*> targets;
@@ -102,6 +125,8 @@ juce::RangedAudioParameter* SelectionPanel::parameterFor (const Def& d, bool for
     juce::String id;
     switch (d.kind)
     {
+        case Def::Kind::Azimuth:    // made of both coordinates, see beginEdit() and textFor()
+        case Def::Kind::Distance:   return nullptr;
         case Def::Kind::X:      id = forSpeakers ? params::speakerId (member, 'x') : params::sourceId (member, 'x'); break;
         case Def::Kind::Y:      id = forSpeakers ? params::speakerId (member, 'y') : params::sourceId (member, 'y'); break;
         case Def::Kind::Spread: id = params::spreadId (member); break;
@@ -128,9 +153,18 @@ void SelectionPanel::build (bool forSpeakers)
     const double room = processor.getRoomHalfExtent();
     const double padPerPixel = 2.0 * room / kPadPixels;   // one pixel of dragging is one pixel on the pad
 
-    Def x;  x.kind = Def::Kind::X;  x.title = "X";  x.unit = " m";  x.perPixel = padPerPixel;  defs.push_back (x);
-    Def y;  y.kind = Def::Kind::Y;  y.title = "Y";  y.unit = " m";  y.perPixel = padPerPixel;  defs.push_back (y);
-    // The row of the position is X, Y and the height (a column with the attribute "z"); the rest follows in rows of three (or one row if there are fewer).
+    builtPolar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
+    if (builtPolar)
+    {
+        Def a;  a.kind = Def::Kind::Azimuth;   a.title = "Azimuth";   a.unit = juce::String (juce::CharPointer_UTF8 ("\xc2\xb0"));  a.decimals = 1;  a.perPixel = 1.0;  defs.push_back (a);
+        Def r;  r.kind = Def::Kind::Distance;  r.title = "Distance";  r.unit = " m";  r.perPixel = padPerPixel;  defs.push_back (r);
+    }
+    else
+    {
+        Def x;  x.kind = Def::Kind::X;  x.title = "X";  x.unit = " m";  x.perPixel = padPerPixel;  defs.push_back (x);
+        Def y;  y.kind = Def::Kind::Y;  y.title = "Y";  y.unit = " m";  y.perPixel = padPerPixel;  defs.push_back (y);
+    }
+    // The row of the position is the two coordinates and the height (a column with the attribute "z"); the rest follows in rows of three (or one row if there are fewer).
     const auto columns = forSpeakers ? processor.getSpeakerColumns() : processor.getSourceColumns();
     const auto makeColumn = [&] (int k)
     {
@@ -146,6 +180,12 @@ void SelectionPanel::build (bool forSpeakers)
         d.perPixel = (c.maximum - c.minimum) / 250.0;
         d.isAngle = c.isAngle;
         d.presets = c.presets;
+        d.isChoice = c.isChoice;
+        d.help = c.help;
+        if (d.unit == juce::String (juce::CharPointer_UTF8 (" \xc2\xb0")))
+            d.unit = d.unit.trimStart();
+        if (d.isChoice)
+            d.perPixel = (c.maximum - c.minimum) / 40.0;
         return d;
     };
     int heightColumn = -1;
@@ -154,28 +194,48 @@ void SelectionPanel::build (bool forSpeakers)
             heightColumn = k;
     if (heightColumn >= 0)
         defs.push_back (makeColumn (heightColumn));
-    const size_t firstRowSize = defs.size();
-
     if (! forSpeakers && processor.usesSpread())
     {
         Def s;  s.kind = Def::Kind::Spread;  s.title = "Spread";  s.unit = " m";  s.minimum = 0.0;  s.maximum = params::kMaxSpread;  s.perPixel = padPerPixel;
         defs.push_back (s);
     }
+
+    // With patterns to draw, the plugin's columns describe the pattern (and a choice stands under the trim); otherwise they are levels, beside the trim.
+    const bool patterns = field.hasPatternPictures();
     for (int k = 0; k < (int) columns.size(); ++k)
-        if (k != heightColumn)
-            defs.push_back (makeColumn (k));
+        if (k != heightColumn && ! columns[(size_t) k].isChoice)
+        {
+            auto d = makeColumn (k);
+            d.group = patterns ? Def::Group::Pattern : Def::Group::Level;
+            defs.push_back (d);
+        }
 
     Def trim;  trim.kind = Def::Kind::Trim;  trim.title = "Trim";  trim.unit = " dB";  trim.decimals = 1;
-    trim.minimum = params::kMinTrimDb;  trim.maximum = params::kMaxTrimDb;  trim.perPixel = 0.1;
+    trim.minimum = params::kMinTrimDb;  trim.maximum = params::kMaxTrimDb;  trim.perPixel = 0.1;  trim.group = Def::Group::Level;
     defs.push_back (trim);
 
-    rowSizes.assign (1, (int) firstRowSize);
-    const int rest = (int) (defs.size() - firstRowSize);
-    for (int left = rest; left > 0;)
+    for (int k = 0; k < (int) columns.size(); ++k)
+        if (columns[(size_t) k].isChoice)
+        {
+            auto d = makeColumn (k);
+            d.group = Def::Group::Choice;
+            defs.push_back (d);
+        }
+
+    // What each value means; the plugin explains its own columns.
+    for (auto& d : defs)
     {
-        const int inRow = rest >= 3 ? std::min (3, left) : left;
-        rowSizes.push_back (inRow);
-        left -= inRow;
+        const auto whom = forSpeakers ? processor.getOutputNoun().toLowerCase() : juce::String ("source");
+        switch (d.kind)
+        {
+            case Def::Kind::X:        d.help = "Position across the room in metres: positive is to the right. For several, their centre."; break;
+            case Def::Kind::Y:        d.help = "Position front to back in metres: positive is to the front. For several, their centre."; break;
+            case Def::Kind::Azimuth:  d.help = "Direction from the listener in degrees, counter-clockwise from the front. For several, that of their centre."; break;
+            case Def::Kind::Distance: d.help = "Distance from the listener in metres. For several, that of their centre."; break;
+            case Def::Kind::Spread:   d.help = "How wide the source is, in metres: it is panned as if it filled a circle of this radius."; break;
+            case Def::Kind::Trim:     d.help = "Level of the " + whom + " in decibels, on top of the panning."; break;
+            case Def::Kind::Column:   break;
+        }
     }
 
     for (size_t i = 0; i < defs.size(); ++i)
@@ -187,27 +247,54 @@ void SelectionPanel::build (bool forSpeakers)
         f->onTyped = [this, i] (const juce::String& text) { type (defs[i], text); };
         if (! defs[i].presets.empty())
             f->onMenu = [this, i] { showPresetMenu (i); };
-        f->onHover = [this] (bool inside) { if (onFieldHover) onFieldHover (inside); };
+        f->setTooltip (defs[i].help);
+        setHelpTitle (*f, defs[i].title);
         addAndMakeVisible (*f);
         fields.push_back (std::move (f));
     }
-    toggleAttachments.clear();
-    toggles.clear();
-    for (const auto& t : processor.getSelectionToggles (forSpeakers))
-        if (auto* prm = processor.getValueTreeState().getParameter (t.parameterId))
-        {
-            auto box = std::make_unique<juce::ToggleButton> (t.title);
-            box->setTooltip (t.tooltip);
-            toggleAttachments.push_back (std::make_unique<juce::ButtonParameterAttachment> (*prm, *box, nullptr));
-            addAndMakeVisible (*box);
-            toggles.push_back (std::move (box));
-        }
     resized();
 }
 
-juce::String SelectionPanel::textFor (const Def& d) const
+Vec2 SelectionPanel::centreOf (const std::vector<Vec2>& points) noexcept
+{
+    Vec2 sum;
+    for (const auto& p : points)
+    {
+        sum.x += p.x;
+        sum.y += p.y;
+    }
+
+    const double n = points.empty() ? 1.0 : (double) points.size();
+    return { sum.x / n, sum.y / n };
+}
+
+juce::String SelectionPanel::textFor (const Def& d)
 {
     const bool forSpeakers = field.selectionHoldsSpeakers();
+
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance)
+    {
+        std::vector<Vec2> points;
+        for (const int m : members())
+        {
+            const auto* px = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'x') : params::sourceId (m, 'x'));
+            const auto* py = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'y') : params::sourceId (m, 'y'));
+            if (px != nullptr && py != nullptr)
+                points.push_back ({ (double) px->convertFrom0to1 (px->getValue()), (double) py->convertFrom0to1 (py->getValue()) });
+        }
+        if (points.empty())
+            return dash();
+
+        // Parameters are floats, so a point put at the listener can come back a hair off it: treat that as the listener itself.
+        auto centre = centreOf (points);
+        if (std::hypot (centre.x, centre.y) < 1e-4)
+            centre = {};
+
+        const auto polar = toPolar (centre, lastAzimuth);
+        lastAzimuth = polar.azimuthDegrees;
+        return format (d.kind == Def::Kind::Azimuth ? polar.azimuthDegrees : polar.distance, d.decimals, d.unit);
+    }
+
     std::vector<double> values;
     for (const int m : members())
         if (auto* prm = parameterFor (d, forSpeakers, m))
@@ -227,6 +314,14 @@ juce::String SelectionPanel::textFor (const Def& d) const
     if (d.kind == Def::Kind::X || d.kind == Def::Kind::Y)
         return format (sum / (double) values.size(), d.decimals, d.unit);   // the centre of gravity
 
+    if (d.isChoice)
+    {
+        for (const auto& preset : d.presets)
+            if (std::abs (lowest - preset.value) < 0.5 && std::abs (highest - preset.value) < 0.5)
+                return preset.name;
+        return dash();
+    }
+
     return highest - lowest > std::pow (10.0, -d.decimals) * 0.5 ? dash() : format (lowest, d.decimals, d.unit);
 }
 
@@ -239,21 +334,24 @@ void SelectionPanel::refresh()
     {
         if (! fields.empty())
         {
-            toggleAttachments.clear();
-            toggles.clear();
             fields.clear();
             defs.clear();
             built = false;
         }
         muteButton.setVisible (false);
         soloButton.setVisible (false);
+        testButton.setVisible (false);
+        picture.reset();
+        areas.clear();
+        pictureArea = {};
         subject = "Nothing selected";
         subjectColour = juce::Colours::transparentBlack;
         repaint();
         return;
     }
 
-    if (! built || builtForSpeakers != forSpeakers)
+    const bool polar = processor.getCoordinateMode() == SpatialProcessor::CoordinateMode::Polar;
+    if (! built || builtForSpeakers != forSpeakers || builtPolar != polar)
         build (forSpeakers);
 
     for (size_t i = 0; i < fields.size(); ++i)
@@ -263,7 +361,7 @@ void SelectionPanel::refresh()
 
             // A value that is one of the named ones shows the name after the title.
             juce::String name;
-            if (! defs[i].presets.empty())
+            if (! defs[i].presets.empty() && ! defs[i].isChoice)
             {
                 const auto text = fields[i]->getValueText();
                 for (const auto& preset : defs[i].presets)
@@ -276,6 +374,27 @@ void SelectionPanel::refresh()
     soloButton.setVisible (true);
     muteButton.setToggleState (allSwitched (false), juce::dontSendNotification);
     soloButton.setToggleState (allSwitched (true), juce::dontSendNotification);
+
+    // Testing changes nothing, so it works in View too; it needs one channel.
+    const bool one = selected.size() == 1;
+    const TestTarget target { forSpeakers ? TestTarget::Kind::Speaker : TestTarget::Kind::Source, selected.front() };
+    testButton.setVisible (true);
+    testButton.setEnabled (one);
+    testButton.setToggleState (one && processor.getTestSignal() == target, juce::dontSendNotification);
+    testButton.setTooltip (! one ? "Test signal: select one source or speaker to test it."
+                                 : forSpeakers ? "Test signal: noise bursts to this output only, even if it is muted or excluded. Click again to stop."
+                                               : "Test signal: noise bursts in place of this source's input, panned as usual. Click again to stop.");
+
+    const bool editable = ! isReadOnly();
+    for (auto& f : fields)
+    {
+        if (! editable && f->isTyping())
+            f->cancelTyping();
+        f->setEnabled (editable);
+    }
+    muteButton.setEnabled (editable);
+    soloButton.setEnabled (editable);
+    picture = field.getPatternPicture (forSpeakers, selected);
 
     // The line at the top right.
     const auto noun = forSpeakers ? processor.getOutputNoun().toLowerCase() : juce::String ("source");
@@ -291,6 +410,8 @@ void SelectionPanel::refresh()
     if (count == 1)
     {
         text = (forSpeakers ? processor.getOutputNoun() : juce::String ("Source")) + " " + juce::String (selected.front() + 1);
+        if (const auto label = processor.getLabel (forSpeakers, selected.front()); label.isNotEmpty())
+            text << juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 ")) << label;
         if (! forSpeakers)
             subjectColour = FieldComponent::sourceColour (selected.front(), groups);
     }
@@ -298,6 +419,9 @@ void SelectionPanel::refresh()
         text = "Group G" + juce::String (id) + ", " + juce::String (count) + " " + noun + "s";
     else
         text = juce::String (count) + " " + noun + "s";
+
+    if (! editable)
+        text << juce::String (juce::CharPointer_UTF8 (" \xc2\xb7 View only"));
 
     if (text != subject)
     {
@@ -321,6 +445,8 @@ void SelectionPanel::paint (juce::Graphics& g)
     g.drawText ("SELECTION", area, juce::Justification::centredLeft);
 
     auto right = area;
+    if (! fields.empty())
+        right.removeFromRight (3 * LetterButton::kWidth + 2 * 4 + 8);   // Test, Mute and Solo
     g.setFont (uiFont (12.0f));
     const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (12.0f), subject)) + 2;
     g.setColour (fields.empty() ? colours::muted : colours::text);
@@ -330,45 +456,190 @@ void SelectionPanel::paint (juce::Graphics& g)
         g.setColour (subjectColour);
         g.fillEllipse (right.removeFromRight (16).toFloat().withSizeKeepingCentre (10.0f, 10.0f));
     }
+
+    g.setColour (colours::inset);
+    for (const auto& a : areas)
+        g.fillRoundedRectangle (a.toFloat(), 8.0f);
+
+    if (! pictureArea.isEmpty())
+    {
+        g.setColour (colours::inset);
+        g.fillRoundedRectangle (pictureArea.toFloat(), 8.0f);
+        g.setColour (colours::muted);
+        g.setFont (uiFont (11.0f));
+        g.drawText ("Top view", pictureArea.reduced (8, 5), juce::Justification::topLeft);
+        if (! isReadOnly())
+            g.drawText ("drag to turn", pictureArea.reduced (8, 5), juce::Justification::bottomRight);
+    }
+
+    if (picture && ! pictureArea.isEmpty())
+    {
+        // A top view with the front up: a circle for a gain of 1, crossed lines, the pattern and where it points.
+        const auto box = pictureArea.toFloat();
+        const auto centre = box.getCentre();
+        const float radius = 0.5f * std::min (box.getWidth(), box.getHeight()) - 7.0f;
+        g.setColour (colours::geometry);
+        g.drawEllipse (juce::Rectangle<float> (2.0f * radius, 2.0f * radius).withCentre (centre), 1.0f);
+        g.drawLine (centre.x - radius, centre.y, centre.x + radius, centre.y, 1.0f);
+        g.drawLine (centre.x, centre.y - radius, centre.x, centre.y + radius, 1.0f);
+
+        const auto place = juce::AffineTransform::scale (radius).translated (centre.x, centre.y);
+        auto outline = picture->outline;
+        outline.applyTransform (place);
+        g.setColour (picture->colour.withAlpha (0.16f));
+        g.fillPath (outline);
+        g.setColour (picture->colour);
+        g.strokePath (outline, juce::PathStrokeType (1.2f));
+        if (picture->hasAxis)
+        {
+            auto end = picture->axis;
+            place.transformPoint (end.x, end.y);
+            g.drawLine ({ centre, end }, 1.5f);
+        }
+        g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (centre));
+    }
+}
+
+Help SelectionPanel::helpAt (juce::Point<int> position)
+{
+    if (! picture.has_value() || ! pictureArea.contains (position))
+        return {};
+
+    return { this, pictureArea, "Top view", "The pattern and its direction, seen from above. Drag round the middle to turn the selection." };
 }
 
 void SelectionPanel::resized()
 {
     auto area = getLocalBounds().reduced (kPadding);
-    area.removeFromTop (kTitleHeight + 8);
-    size_t next = 0;
-    for (size_t row = 0; row < rowSizes.size() && next < fields.size(); ++row)
+    auto title = area.removeFromTop (kTitleHeight);
+    soloButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    title.removeFromRight (4);
+    muteButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    title.removeFromRight (4);
+    testButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    area.removeFromTop (8);
+
+    areas.clear();
+    pictureArea = {};
+    if (fields.empty())
+        return;
+
+    const auto indicesOf = [this] (Def::Group group)
     {
-        const int inRow = rowSizes[row];
-        const int width = (area.getWidth() - (inRow - 1) * kFieldGap) / std::max (1, inRow);
-        for (int col = 0; col < inRow && next < fields.size(); ++col)
-            fields[next++]->setBounds (area.getX() + col * (width + kFieldGap), area.getY() + (int) row * (ScrubField::kHeight + kFieldGap), width, ScrubField::kHeight);
+        std::vector<size_t> found;
+        for (size_t i = 0; i < defs.size() && i < fields.size(); ++i)
+            if (defs[i].group == group)
+                found.push_back (i);
+        return found;
+    };
+
+    // A row of fields in one grey area: each a third of the card wide, or less if more than three share it.
+    const int third = area.getWidth() / 3;
+    const auto placeRow = [this, &area, third] (const std::vector<size_t>& row)
+    {
+        if (row.empty())
+            return;
+        const int count = (int) row.size();
+        const int width = count > 3 ? area.getWidth() / count : third;
+        auto strip = area.removeFromTop (ScrubField::kHeight);
+        area.removeFromTop (kFieldGap);
+        areas.push_back (strip.withWidth (count >= 3 ? area.getWidth() : width * count));
+        for (const size_t i : row)
+            fields[i]->setBounds (strip.removeFromLeft (width));
+    };
+
+    placeRow (indicesOf (Def::Group::Position));
+    placeRow (indicesOf (Def::Group::Pattern));
+
+    if (! field.hasPatternPictures())
+    {
+        placeRow (indicesOf (Def::Group::Level));
+        return;
     }
 
-    // Mute and Solo at the bottom of the card.
-    auto buttons = area.removeFromBottom (30);
-    area.removeFromBottom (kFieldGap);
-    for (auto& box : toggles)
+    // The trim (and under it a choice) in a narrow column, the picture beside them.
+    auto column = area.removeFromLeft (kNarrowColumn);
+    area.removeFromLeft (kFieldGap);
+    pictureArea = area;
+    const int height = (column.getHeight() - kFieldGap) / 2;
+    auto below = indicesOf (Def::Group::Level);
+    for (const size_t i : indicesOf (Def::Group::Choice))
+        below.push_back (i);
+    for (const size_t i : below)
     {
-        box->setBounds (area.removeFromBottom (24));
-        area.removeFromBottom (2);
+        auto box = column.removeFromTop (height);
+        column.removeFromTop (kFieldGap);
+        areas.push_back (box);
+        fields[i]->setBounds (box.withSizeKeepingCentre (box.getWidth(), ScrubField::kHeight));
     }
-    const int half = (buttons.getWidth() - kFieldGap) / 2;
-    muteButton.setBounds (buttons.removeFromLeft (half));
-    buttons.removeFromLeft (kFieldGap);
-    soloButton.setBounds (buttons.removeFromLeft (half));
+}
+
+int SelectionPanel::yawField() const noexcept
+{
+    const auto columns = builtForSpeakers ? processor.getSpeakerColumns() : processor.getSourceColumns();
+    for (size_t i = 0; i < defs.size(); ++i)
+        if (defs[i].kind == Def::Kind::Column && defs[i].isAngle && defs[i].column < (int) columns.size() && columns[(size_t) defs[i].column].attribute == "yaw")
+            return (int) i;
+    return -1;
+}
+
+double SelectionPanel::angleRound (juce::Point<float> position) const noexcept
+{
+    const auto centre = pictureArea.toFloat().getCentre();
+    return std::atan2 ((double) (centre.y - position.y), (double) (position.x - centre.x));
+}
+
+void SelectionPanel::mouseDown (const juce::MouseEvent& e)
+{
+    const int yaw = yawField();
+    if (yaw < 0 || isReadOnly() || e.mods.isPopupMenu() || ! pictureArea.contains (e.getPosition()))
+        return;
+
+    turning = true;
+    turned = 0.0;
+    turnAngle = angleRound (e.position);
+    beginEdit (defs[(size_t) yaw]);
+}
+
+void SelectionPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    const int yaw = yawField();
+    if (! turning || yaw < 0)
+        return;
+
+    const double now = angleRound (e.position);
+    turned += juce::radiansToDegrees (std::remainder (now - turnAngle, juce::MathConstants<double>::twoPi));
+    turnAngle = now;
+    scrub (defs[(size_t) yaw], turned / defs[(size_t) yaw].perPixel);
+    refresh();
+}
+
+void SelectionPanel::mouseUp (const juce::MouseEvent&)
+{
+    if (! turning)
+        return;
+
+    turning = false;
+    endEdit();
+}
+
+void SelectionPanel::mouseMove (const juce::MouseEvent& e)
+{
+    const bool turnable = yawField() >= 0 && ! isReadOnly() && pictureArea.contains (e.getPosition());
+    setMouseCursor (turnable ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
 }
 
 void SelectionPanel::showPresetMenu (size_t fieldIndex)
 {
-    if (fieldIndex >= defs.size())
+    if (fieldIndex >= defs.size() || isReadOnly())
         return;
 
     const auto& d = defs[fieldIndex];
     const auto current = fields[fieldIndex]->getTitleSuffix();
     juce::PopupMenu menu;
     for (size_t k = 0; k < d.presets.size(); ++k)
-        menu.addItem ((int) k + 1, d.presets[k].name + "   " + juce::String (d.presets[k].value, 2), true, d.presets[k].name == current);
+        menu.addItem ((int) k + 1, d.isChoice ? d.presets[k].name : d.presets[k].name + "   " + juce::String (d.presets[k].value, 2), true,
+                      d.presets[k].name == (d.isChoice ? fields[fieldIndex]->getValueText() : current));
 
     menu.setLookAndFeel (&getLookAndFeel());
     juce::Component::SafePointer<SelectionPanel> safe (this);
@@ -385,7 +656,29 @@ void SelectionPanel::showPresetMenu (size_t fieldIndex)
 void SelectionPanel::beginEdit (const Def& d)
 {
     edit = {};
+    edit.startAzimuth = lastAzimuth;
+    if (isReadOnly())
+        return;   // nothing to change: scrub() and type() then find no parameters
+
     const bool forSpeakers = field.selectionHoldsSpeakers();
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance) // both coordinates of every member change
+    {
+        for (const int m : members())
+        {
+            auto* px = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'x') : params::sourceId (m, 'x'));
+            auto* py = processor.getValueTreeState().getParameter (forSpeakers ? params::speakerId (m, 'y') : params::sourceId (m, 'y'));
+            if (px == nullptr || py == nullptr)
+                continue;
+
+            edit.parameters.push_back (px);
+            edit.yParameters.push_back (py);
+            edit.startPoints.push_back ({ (double) px->convertFrom0to1 (px->getValue()), (double) py->convertFrom0to1 (py->getValue()) });
+            px->beginChangeGesture();
+            py->beginChangeGesture();
+        }
+        return;
+    }
+
     for (const int m : members())
         if (auto* prm = parameterFor (d, forSpeakers, m))
         {
@@ -410,6 +703,20 @@ void SelectionPanel::write (const std::vector<double>& values)
         edit.parameters[i]->setValueNotifyingHost (edit.parameters[i]->convertTo0to1 ((float) values[i]));
 }
 
+void SelectionPanel::moveCentreTo (Polar wanted)
+{
+    lastAzimuth = wrapAzimuth (wanted.azimuthDegrees);
+    const auto centre = centreOf (edit.startPoints);
+    const auto target = fromPolar (lastAzimuth, wanted.distance);
+    const auto t = clampTranslation (edit.startPoints, { target.x - centre.x, target.y - centre.y }, processor.getRoomHalfExtent());
+
+    for (size_t i = 0; i < edit.startPoints.size(); ++i)
+    {
+        edit.parameters[i]->setValueNotifyingHost (edit.parameters[i]->convertTo0to1 ((float) (edit.startPoints[i].x + t.x)));
+        edit.yParameters[i]->setValueNotifyingHost (edit.yParameters[i]->convertTo0to1 ((float) (edit.startPoints[i].y + t.y)));
+    }
+}
+
 void SelectionPanel::scrub (const Def& d, double pixelsUp)
 {
     if (edit.parameters.empty())
@@ -417,6 +724,18 @@ void SelectionPanel::scrub (const Def& d, double pixelsUp)
 
     const double delta = pixelsUp * d.perPixel;
     std::vector<double> values;
+
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance)
+    {
+        // Relative to the press, so that a drag down to the listener and up again keeps the direction.
+        auto polar = toPolar (centreOf (edit.startPoints), edit.startAzimuth);
+        if (d.kind == Def::Kind::Azimuth)
+            polar.azimuthDegrees += delta;
+        else
+            polar.distance = std::max (0.0, polar.distance + delta);
+        moveCentreTo (polar);
+        return;
+    }
 
     if (d.kind == Def::Kind::X || d.kind == Def::Kind::Y)
     {
@@ -435,7 +754,7 @@ void SelectionPanel::scrub (const Def& d, double pixelsUp)
                 while (v > d.maximum) v -= turn;
                 while (v < d.minimum) v += turn;
             }
-            values.push_back (juce::jlimit (d.minimum, d.maximum, v));
+            values.push_back (juce::jlimit (d.minimum, d.maximum, d.isChoice ? std::round (v) : v));
         }
     }
 
@@ -445,6 +764,8 @@ void SelectionPanel::scrub (const Def& d, double pixelsUp)
 void SelectionPanel::endEdit()
 {
     for (auto* prm : edit.parameters)
+        prm->endChangeGesture();
+    for (auto* prm : edit.yParameters)
         prm->endChangeGesture();
     edit = {};
     refresh();
@@ -456,9 +777,21 @@ void SelectionPanel::type (const Def& d, const juce::String& text)
     if (trimmed.isEmpty() || ! trimmed.containsOnly ("0123456789.,-+eE "))
         return;   // not a number
 
+    if (isReadOnly())
+        return;
+
     const double typed = trimmed.replaceCharacter (',', '.').getDoubleValue();
     beginEdit (d);
     std::vector<double> values;
+    if (d.kind == Def::Kind::Azimuth || d.kind == Def::Kind::Distance)
+    {
+        auto polar = toPolar (centreOf (edit.startPoints), edit.startAzimuth);
+        (d.kind == Def::Kind::Azimuth ? polar.azimuthDegrees : polar.distance) = d.kind == Def::Kind::Azimuth ? typed : std::max (0.0, typed);
+        if (! edit.parameters.empty())
+            moveCentreTo (polar);
+        endEdit();
+        return;
+    }
     if (d.kind == Def::Kind::X || d.kind == Def::Kind::Y)
     {
         const double centre = [&]

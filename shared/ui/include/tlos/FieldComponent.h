@@ -22,6 +22,16 @@
 namespace tlos
 {
 
+/** A small top view of the directional pattern of what is selected, for the Selection card: in units where 1 is the reach of a gain of 1,
+    around (0, 0), with up the screen as the front. */
+struct PatternPicture
+{
+    juce::Path outline;            ///< The pattern, already turned to its orientation.
+    bool hasAxis = false;          ///< Whether it points somewhere (an omnidirectional one does not).
+    juce::Point<float> axis;       ///< The end of the line from the middle that shows where it points.
+    juce::Colour colour;           ///< Colour of the outline, its tint and the line.
+};
+
 /** Top-down view of the plane: speakers (squares), sources (circles), the links from each source to the
     speakers it feeds, and whatever the plugin draws underneath (TriPan: the triangulation). Handles can be dragged.
 
@@ -84,7 +94,7 @@ public:
     static constexpr float kSourceMeterRangeDb = 60.0f;
 
     /** Range of a speaker's level meter in dB below full scale (-36..0 dB): shorter, so that small differences between speakers show. */
-    static constexpr float kSpeakerMeterRangeDb = 36.0f;
+    static constexpr float kSpeakerMeterRangeDb = 60.0f;
 
     /** Side of a speaker's square, in pixels: speakers are squares and sources are discs, so the shape tells them apart. */
     static constexpr float kSpeakerSide = 19.0f;
@@ -196,12 +206,16 @@ public:
     /// @}
 
     /** Zoom. The full view shows the whole room (+-10 m by default, see SpatialProcessor::getRoomHalfExtent());
-        it comes back by itself when the room size is changed. Zoom in moves a step towards the area that
-        contains all speakers in use (and stops there); zoom out moves a step back towards the full
-        view. The view is fixed once set, so it does not shift while speakers are dragged. */
+        it comes back by itself when the room size is changed. Zoom in moves a step closer (towards the area that
+        contains all speakers in use, and on from there, down to +-2 m); zoom out moves a step back towards the full
+        view; focus() goes straight to the area of the speakers. The view is fixed once set, so it does not shift while speakers are dragged. */
     void zoomIn();
     /** @copydoc zoomIn() */
     void zoomOut();
+    /** Shows the area that contains all speakers in use, in one step. */
+    void focus();
+    /** @return Whether focus() would change the view. */
+    bool canFocus() const;
     /** @return Whether zoomIn() would change the view. */
     bool canZoomIn() const;
     /** @return Whether zoomOut() would change the view. */
@@ -248,6 +262,8 @@ public:
     /// @{
     /** Toggles the mute switch of a source or speaker (inside a change gesture). Virtual speakers have none. */
     void toggleMute (const Handle& handle);
+    /** Sends the test signal to a source or speaker, or stops it if it is already there. @param handle  The handle. */
+    void toggleTest (const Handle& handle);
     /** Toggles the solo switch of a source or speaker (inside a change gesture). Virtual speakers have none. */
     void toggleSolo (const Handle& handle);
     /** Toggles whether speaker `index` (zero-based) is excluded from the panning. */
@@ -275,6 +291,18 @@ public:
     /** @return What the Hints pane should show: the source or speaker under the mouse (or being dragged), with its name,
         group and position, and what can be done with it; otherwise what can be done on the pad. */
     Hint getHint() const;
+
+    /** @return Whether the plugin has directional patterns that the Selection card can draw. */
+    virtual bool hasPatternPictures() const { return false; }
+
+    /** @return The picture of the pattern of the members, or nothing if they differ (or there is none).
+        @param ofSpeakers  Whether the members are speakers (else sources).
+        @param members     Their indices. */
+    virtual std::optional<PatternPicture> getPatternPicture (bool ofSpeakers, const std::vector<int>& members) const
+    {
+        juce::ignoreUnused (ofSpeakers, members);
+        return std::nullopt;
+    }
 
     /** Called when the handle under the mouse changed or one is being dragged (message thread). */
     std::function<void()> onHintChanged;
@@ -314,6 +342,14 @@ protected:
     /** Hook: the speakers a source at `position` with the given spread feeds and their gains (indexed by output
         channel), drawn as links when "Links" is on in the Show menu. The default returns no speakers (no links). */
     virtual SourceGains getLinkGains (int source, Vec2 position, double spread) const;
+
+    /** Hook: what else to draw for a source in focus (hovered or dragged, with its group) while "Links" is on in the Show menu, over the
+        links and under the speakers and sources. Not called for a silenced source. The default draws nothing.
+        @param g         The graphics context.
+        @param position  The source's position in metres.
+        @param spread    Its spread in metres.
+        @param colour    The colour it is drawn in. */
+    virtual void paintSourceFocus (juce::Graphics& g, Vec2 position, double spread, juce::Colour colour) const;
 
     /** True if the disc of a fed speaker is drawn lighter. False where every source feeds every speaker, so that
         lighting them says nothing. */

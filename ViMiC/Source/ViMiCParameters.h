@@ -22,9 +22,6 @@ inline const juce::String kDistanceLawId { "distanceLaw" };       ///< Distance 
 inline const juce::String kDistancePowerId { "distancePower" };   ///< The exponent q of the inverse law.
 inline const juce::String kDistanceDbId { "distanceDb" };         ///< The decrease in dB per metre of the exponential law.
 inline const juce::String kMinDistanceId { "minDistance" };       ///< The shortest distance that counts, in metres.
-inline const juce::String kMicPowerId { "micPower" };             ///< The exponent w of the microphone pattern.
-inline const juce::String kMicPolarityId { "micPolarity" };       ///< Whether the pattern may not give anti-phase gains.
-inline const juce::String kSourcePowerId { "sourcePower" };       ///< The exponent of the sources' radiation pattern.
 inline const juce::String kDelayModeId { "delayMode" };           ///< The delay mode: relative or absolute delays, rendered smoothly or by cross-fades (see DelayMode).
 inline const juce::String kFadeThresholdId { "fadeThreshold" };   ///< Cross-fade: how far a delay has to be from the one in use, in milliseconds, before it fades to the new one.
 inline const juce::String kFadeTimeId { "fadeTime" };             ///< Cross-fade: how long a fade takes, in milliseconds.
@@ -46,7 +43,7 @@ inline const juce::String kMidHighId { "absorbMidHigh" };         ///< Crossover
 /** The model parameters in the order they are listed (and in which the processor reads them). */
 enum Global : size_t
 {
-    Law, Power, Db, MinDistance, MicPower, Polarity, SourcePower, DelayModeIndex, FadeThreshold, FadeTime, Temperature, DirectGain, OutputGain,
+    Law, Power, Db, MinDistance, DelayModeIndex, FadeThreshold, FadeTime, Temperature, DirectGain, OutputGain,
     RoomWidth, RoomDepth, RoomHeight, ReflOrder, Refl1Gain, Refl2Gain, RenderThreshold,
     /** The first parameter that only changes the filters of the reflections (from here on, a change does not change any path). */
     FilterFirst,
@@ -100,6 +97,20 @@ inline juce::String srcPitchId (int index) { return "src" + juce::String (index 
 inline juce::String micHeightId (int index) { return "spk" + juce::String (index + 1) + "height"; }
 /** @return The ID of the pitch (elevation of the axis in degrees, positive upwards) of microphone `index` (zero-based), for example "spk1pitch". */
 inline juce::String micPitchId (int index) { return "spk" + juce::String (index + 1) + "pitch"; }
+/** @return The ID of the exponent of the radiation pattern of source `index` (zero-based), for example "src1exponent". */
+inline juce::String srcExponentId (int index) { return "src" + juce::String (index + 1) + "exponent"; }
+/** @return The ID of the exponent of the pattern of microphone `index` (zero-based), for example "spk1exponent". */
+inline juce::String micExponentId (int index) { return "spk" + juce::String (index + 1) + "exponent"; }
+/** @return The ID of the restriction of polarity of microphone `index` (zero-based), for example "spk1polarity": on = no anti-phase gains. */
+inline juce::String micPolarityId (int index) { return "spk" + juce::String (index + 1) + "polarity"; }
+/** The largest exponent of a pattern. */
+inline constexpr float kMaxExponent = 9.0f;
+/** The IDs of the global settings that earlier versions had; their values are copied to every channel when such a session is loaded. */
+inline constexpr const char* kLegacyMicPower = "micPower";
+/** See kLegacyMicPower. */
+inline constexpr const char* kLegacyMicPolarity = "micPolarity";
+/** See kLegacyMicPower. */
+inline constexpr const char* kLegacySourcePower = "sourcePower";
 /** Default height of sources and microphones in metres. */
 inline constexpr float kDefaultHeight = 1.5f;
 /** @return The ID of the pattern ratio `a` (1 omni, 0.5 cardioid, 0 figure-8) of microphone `index` (zero-based), for example "spk1pattern". */
@@ -144,9 +155,6 @@ inline tlos::params::PluginParameters createParameters()
     g.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kDistancePowerId, 1 }, "Distance Exponent", NormalisableRange<float> (0.0f, 9.0f), 1.0f));
     g.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kDistanceDbId, 1 }, "Distance Decrease", NormalisableRange<float> (0.0f, 60.0f), 6.0f, juce::AudioParameterFloatAttributes().withLabel ("dB/m")));
     g.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kMinDistanceId, 1 }, "Minimum Distance", NormalisableRange<float> (0.1f, 10.0f), 1.0f, juce::AudioParameterFloatAttributes().withLabel ("m")));
-    g.push_back (std::make_unique<juce::AudioParameterInt> (ParameterID { kMicPowerId, 1 }, "Microphone Exponent", 0, 9, 1));
-    g.push_back (std::make_unique<juce::AudioParameterBool> (ParameterID { kMicPolarityId, 1 }, "Restrict Polarity", true));
-    g.push_back (std::make_unique<juce::AudioParameterInt> (ParameterID { kSourcePowerId, 1 }, "Source Exponent", 0, 9, 1));
     g.push_back (std::make_unique<juce::AudioParameterChoice> (ParameterID { kDelayModeId, 1 }, "Delay", juce::StringArray { "Relative, smooth", "Relative, cross-fade", "Absolute, Doppler", "Absolute, cross-fade" }, 0));
     g.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kFadeThresholdId, 1 }, "Fade Threshold", NormalisableRange<float> (0.02f, 10.0f, 0.0f, 0.4f), 0.5f, juce::AudioParameterFloatAttributes().withLabel ("ms")));
     g.push_back (std::make_unique<AudioParameterFloat> (ParameterID { kFadeTimeId, 1 }, "Fade Time", NormalisableRange<float> (5.0f, 500.0f, 0.0f, 0.5f), 50.0f, juce::AudioParameterFloatAttributes().withLabel ("ms")));
@@ -192,10 +200,13 @@ inline tlos::params::PluginParameters createParameters()
         parameters.perSource.push_back (yaw (srcYawId (i), "Source " + n + " Yaw"));
         parameters.perSource.push_back (pitch (srcPitchId (i), "Source " + n + " Pitch"));
         parameters.perSource.push_back (std::make_unique<AudioParameterFloat> (ParameterID { srcPatternId (i), 1 }, "Source " + n + " Pattern", NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+        parameters.perSource.push_back (std::make_unique<AudioParameterFloat> (ParameterID { srcExponentId (i), 1 }, "Source " + n + " Exponent", NormalisableRange<float> (0.0f, kMaxExponent), 1.0f));
         parameters.perSpeaker.push_back (height (micHeightId (i), "Microphone " + n + " Height"));
         parameters.perSpeaker.push_back (yaw (micYawId (i), "Microphone " + n + " Yaw"));
         parameters.perSpeaker.push_back (pitch (micPitchId (i), "Microphone " + n + " Pitch"));
         parameters.perSpeaker.push_back (std::make_unique<AudioParameterFloat> (ParameterID { micPatternId (i), 1 }, "Microphone " + n + " Pattern", NormalisableRange<float> (0.0f, 1.0f), 0.5f));
+        parameters.perSpeaker.push_back (std::make_unique<AudioParameterFloat> (ParameterID { micExponentId (i), 1 }, "Microphone " + n + " Exponent", NormalisableRange<float> (0.0f, kMaxExponent), 1.0f));
+        parameters.perSpeaker.push_back (std::make_unique<juce::AudioParameterBool> (ParameterID { micPolarityId (i), 1 }, "Microphone " + n + " Restrict Polarity", true));
     }
 
     return parameters;

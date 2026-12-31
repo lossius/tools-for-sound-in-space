@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "tlos/TestSignal.h"
+#include "tlos/Setups.h"
 #include "tlos/Groups.h"
 #include "tlos/Limits.h"
 #include "tlos/OscControl.h"
@@ -23,6 +25,11 @@
 
 namespace tlos
 {
+namespace io
+{
+struct ImportReport;
+}
+
 /** Where the virtual (imaginary) speakers come from.
     Auto: found from the speaker layout by the plugin. Manual: the user's own list.
     Off: none, only the real speakers are used. */
@@ -61,15 +68,8 @@ struct SpeakerColumn
     };
     std::vector<Preset> presets;                  ///< Named values the Selection card offers in a menu next to the number (which can still be set freely). Empty = none.
     bool isElevation = false;                     ///< An angle of tilt in degrees, positive up (ViMiC's pitch): the table draws a dial for it.
-};
-
-/** A global on/off setting of the panning method that the Selection card shows for one kind of selection, because it changes how that kind behaves
-    (ViMiC: "Restrict polarity (global)" for microphones). It is one host parameter, shared by everything, and the title says so. */
-struct SelectionToggle
-{
-    juce::String title;        ///< Text of the check box, for example "Restrict polarity (global)".
-    juce::String tooltip;      ///< Tooltip.
-    juce::String parameterId;  ///< The bool parameter it switches.
+    bool isChoice = false;                        ///< The value is one of the presets and is shown by its name (ViMiC's polarity); a drag steps between them.
+    juce::String help;                            ///< What the value means, for the explanation in the window.
 };
 
 /** An action of the panning method that works on all speakers (VecPan: "Place speakers on circle"). The speakers window shows it
@@ -171,6 +171,26 @@ public:
         @param gains  Receives the result. */
     void getChannelGains (ChannelGains& gains) const noexcept;
 
+    /// @name Test signal (noise bursts that check an output channel or the panning of a source; never saved)
+    /// @{
+    /** Message thread. Tests one source or speaker until told otherwise; a target of kind None stops. @param target  The channel. */
+    void setTestSignal (TestTarget target) noexcept;
+    /** Message thread. Tests every source or speaker in use, one burst each, then stops. @param kind  Sources or speakers. */
+    void testAll (TestTarget::Kind kind) noexcept;
+    /** Stops the test. */
+    void stopTestSignal() noexcept { setTestSignal ({}); }
+    /** @return The channel being tested (kind None if none). */
+    TestTarget getTestSignal() const noexcept;
+    /** @return Whether a pass through all channels is running. */
+    bool isTestingAll() const noexcept;
+    /// @}
+
+    /** Audio thread. Call first in processBlock: fades the inputs and adds the noise of a source test. @param buffer  The block. @param numInputs  Input channels. */
+    void beginTestSignal (juce::AudioBuffer<float>& buffer, int numInputs) noexcept;
+
+    /** Audio thread. Call when the outputs are done: fades them and adds the noise of a speaker test (with its Trim). @param buffer  The block. @param numOutputs  Output channels. */
+    void endTestSignal (juce::AudioBuffer<float>& buffer, int numOutputs) noexcept;
+
     /** Audio thread. Records the peak level of the first `numChannels` channels of `buffer` as input levels (call before the panning), after the
         trim, mute and solo of each source, so that the source rings show what goes into the panning.
         Real-time safe. */
@@ -225,11 +245,19 @@ public:
     CoordinateMode getCoordinateMode() const;
     /** Sets the coordinate mode. */
     void setCoordinateMode (CoordinateMode mode);
-    /** Message thread. Whether the editor shows the overlay with all the hints over the pad (the Hints switch at the bottom). Saved with the
-        state (not a host parameter); off until the user switches it on. */
-    bool getShowHints() const;
-    /** Sets whether the hints overlay is shown. */
-    void setShowHints (bool shouldShow);
+    /** The windows that have a Hints switch of their own. */
+    enum class HintsWindow
+    {
+        Main,          ///< The plug-in window.
+        Settings,      ///< The settings window.
+        SourcesTable,  ///< The table of the sources.
+        SpeakersTable  ///< The table of the speakers.
+    };
+    /** Message thread. Whether the Hints switch of a window is on: it then explains what is under the mouse. Saved with the state (not a host
+        parameter); off until the user switches it on. @param window  Which window. */
+    bool getShowHints (HintsWindow window = HintsWindow::Main) const;
+    /** Switches the hints of a window. @param shouldShow  Whether they are on. @param window  Which window. */
+    void setShowHints (bool shouldShow, HintsWindow window = HintsWindow::Main);
     /** @return The size of the pad (half the extent in metres) a new instance starts with, until the user sets it. ViMiC fits it to its room. */
     virtual double defaultRoomHalfExtent() const { return params::kDefaultRoomHalf; }
     /** @return The mode a new instance starts in. Plugins whose positions are more naturally angles (VBAP) override it. */
@@ -238,6 +266,41 @@ public:
     /** Message thread. Places the active sources and/or speakers on rings (speakers on half the room half extent,
         5 m in the default room; sources on a quarter of it; first speaker at front). */
     void resetLayoutToRings (bool resetSources = true, bool resetSpeakers = true);
+
+    /** The longest channel label. */
+    static constexpr int kMaxLabelLength = 4;
+
+    /** Message thread. The short name of a channel ("L", "LFE"), or empty. It comes from a setup or a file, is saved with the state and is
+        not a host parameter. @param speakers  A speaker's (else a source's). @param index  Zero-based channel. */
+    juce::String getLabel (bool speakers, int index) const;
+    /** Replaces all labels of a kind (each cut to kMaxLabelLength). @param speakers  Speakers or sources. @param labels  In channel order; empty = none. */
+    void setLabels (bool speakers, const juce::StringArray& labels);
+
+    /** @return The setups on offer for speakers (the plug-in's outputs) or sources, by channel count and order. @param speakers  Which. */
+    std::vector<setups::Setup> getSetups (bool speakers) const;
+    /** Applies a setup (as an import does; see io::loadSetup()) and remembers its name. @param speakers  Speakers or sources.
+        @param setup  The setup. @param report  What was done. @return Success, or why nothing changed. */
+    juce::Result applySetup (bool speakers, const setups::Setup& setup, io::ImportReport& report);
+    /** Places the sources on the ring of a new instance (the "Ring" setup). */
+    void applySourceRing();
+    /** Places the sources evenly from 60 degrees left to 60 degrees right (the "Front arc" setup). */
+    void applyFrontArc();
+    /** @return The name of the setup the positions still match, else "Custom". @param speakers  Speakers or sources. */
+    juce::String getSetupName (bool speakers) const;
+    /** Message thread. While the positions are still the default a new instance was given, makes them follow the track's channel count.
+        Called by the timer and when playback is prepared. */
+    void followChannelCount();
+
+    /** @return The folder for the user's own setups of a kind (in the user's audio presets on macOS, in Documents on Windows).
+        @param speakers  The outputs, else the sources. */
+    juce::File getSetupFolder (bool speakers) const;
+
+    /** @return The contents of the setup files offered for the outputs: the speaker layouts, or for ViMiC the microphone setups. */
+    virtual juce::StringArray getOutputSetupTexts() const;
+    /** @return The name of the setup a new instance with `channels` outputs starts with, or empty for a ring. @param channels  Outputs in use. */
+    virtual juce::String getDefaultOutputSetup (int channels) const;
+    /** @return The factor on the positions of a setup used for sources (ViMiC: half, to stay inside its room). */
+    virtual double getSourceSetupScale() const { return 1.0; }
 
     /** Message thread. Called at the end of resetLayoutToRings(), also for the first-run layout, so that a plugin can set what belongs to its own
         defaults (ViMiC: the microphones point outwards). The default does nothing.
@@ -282,7 +345,7 @@ public:
     static constexpr int kMaxVirtualSpeakers = params::kMaxVirtualSpeakers;
 
     /** Most per-speaker columns a plugin can have. */
-    static constexpr int kMaxSpeakerColumns = 4;
+    static constexpr int kMaxSpeakerColumns = 6;
 
     /** @return The per-speaker parameters of the panning method, in column order (DistPan: the weight; ViMiC: the yaw and the pattern of the
         microphone), at most kMaxSpeakerColumns; the default is none. */
@@ -292,9 +355,6 @@ public:
         the default is none. The sources table shows them as columns after the group, the source files carry them in attributes, and OSC has
         /source/N/(attribute). */
     virtual std::vector<SpeakerColumn> getSourceColumns() const { return {}; }
-
-    /** @return The global settings that the Selection card shows under the values while speakers (`forSpeakers`) or sources are selected. The default is none. */
-    virtual std::vector<SelectionToggle> getSelectionToggles (bool forSpeakers) const { juce::ignoreUnused (forSpeakers); return {}; }
 
     /** @return What the plugin calls its outputs, singular and with a capital: "Speaker" (the default) or for example "Microphone". Used in the
         editor, the table windows, the pad and messages; code, files and parameter IDs keep saying "speaker". */
@@ -307,6 +367,10 @@ public:
     /** @return Whether the level outside the speakers (the shared outside rolloff) means something to the plugin (the default). If not, its slider is
         not shown in the settings window (the host parameter stays). */
     virtual bool usesOutsideRolloff() const { return true; }
+
+    /** The pattern of one source or speaker, for the small drawing in the tables (a top view with the front up; a gain of 1 is at distance 1).
+        @param forSpeakers  Speaker (else source). @param index  Zero-based. @return The outline, turned by the yaw; empty if the plugin has no patterns. */
+    virtual juce::Path getPatternOutline (bool forSpeakers, int index) const { juce::ignoreUnused (forSpeakers, index); return {}; }
 
     /** @return An action on all speakers that the speakers table window offers as a button, if the plugin has one (the default is none). */
     virtual std::optional<SpeakerAction> getSpeakerAction() { return std::nullopt; }
@@ -418,8 +482,24 @@ private:
     std::array<std::atomic<float>, kMaxChannels> inputPeaks {};   ///< Peak since the last takeInputPeak(), per source.
     std::array<std::atomic<float>, kMaxChannels> outputPeaks {};  ///< Peak since the last takeOutputPeak(), per speaker.
 
-    /** Timer callback (30 Hz, message thread): calls refreshLayout(). */
-    void timerCallback() override { refreshLayout(); }
+    /** Packs a channel to test into one word: kind, index and whether all channels follow. */
+    static std::uint32_t packTest (TestTarget target, bool all) noexcept;
+
+    TestSignal testSignal;                              ///< The generator (audio thread).
+    std::atomic<std::uint32_t> testRequest { 0 };       ///< What the message thread asked for: a serial number and packTest().
+    std::atomic<std::uint32_t> testSeen { 0 };          ///< The last request the audio thread took up.
+    std::atomic<std::uint32_t> testPlaying { 0 };       ///< packTest() of what the generator is on.
+
+    /** Timer callback (30 Hz, message thread): lets a default layout follow the channel count and calls refreshLayout(). */
+    void timerCallback() override { followChannelCount(); refreshLayout(); }
+    /** @return Text that differs whenever the positions, the plug-in's per-channel values or the exclusions of the first `count` channels differ. */
+    juce::String positionSignature (bool speakers, int count) const;
+    /** Records what has just been applied, see getSetupName() and followChannelCount(). `defaultFor` is the track's channel count for a default, else 0. */
+    void rememberSetup (bool speakers, const juce::String& name, int count, int defaultFor);
+    /** Drops the labels, the setup name and the default marker of a kind. */
+    void forgetSetup (bool speakers);
+    /** Gives a kind the default of the current channel count: a setup, or a ring. */
+    void applyDefaultSetup (bool speakers);
     /** Sets parameters to real values: only those that differ are written, and with `gestures` all inside change
         gestures that are begun together and ended together (one step for the host's undo).
         @param changes   Parameter IDs and their new real values.

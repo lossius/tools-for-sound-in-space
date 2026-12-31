@@ -64,7 +64,8 @@ private:
 
 /** A dial of the style guide: a rotary slider with its value below it and its name below the value. The slider belongs to the
     caller, which sets its range or attaches it to a parameter and keeps it alive as long as the dial. */
-class Dial final : public juce::Component
+class Dial final : public juce::Component,
+                   public juce::TooltipClient
 {
 public:
     static constexpr int kWidth = 76;    ///< Width in pixels.
@@ -81,6 +82,9 @@ public:
 
     /** Lets the slider take the look of the window it is put in (it may have made its value box before). */
     void parentHierarchyChanged() override { dialled.sendLookAndFeelChange(); }
+
+    /** @return The explanation of the slider, so that the caption explains it too. */
+    juce::String getTooltip() override;
 
 private:
     juce::Slider& dialled;  ///< The slider (not owned).
@@ -126,9 +130,6 @@ public:
     /** Called with the text the user typed after a double-click and confirmed with Return. */
     std::function<void (const juce::String&)> onTyped;
 
-    /** Called when the mouse enters (true) or leaves (false) the field. */
-    std::function<void (bool)> onHover;
-
     /** If set, the field has a menu of named values: a small chevron is drawn and a click on it (or a right-click anywhere on the field) calls this instead of starting a drag. */
     std::function<void()> onMenu;
 
@@ -147,8 +148,15 @@ public:
     /** Closes the text field without using what is in it. */
     void cancelTyping();
 
-    /** Draws the field. */
+    /** Draws the field; a disabled one without the arrows and the chevron, its value muted. */
     void paint (juce::Graphics& g) override;
+
+    /** Shows the state and gives back the normal mouse cursor while disabled. */
+    void enablementChanged() override
+    {
+        setMouseCursor (isEnabled() ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
+        repaint();
+    }
 
     /** Places the text field. */
     void resized() override;
@@ -162,9 +170,9 @@ public:
     /** Opens the text field. @param e  The mouse event. */
     void mouseDoubleClick (const juce::MouseEvent& e) override;
     /** Lights the field while the mouse is over it. @param e  The mouse event. */
-    void mouseEnter (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = true; repaint(); if (onHover) onHover (true); }
+    void mouseEnter (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = true; repaint(); }
     /** Puts the light out. @param e  The mouse event. */
-    void mouseExit (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = false; repaint(); if (onHover) onHover (false); }
+    void mouseExit (const juce::MouseEvent& e) override { juce::ignoreUnused (e); hot = false; repaint(); }
 
 private:
     juce::String title;                         ///< The name above the value.
@@ -177,6 +185,23 @@ private:
     std::unique_ptr<juce::TextEditor> editor;   ///< The text field while typing.
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ScrubField)
+};
+
+/** A small button with one letter, M (mute) or S (solo), as in a DAW: quiet while off, red or amber while on. */
+class LetterButton final : public juce::TextButton
+{
+public:
+    static constexpr int kWidth = 26;    ///< Width in pixels.
+    static constexpr int kHeight = 20;   ///< Height in pixels.
+
+    /** Creates the button. @param letter  What it says. @param colourWhenOn  Its colour while switched on. */
+    LetterButton (const juce::String& letter, juce::Colour colourWhenOn) : juce::TextButton (letter), onColour (colourWhenOn) {}
+
+    /** Draws the letter on a small surface. */
+    void paintButton (juce::Graphics& g, bool isMouseOver, bool isButtonDown) override;
+
+private:
+    juce::Colour onColour;  ///< The colour while on.
 };
 
 /** A header button that opens a menu: its text and a small drawn chevron. */

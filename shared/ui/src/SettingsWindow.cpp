@@ -45,6 +45,13 @@ SettingsContent::SettingsContent (SpatialProcessor& p) : processor (p), oscPanel
     addAndMakeVisible (resetButton);
 
     addAndMakeVisible (oscPanel);
+    addMouseListener (this, true);
+    helpBar.onSwitch = [this] (bool on)
+    {
+        processor.setShowHints (on, SpatialProcessor::HintsWindow::Settings);
+        refresh();
+    };
+    addAndMakeVisible (helpBar);
 
     refresh();
     updateLayoutData();
@@ -64,6 +71,12 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
         auto label = std::make_unique<juce::Label> ("", caption);
         addAndMakeVisible (*label);
         labelPointer = label.get();
+        if (const auto* client = dynamic_cast<juce::TooltipClient*> (&control))     // the caption explains like its control
+        {
+            label->setTooltip (dynamic_cast<juce::TooltipClient*> (&control)->getTooltip());
+            if (control.getTitle().isEmpty() && client != nullptr)
+                setHelpTitle (control, caption);
+        }
         pluginCaptions.push_back (std::move (label));
     }
 
@@ -276,7 +289,7 @@ void SettingsContent::updateLayoutData()
         for (const auto& tab : tabs)
             tallest = std::max (tallest, tab.height);
 
-        const int height = 12 + kTabBarHeight + 10 + tallest + 12;
+        const int height = 12 + kTabBarHeight + 10 + tallest + 12 + kHelpSpace;
         if (height != preferredHeight)
         {
             preferredHeight = height;
@@ -295,7 +308,8 @@ void SettingsContent::updateLayoutData()
 
     const int height = 12 + (kRowHeight + 4 + kRowHeight)                          // Layout: header and the button
                      + (pluginHeight > 0 ? 10 + pluginHeight : 0)                  // the plugin's rows
-                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12;     // OSC: header and the panel
+                     + 10 + (kRowHeight + 4 + OscSettingsPanel::kHeight) + 12      // OSC: header and the panel
+                     + kHelpSpace;
 
     if (height != preferredHeight)
     {
@@ -310,6 +324,24 @@ void SettingsContent::updateLayoutData()
 void SettingsContent::refresh()
 {
     resetButton.setEnabled (processor.canEditSources() || processor.canEditSpeakers());
+
+    helpBar.setOn (processor.getShowHints (SpatialProcessor::HintsWindow::Settings));
+}
+
+void SettingsContent::explain (juce::Component& component)
+{
+    helpBar.show (findHelp (component, component.getLocalBounds().getCentre(), this));
+}
+
+void SettingsContent::mouseEnter (const juce::MouseEvent& e)
+{
+    if (helpBar.isOn() && e.eventComponent != nullptr)
+        helpBar.show (findHelp (*e.eventComponent, e.getPosition(), this));
+}
+
+void SettingsContent::mouseMove (const juce::MouseEvent& e)
+{
+    mouseEnter (e);
 }
 
 void SettingsContent::paint (juce::Graphics& g)
@@ -335,6 +367,8 @@ void SettingsContent::paint (juce::Graphics& g)
 
 void SettingsContent::resized()
 {
+    helpBar.setBounds (12, getHeight() - 12 - kHelpHeight, getWidth() - 24, kHelpHeight);
+
     if (! tabs.empty())
     {
         repaint();   // the cards depend on the tab and on the layout

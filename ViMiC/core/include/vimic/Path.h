@@ -25,9 +25,6 @@ struct PathSettings
     double power = 1.0;                       ///< The exponent q of the inverse law (0..9).
     double dbPerMetre = 6.0;                  ///< The decrease k of the exponential law, in dB per metre (0..60).
     double minDistance = 1.0;                 ///< Distances shorter than this count as this long, so that the gain never exceeds 1 (metres).
-    int micPower = 1;                         ///< The exponent w of the microphone pattern (0..9).
-    int sourcePower = 1;                      ///< The exponent of the source pattern (0..9).
-    bool restrictPolarity = true;             ///< Whether the pattern may not give negative (anti-phase) gains.
     double temperatureCelsius = 20.0;         ///< Room temperature, which sets the speed of sound.
 };
 
@@ -44,6 +41,8 @@ struct Microphone
     double pattern = 0.5;      ///< The ratio `a` of its pattern (1 omni, 0.5 cardioid, 0 figure-8).
     double height = 1.5;       ///< Height above the floor in metres.
     double pitch = 0.0;        ///< Tilt of its axis from the horizontal plane in radians (up is positive).
+    double exponent = 1.0;     ///< The exponent w of its pattern (0..9): more than 1 sharpens it.
+    bool restrictPolarity = true;   ///< Whether its pattern may not give negative (anti-phase) gains.
 };
 
 /** A sound source: a position in the plane with a height, and the direction in which it radiates most. */
@@ -53,14 +52,16 @@ struct Source
     Source() = default;
 
     /** A source with a position, a yaw, a pattern, a height and a pitch (explicit, so that `{ x, y }` is always a position of the omni overloads). */
-    explicit Source (tlos::Vec2 positionInMetres, double yawRadians = 0.0, double patternRatio = 1.0, double heightInMetres = 1.5, double pitchRadians = 0.0)
-        : position (positionInMetres), yaw (yawRadians), pattern (patternRatio), height (heightInMetres), pitch (pitchRadians) {}
+    explicit Source (tlos::Vec2 positionInMetres, double yawRadians = 0.0, double patternRatio = 1.0, double heightInMetres = 1.5, double pitchRadians = 0.0,
+                     double patternExponent = 1.0)
+        : position (positionInMetres), yaw (yawRadians), pattern (patternRatio), height (heightInMetres), pitch (pitchRadians), exponent (patternExponent) {}
 
     tlos::Vec2 position;       ///< Position in the plane in metres.
     double yaw = 0.0;          ///< Direction in which it radiates most, in radians, counter-clockwise from the front (+y).
     double pattern = 1.0;      ///< The ratio `a` of its radiation pattern: 1 radiates equally in every direction (the default), 0.5 like a cardioid, 0 like a figure-8.
     double height = 1.5;       ///< Height above the floor in metres.
     double pitch = 0.0;        ///< Tilt of its axis from the horizontal plane in radians (up is positive).
+    double exponent = 1.0;     ///< The exponent of its radiation pattern (0..9): more than 1 sharpens it.
 };
 
 /** Gain and time of flight of one path. */
@@ -79,8 +80,8 @@ double speedOfSound (double temperatureCelsius) noexcept;
 double distanceGain (double distance, const PathSettings& settings) noexcept;
 
 /** @return The gain of a source's radiation pattern for a microphone at the angle phi from its axis (cos(phi) given):
-    `(a + (1 - a) cos(phi)) ^ w` with `a` the source's pattern and `w` = settings.sourcePower, never negative (a source does not radiate in anti-phase). 1 for an omni source. */
-double sourceDirectivity (double pattern, int power, double cosAngle) noexcept;
+    `(a + (1 - a) cos(phi)) ^ w` with `a` the source's pattern and `w` = the source's exponent, never negative (a source does not radiate in anti-phase). 1 for an omni source. */
+double sourceDirectivity (double pattern, double power, double cosAngle) noexcept;
 
 /** The direct path from a source to a microphone: the length with the heights, the time of flight, and the gain from the distance law, the
     microphone's pattern (the angle between its axis and the direction to the source, in 3D) and the source's radiation pattern

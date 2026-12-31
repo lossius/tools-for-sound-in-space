@@ -120,6 +120,7 @@ void TriPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         return;
     }
 
+    beginTestSignal (buffer, n);
     recordInputLevels (buffer, n);
 
     // Target gains from the current source positions and the latest published triangulation.
@@ -257,6 +258,7 @@ void TriPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
 
     for (int s = 0; s < n; ++s)
         prevGains[(size_t) s] = target[(size_t) s];
+    endTestSignal (buffer, m);
     recordOutputLevels (buffer, m);
 }
 

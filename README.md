@@ -22,9 +22,9 @@ with constant overall intensity.
 | `DistPan/` | DistPan: `core/` (the DBAP gain law, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
 | `VecPan/` | VecPan: `core/` (the 2D VBAP gain law, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
 | `ViMiC/` | ViMiC: `core/` (virtual microphone model and interpolated delay lines, JUCE-free), `Source/`, `tests/`, and `DESIGN.md`, the design note |
-| `microphone setups/` | Ready-made microphone setups (XML) for ViMiC |
+| `layouts/microphones/` | Ready-made microphone setups (XML) for ViMiC |
 | `TriPan/` | TriPan itself: `core/` (triangulation and gains, JUCE-free), `Source/` (processor, pad and editor on top of `TlosUI`), `tests/` |
-| `speaker layouts/` | Ready-made speaker layouts (XML) that any plugin of the family can import |
+| `layouts/speakers/` | Ready-made speaker layouts (XML) that any plugin of the family can import |
 
 More plugins will sit next to the others, reusing `shared/`.
 The built plug-ins end up in `<build folder>/<plugin>/<plugin>_artefacts/`.
@@ -97,9 +97,9 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
 
 - **Gain** for every source and microphone: the distance law times the microphone's directivity `(a + (1 - a) cos δ)^w`, where δ is the angle between the
   microphone's axis and the source, `a` the pattern of that microphone (1 omni, 0.7 subcardioid, 0.5 cardioid, 0.33 supercardioid, 0.3 hypercardioid, 0 figure-8) and
-  `w` the **Microphone exponent** (1 gives the pattern as it is; more makes it sharper). With **Restrict polarity** on (default) the anti-phase rear lobe of figure-8 and
+  `w` that microphone's **exponent** (1 gives the pattern as it is; more makes it sharper). With its **Polarity** set to *Restricted* (default) the anti-phase rear lobe of figure-8 and
   hypercardioid microphones is removed. The distance law is **Inverse** (1 / d^q, q = 1 is the free field) or **Exponential** (a number of dB per metre); distances
-  shorter than the **Minimum distance** (1 m) count as that. Every source and microphone has its own **height** (metres above the floor, default 1.5), and a **pitch** (the tilt of its axis up or down, next to its yaw), so the paths are 3D; the microphone setups include Atmos 7.1.4 and 5.1.4 with the top microphones tilted up.
+  shorter than the **Minimum distance** (1 m) count as that. Every source and microphone has its own **height** (metres above the floor, default 1.5), and a **pitch** (the tilt of its axis up or down, next to its yaw), so the paths are 3D; the microphone setups include Atmos beds from 5.1.4 to 9.1.6 with the top microphones tilted up.
 - **Delay** for every source and microphone: the time of flight at the speed of sound of the **Temperature**. One menu has the four modes (what the delay is, and how a change of it is rendered):
   - **Relative, smooth** (default): only the differences between the delays to the microphones are rendered, so there is no latency to speak of and no overall pitch change; the inter-channel time differences are intact, and when a source moves they change smoothly (small pitch shifts between the channels).
   - **Relative, cross-fade**: the same differences, each held until the new one is further away than the **Fade threshold** (0.5 ms is 17 cm of path) and then faded to over the **Fade time** (50 ms): no pitch wobble from small moves.
@@ -113,7 +113,7 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
   On the pad such a source shows its radiation lobe and an arrow along its yaw. (The manual's "center" and "follow" orientation modes and a free-hand directivity curve are not done.)
 - The pad draws the pickup lobe of every microphone, turned by its yaw. In the microphone table (and in the files, as `yaw` and `pattern`) every microphone has its **Yaw** and **Pattern**. The default
   layout points the microphones outwards. The spread of the sources and the outside rolloff are not used by ViMiC and are hidden.
-- `microphone setups/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 7.1.4 and 5.1.4 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
+- `layouts/microphones/` has stereo AB, XY, ORTF and NOS, a Decca tree, an IRT cross, rings of 4, 5 and 8 microphones, Atmos 5.1.4, 7.1.4, 7.1.6, 9.1.4 and 9.1.6 with cardioids, and the "2L cube" (11 omnidirectional microphones in a 1 m cube, 7.0.4, after Morten Lindberg's recordings for 2L; the positions are an approximation), which can be imported in the microphone table.
 - **Early reflections** (the room): with **Reflections** set to 1st or 2nd order the shoebox room adds, for every source and microphone, the paths of the images of the source in the walls: 6 reflections of the first order and 18 of the second (so up to 25 paths for each pair, counting the direct sound). Every reflection has its own delay and its own gain (the distance law, the
   microphone's pattern for the direction it arrives from, the source's pattern for the direction it left in, and the **1st / 2nd order gain**), and is coloured by the **absorption of the walls** it hits: every wall has an absorption in percent of the energy in a low, a middle and a high band (the crossovers are settings) and a surface preset (concrete, glass, wood, carpet, drywall, audience, ...), with "Apply to all". The reflections also go
   through the damping of the air (**Air absorption**, a low-pass). The room is centred on the listener and drawn on the pad while the reflections are on; its size is set in metres, the height too (sources and microphones are at their own heights). A source or microphone outside the walls fades its reflections out over half a metre. **Render threshold** leaves out the weakest reflections to save processing time. Needs memory for the filtered
@@ -169,14 +169,20 @@ The window is landscape: a large square pad at the left and a column of cards at
 
 - **Above the pad:** the **Show** menu (the plugin's own drawing, links and levels), **x, y / Polar**, **Group** / **Ungroup** and the zoom buttons.
   Over the column: the channels of the track, **OSC** (its lamp shows whether it is on) and **Settings**.
-- **Sources** and **Speakers** cards: how many are in use, **Edit / View**, and the buttons **Import**, **Export** and **Table**.
+- **Sources** and **Speakers** cards: the current **setup** (see *Setups*), how many are in use, **Edit / View**, and the **Table** button.
 - **Panning** card: the dials of the plugin (room size, outside rolloff; DistPan: **DBAP rolloff** and **DBAP blur**; VecPan: **Centre radius** and
   **Place speakers on circle**) and, in TriPan, the virtual speakers menu.
 - **Selection** card: the values of the selected sources or speakers (a group or a selection shows the centre of gravity and a dash where values differ):
-  X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern). Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
-  In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it.
-- **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern has a menu of the common microphone characteristics; the microphone table has the global "Restrict polarity" switch at the top.
-- **Hint strip** along the bottom: what is under the mouse with its position and the first gestures for it. The **Hints** switch next to it shows the whole list over the pad.
+  X, Y, Spread, Trim and the plugin's own (ViMiC: height, yaw, pitch, pattern, exponent and polarity), with **M** (mute) and **S** (solo) at the top. Drag a value up or down to change it (Shift for fine steps), or double-click to type. A group is moved, scaled and changed as one, and every edit is one undo step.
+  In ViMiC the Pattern field has a menu of the common microphone characteristics (omnidirectional, subcardioid, cardioid, supercardioid, hypercardioid, figure-8): click the chevron or right-click the field. The number can still be dragged or typed, and a value that matches a name shows it. Drag the picture of the pattern to turn the microphone or source.
+- **Tables** (the Table button): drag a number up or down to change it (Shift for fine steps) or double-click to type; yaw, pitch and, in Polar mode, azimuth have a small dial; the pattern is drawn and has a menu of the common microphone characteristics. The **Edit / View** switch at the top is the same as in the main window: in View the table is locked.
+- **Hints**, the switch in the lower left corner of the pad (off by default). On, it grows into a list of the mouse and key gestures for what is under the mouse,
+  and resting on any control outside the pad shows a card that explains it.
+  The Settings window and the Table windows each have their own **Hints** switch at the bottom left, which explains the control or column under the mouse.
+- **Test signal**: quiet bursts of pink noise to check the channels. Select one source or speaker and press **T** (also in the pad's right-click menu).
+  On a speaker (or microphone) the noise goes to that output only, even if it is muted or excluded, so you can check which loudspeaker it reaches. On a source it
+  takes the place of the input and is panned as usual. In the Table windows every row has a **T** as well, and **Test all** steps through every channel once, in number order. The track's own
+  sound is silent meanwhile, nothing is saved, and closing the plug-in window stops it. The host has to be processing the plug-in.
 
 The pad shows the scene (sources, speakers, groups) quietly. **Hover, drag or select** a source (or hover a speaker) to see where its sound goes:
 its links and the share on each speaker it feeds. Sources are round and speakers square; sources or speakers set to **View** are drawn fainter.
@@ -272,7 +278,7 @@ and the source itself keeps its solid inner circle.
 * **Moving** works as before: drag the inner circle without a modifier.
 * **Only the inner circle takes the mouse.** The spread circle is display only, so a source with a large spread
   never gets in the way of other sources inside it. Sources must be set to Edit.
-* The hint strip at the bottom reminds you of the gestures; the Hints switch shows them all.
+* The **Hints** switch in the corner of the pad lists the gestures.
 
 How it sounds: the source is panned not from one point but from its position plus 8 points evenly spaced on
 the circle (the idea of MDAP, multiple-direction amplitude panning), and the squared gains are averaged, so the
@@ -384,8 +390,32 @@ position to **Edit** (can be dragged in the window) and **View** (locked against
 are set to Edit and speakers to View. The choice is saved with the session. It only affects the
 window: automation from the host can still move everything.
 
+## Setups
+
+The button in the Sources card and in the Speakers (ViMiC: Microphones) card shows the current setup and opens a menu of ready-made ones, compiled
+into the plug-ins, so nothing needs to be installed. The menu is one list, from fewer to more channels, with the number of channels in the margin; setups that need more channels than
+the track has are dimmed at the end. The same menu is in the top row of the tables. At
+the right of each name is its channel order (for example `L R C LFE Lss Rss Lrs Rrs`). A setup with fewer channels than the track uses the first
+ones and sets the number of speakers or sources. The name reads **Custom** once something differs from the setup.
+
+- **Speakers:** stereo, quad, 5.1 (SMPTE and film order), 7.1 (Dolby and WAVE order), hexagons, octagons, grids, a corridor and
+  irregular layouts. The LFE is excluded from the panning.
+- **Microphones (ViMiC):** stereo AB, XY, ORTF, NOS and Blumlein, Decca tree, IRT cross, OCT surround, Fukada tree, Hamasaki square, 5.1 and 7.1
+  cardioids, rings, Atmos 5.1.4, 7.1.4, 7.1.6, 9.1.4 and 9.1.6, and an approximation of the 2L cube.
+- **Sources:** every speaker layout can be used as a source setup (the LFE is muted; ViMiC places them at half the size), and two arrangements are
+  computed for the number of sources in use: **Ring** and **Front arc**. The flattened 5.1.4 and 7.1.4 beds are offered for sources only.
+
+A new plug-in instance starts with a setup that suits its channel count (stereo, quad, 5.1, octagon, otherwise a ring; ViMiC the matching
+microphones) and follows the channel count of the track until you change something.
+
+**Save current setup…** writes your own setups, which appear under **My setups**. They live in `~/Library/Audio/Presets/Trond Lossius/` (macOS) or
+`Documents\Trond Lossius\` (Windows), in the folders `Speakers`, `Microphones` and `Sources`.
+
+Channels have short **labels** (L, LFE, Lss), taken from the setup or file, shown on the pad, in the Selection card and in the Label column of the
+tables, where they can be edited.
+
 ## Saving and loading positions
-**Import** and **Export** with the buttons in the headers of the Sources and Speakers cards save and load source and speaker positions as XML files, with a
+**Load file…** and **Save current setup…** in the setup menu load and save source and speaker positions as XML files, with a
 file dialog each time. Sources and speakers are separate files:
 ```xml
 <TriPanSpeakers version="1" count="3" virtual="manual">
@@ -402,7 +432,9 @@ the file lists your own virtual speakers as `<VirtualSpeaker>` entries (at most 
 there is nothing more to store, because automatic virtual speakers are recomputed from the real ones. Importing
 a speaker file restores the setting (and the manual list), replacing the current one. A file without the
 attribute, such as one written by an earlier version, leaves the virtual speaker setting alone.
-The presets in `speaker layouts/` say `virtual="auto"`, so loading one switches back to Auto, except the `-virtual-centres` ones, which bring their own manual virtual speakers.
+The presets in `layouts/speakers/` say `virtual="auto"`, so loading one switches back to Auto, except the `-virtual-centres` ones, which bring their own manual virtual speakers.
+
+The optional attribute `label` names a channel (at most 4 characters). A load replaces all labels of its kind.
 
 The optional attributes `trim` (dB), `mute`, `solo` (0 or 1) and, for speakers, `excluded` (0 or 1) carry the settings above.
 They are written for every entry as soon as one entry has a non-default value. An import where at least one entry has an
@@ -415,15 +447,18 @@ line says so). Importing sources never changes "Number of Sources". Import and e
 kind is set to Edit or View.
 
 ## Speaker presets
-The `speaker layouts/` folder has ready-made speaker layouts in the same XML format. Load one with
-"Import speakers…" (Import button). Number of Speakers is adjusted to
-the preset automatically when the track has enough outputs. Angles are azimuths clockwise from the front and speakers are on a 5 m circle. The 5.1 and 7.1
-presets have the usual channel order (L, R, C, LFE, Ls, Rs ...); the LFE is placed halfway between you and the centre speaker
-and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker table, or
-right-click it on the pad) if you want it to be fed.
+The `layouts/speakers/` folder holds the speaker layouts of the setup menu, in the same XML format (they can also be loaded with **Load file…**).
+Angles are azimuths clockwise from the front and speakers are on a 5 m circle. In the surround presets the LFE is placed halfway between you
+and the centre speaker and is **excluded** from the panning, so it stays silent and takes no part. Un-exclude it (Excl. column of the speaker
+table, or right-click it on the pad) if you want it to be fed.
 
 | File | Speakers | Layout |
 |---|---|---|
+| `Stereo.xml` | 2 | L, R at -30, 30 degrees |
+| `5.1-film.xml` | 5 | as `5.1.xml` in the order L, C, R, Ls, Rs, LFE |
+| `7.1-wave.xml` | 7 | as `7.1.xml` in the order L, R, C, LFE, Lrs, Rrs, Lss, Rss |
+| `5.1.4.xml`, `7.1.4.xml` | 5 / 7 | the Atmos beds, flattened: for sources only (as a speaker file, the height channels are excluded) |
+| `Irregular-8.xml` | 8 | unevenly spread positions (fixed seed) |
 | `Quad.xml` | 4 | FL, FR, BL, BR at -45, 45, -135, 135 degrees |
 | `5.1.xml` | 5 | L, R, C, Ls, Rs at -30, 30, 0, -110, 110 degrees |
 | `7.1.xml` | 7 | L, R, C, Lss, Rss, Lrs, Rrs at -30, 30, 0, -90, 90, -150, 150 degrees |

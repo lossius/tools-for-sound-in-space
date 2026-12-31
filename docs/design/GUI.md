@@ -50,11 +50,11 @@ to come). Not yet judged in a host; see "Open points".
   (virtual speakers). A count menu offers only what fits the track.
 - **Segmented switch:** for two or three choices that should be visible (Edit/View, x,y/Polar).
 - **Header group:** related buttons on one rounded surface without outlines, 34 px high.
-- **Card buttons:** at the top right of a Sources or Speakers card, three flat 13 px text buttons without a background until hovered: "Import", "Export" and, furthest to the right, "Table" (opens or closes the table window).
+- **Card buttons:** at the top right of a Sources or Speakers card, one flat 13 px text button without a background until hovered: "Table" (opens or closes the table window). Loading and saving are in the setup menu.
 - **Disabled:** grey arc and muted text. It stays in place, so the layout does not jump.
-- **Type:** the system sans-serif. 18 px name, 13 px values, 12 px card titles in capitals with letter spacing,
+- **Type:** the system sans-serif. 22 px name, 13 px values, 12 px card titles in capitals with letter spacing,
   11 px control names.
-- **Icons:** only where the picture cannot be mistaken (the magnifiers for zoom). Otherwise a word.
+- **Icons:** only where the picture cannot be mistaken (the magnifiers for zoom, four corners round a dot for Focus). Otherwise a word.
 
 ## Layout
 
@@ -70,28 +70,30 @@ Base size 1100 x 800, outer margin 24 px. The window keeps its proportions and s
     │              pad, 700 x 700             │    │ PANNING              │
     │                                         │    │ SELECTION (rest)     │
     └─────────────────────────────────────────┘    └──────────────────────┘
-      hint strip …………………………………   [Hints]  Trond Lossius
+      Trond Lossius   (load and save messages)
 ```
 
 ### Header
 
 - The plug-in's name stands top left, the same in every plug-in.
 - The pad's controls are grouped and **end at the pad's right edge**: **Show** menu (Triangles or the plug-in's
-  own overlay, Links, Levels), **x, y / Polar**, **Group | Ungroup**, **zoom out | in**.
+  own overlay, Links, Levels), **x, y / Polar**, **Group | Ungroup**, **zoom out | Focus | zoom in**.
 - Over the column, one bar exactly as wide as the column: the track's channel count at the left; **OSC** with a
   lamp that shows whether it is on, and **Settings**, at the right.
 - "Reset layout" moves to the settings window.
 
 ### Cards
 
-- **Sources** and **Speakers:** title and the Import, Export and Table buttons; then the count menu and the Edit/View switch.
+- **Sources** and **Speakers:** title and the Table button; then the setup button across the card (the current setup, or "Custom";
+  it opens the menu of setups); then the count menu and the Edit/View switch.
 - **Panning:** room size, the dials of the panning method (TriPan: outside rolloff), and the virtual speaker menu.
-- **Selection:** takes the rest of the column. Title and what is selected ("Source 2", "Group G1, 3 sources"); then fields in two columns
-  (X, Y, Spread, the plugin's own, Trim) that are changed by dragging up or down (Shift = finer) or by typing after a double-click. For several
-  members X and Y are the centre of gravity and a dash stands for values that differ. No hint text in the card (the strip explains it on hover).
+- **Selection card:** related values share one grey area (position; pattern; level), fields keep their width, and M and S are small
+  buttons in the title line (grey; red and amber when on). A choice (ViMiC polarity) stands under Trim beside the large pattern picture.
+- **Selection:** takes the rest of the column. Title, what is selected ("Source 2", "Group G1, 3 sources") and the small M and S; then
+  the fields, changed by dragging up or down (Shift = finer) or by typing after a double-click. For several members X and Y are the
+  centre of gravity and a dash stands for values that differ. No hint text in the card.
 
-The bottom line, under the pad and the column: the **hint strip** at the left (what is under the mouse and its first gestures, one line, 12 px; import
-and export messages replace it for 5 s), a **Hints** switch (lamp button) and "Trond Lossius", a small link to trondlossius.no, at the right.
+Under the pad: "Trond Lossius", a small link to trondlossius.no, and beside it the messages of loading and saving (5 s).
 
 ## Pad
 
@@ -114,11 +116,17 @@ rectangle selection, G and Shift+G (also Cmd+G and Cmd+Shift+G where the host pa
 
 ## Hints
 
-The one-line strip shows the heading and position and the first three gestures. The **Hints** switch shows the whole list below as an overlay in the
-lower left corner of the pad: a blue-grey tint (`colours::help`, border `helpLine`, muted text `helpText`) so that it reads as help and not as a control;
-the mouse passes through it. The choice is saved with the session (on by default).
+One switch, **Hints** (lamp button, off by default, saved with the session), in the lower left corner of the pad. Off, it is a small blue-grey
+field. On, the field grows upwards from the switch, which stays in place, and lists the gestures below; the tint (`colours::help`, border
+`helpLine`, muted text `helpText`) reads as help and not as a control, and the mouse passes through it.
 
-The list replaces the long tooltip over the pad, and follows the mouse. The heading says what is under the mouse, with its
+With Hints on, resting on a control for 0.6 s also shows a **card** in the same tint with its name and what it does, and a thin outline round the
+control: just left of the column for the column's controls, under the buttons of the header. The settings window and the table windows have a
+switch of their own in the lower left corner of a row of fixed height along the bottom, which explains what is under the mouse there. Sliders
+carry a 1 px line across them at the default (always), and a slider that does nothing is faded as a whole. Cards say what a control does; they name a mouse
+action only where nothing on screen suggests it.
+
+The list follows the mouse. The heading says what is under the mouse, with its
 position and group. Below, rows of **gesture** (as key caps) and **what it does**, in short groups with a muted
 subheading and clear air above it.
 
@@ -148,9 +156,9 @@ speaker", and a virtual speaker "Double-click: remove it".
 
 ## Table windows
 
-Same colours and type as the main window. A title, the count menu and the x,y/Polar switch over one table on a
-panel. Rows 34 px with thin dividers, numbers right-aligned, the source's colour beside its number, mute and solo
-as small M and S toggles, the selected row raised grey. Import and export are **not** here: they are buttons in the card header.
+Same colours and type as the main window. A title, the count menu, the setup button, Edit/View and the x,y/Polar switch over one table on a
+panel, with a 1 px grey edge round the window; in View the table is muted and locked. Rows 34 px with thin dividers, numbers right-aligned, the source's colour beside its number, mute and solo
+as small M and S toggles (red and amber when on), the selected row raised grey. Loading and saving are **not** here: they are in the setup menu.
 
 ## Implementing in JUCE
 
@@ -172,3 +180,8 @@ as small M and S toggles, the selected row raised grey. Import and export are **
 5. **Other plug-ins:** as built, DistPan's two dials and VecPan's centre radius are dials in the Panning card,
    "Place speakers on circle" is a button below them and "Speaker pairs" is in the Show menu. To be confirmed.
 6. **ViMiC:** its own design round later.
+
+## Test signal
+
+Violet (`colours::testOn`) means the test signal: the **T** button beside M and S, a ring round the source or speaker it is on, and the tint
+of its table row, where the **T** column lights too. **Test all** in a table window reads Stop while it runs.

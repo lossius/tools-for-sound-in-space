@@ -5,6 +5,7 @@
     @brief Editor tests for VecPan: the shared controls are present or hidden as intended, the pad drags through the
     parameters, the pad shows the speaker pairs, VBAP links and the polar grid; optional PNG snapshot (pass an output path as argv[1]). */
 
+#include "../../shared/tests/HelpChecks.h"
 #include "../Source/PluginEditor.h"
 #include "../Source/VecPanParameters.h"
 #include "../Source/PluginProcessor.h"
@@ -12,6 +13,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <iostream>
 
 /** Number of failed checks so far; the exit code of main(). */
 static int failures = 0;
@@ -50,6 +52,8 @@ int main (int argc, char** argv)
     CHECK (p.setBusesLayout (layout));
     p.setPlayConfigDetails (4, 6, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
+    if (p.getSetupName (true) != "Custom" || p.getSetupName (false) != "Custom")
+        p.resetLayoutToRings(); // these tests are written for rings, not for the default setup; a restored state is left alone
 
     std::unique_ptr<VecPanAudioProcessorEditor> editor (static_cast<VecPanAudioProcessorEditor*> (p.createEditor()));
     CHECK (editor != nullptr);
@@ -111,6 +115,20 @@ int main (int argc, char** argv)
     CHECK (std::abs (value (p, tlos::params::sourceId (0, 'x')) - 3.0f) < 0.2f);
     CHECK (std::abs (value (p, tlos::params::sourceId (0, 'y')) + 4.0f) < 0.2f);
 
+    // Where a source is heard: a marker on the reference circle (5 m), with a line from the source, and an arc for a spread.
+    {
+        auto& pad = static_cast<VecPanField&> (field);
+        const auto marker = pad.getPerceivedMarker ({ 1.0, 1.0 }, 0.0);
+        CHECK (marker.has_value());
+        CHECK (marker && marker->position.getDistanceFrom (pad.toView (5.0 * std::sqrt (0.5), 5.0 * std::sqrt (0.5))) < 1.0f);
+        CHECK (marker && marker->strength > 0.99f && marker->arc.size() == 0);
+        const auto wide = pad.getPerceivedMarker ({ 1.0, 1.0 }, 1.0);
+        CHECK (wide && wide->arc.size() > 2);
+        const auto close = pad.getPerceivedMarker ({ 0.0, 0.25 }, 0.0);     // half way into the centre radius
+        CHECK (close && std::abs (close->strength - 0.5f) < 0.01f);
+        CHECK (! pad.getPerceivedMarker ({ 0.0, 0.0 }, 0.0));
+    }
+
     // The pad's position text is polar by default.
     CHECK (field.positionText ({ true, 0 }).startsWith ("azimuth"));
     p.setCoordinateMode (tlos::SpatialProcessor::CoordinateMode::Cartesian);
@@ -167,6 +185,18 @@ int main (int argc, char** argv)
         juce::PNGImageFormat png;
         CHECK (stream.openedOk() && png.writeImageToStream (editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f), stream));
         std::printf ("wrote %s\n", out.getFullPathName().toRawUTF8());
+    }
+
+    // With Hints on, every control of the window explains itself.
+    {
+        p.setShowHints (true);
+        editor->syncControls();
+        auto* content = editor->getField().getParentComponent();
+        juce::StringArray missing;
+        tlos::test::findUnexplained (*content, content, &editor->getField(), missing);
+        CHECK (missing.isEmpty());
+        if (! missing.isEmpty())
+            std::cerr << "Without explanation: " << missing.joinIntoString ("; ") << std::endl;
     }
 
     editor.reset();

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<TriPanSpeakers version="1" count="10" virtual="auto" name="5.1.4 bed" order="10" use="sources">
+  <!-- 5.1.4: L, R, C, LFE, Ls, Rs, Ltf, Rtf, Ltr, Rtr; the LFE and the four height channels are excluded -->
+  <Speaker index=" 1" x=" -2.500" y="  4.330" label="L" excluded="0"/>
+  <Speaker index=" 2" x="  2.500" y="  4.330" label="R" excluded="0"/>
+  <Speaker index=" 3" x="  0.000" y="  5.000" label="C" excluded="0"/>
+  <Speaker index=" 4" x="  0.000" y="  2.500" label="LFE" excluded="1"/>
+  <Speaker index=" 5" x=" -4.698" y=" -1.710" label="Ls" excluded="0"/>
+  <Speaker index=" 6" x="  4.698" y=" -1.710" label="Rs" excluded="0"/>
+  <Speaker index=" 7" x=" -3.536" y="  3.536" label="Ltf" excluded="1"/>
+  <Speaker index=" 8" x="  3.536" y="  3.536" label="Rtf" excluded="1"/>
+  <Speaker index=" 9" x=" -3.536" y=" -3.536" label="Ltr" excluded="1"/>
+  <Speaker index="10" x="  3.536" y=" -3.536" label="Rtr" excluded="1"/>
+</TriPanSpeakers>
