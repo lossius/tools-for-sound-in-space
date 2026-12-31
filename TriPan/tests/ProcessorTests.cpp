@@ -6,6 +6,7 @@
 
 #include "tlos/Parameters.h"
 #include "../Source/PluginProcessor.h"
+#include "../../shared/tests/TrackOrderChecks.h"
 #include "tlos/OscControl.h"
 #include "tlos/OscSettingsPanel.h"
 #include "tlos/PositionIO.h"
@@ -2027,6 +2028,7 @@ int main (int argc, char** argv)
 {
     testTestSignalOutput();
     juce::ScopedJuceInitialiser_GUI juceInit;
+    failures += tlos::test::checkTrackChannels<TriPanAudioProcessor>();
 
     testParameterOrder();
     testOutsideFalloff();

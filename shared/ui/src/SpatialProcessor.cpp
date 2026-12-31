@@ -6,6 +6,7 @@
 
 #include "tlos/SpatialProcessor.h"
 #include "tlos/Parameters.h"
+#include "tlos/TrackChannels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -478,6 +479,48 @@ bool SpatialProcessor::isTestingAll() const noexcept
 {
     const auto request = testRequest.load();
     return ((testSeen.load() == request ? testPlaying.load() : request) & (1u << 10)) != 0;
+}
+
+void SpatialProcessor::processorLayoutsChanged()
+{
+    const auto reordering = [this] (bool isInput)
+    {
+        auto holds = trackChannels (getChannelLayoutOfBus (isInput, 0), wrapperType);   // the track channel of what each buffer channel holds
+        Reordering result;
+        for (int i = 0; i < kMaxChannels; ++i)
+        {
+            const auto found = std::find (holds.begin() + i, holds.end(), i);
+            const int j = (int) (found - holds.begin());
+            if (found == holds.end() || j == i)
+                continue;
+            std::swap (holds[(size_t) i], holds[(size_t) j]);
+            result.swaps[(size_t) result.count++] = { i, j };
+        }
+        return result;
+    };
+    inputOrder = reordering (true);
+    outputOrder = reordering (false);
+}
+
+/** Exchanges the samples of two channels, if the buffer has both. */
+static void swapChannels (juce::AudioBuffer<float>& buffer, std::pair<int, int> pair) noexcept
+{
+    if (std::max (pair.first, pair.second) >= buffer.getNumChannels())
+        return;
+    float* a = buffer.getWritePointer (pair.first);
+    std::swap_ranges (a, a + buffer.getNumSamples(), buffer.getWritePointer (pair.second));
+}
+
+void SpatialProcessor::inputsToTrackOrder (juce::AudioBuffer<float>& buffer) const noexcept
+{
+    for (int i = 0; i < inputOrder.count; ++i)
+        swapChannels (buffer, inputOrder.swaps[(size_t) i]);
+}
+
+void SpatialProcessor::outputsToHostOrder (juce::AudioBuffer<float>& buffer) const noexcept
+{
+    for (int i = outputOrder.count; --i >= 0;)
+        swapChannels (buffer, outputOrder.swaps[(size_t) i]);
 }
 
 void SpatialProcessor::beginTestSignal (juce::AudioBuffer<float>& buffer, int numInputs) noexcept

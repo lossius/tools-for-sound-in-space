@@ -116,6 +116,9 @@ public:
         discrete, standard, or ambisonic (orders 1-7 are used only as channel-count carriers). */
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
+    /** Finds out which track channel each channel of the buses is, see tlos::trackChannels(). */
+    void processorLayoutsChanged() override;
+
     /** @return true: the plugin has an editor. */
     bool hasEditor() const override { return true; }
 
@@ -185,7 +188,17 @@ public:
     bool isTestingAll() const noexcept;
     /// @}
 
-    /** Audio thread. Call first in processBlock: fades the inputs and adds the noise of a source test. @param buffer  The block. @param numInputs  Input channels. */
+    /** @name The track's channel order
+        Source N and speaker N are channel N of the track. Under some named layouts JUCE hands processBlock() the channels in its own order,
+        so processBlock() reorders them in place before anything looks at them, and back when it is done. Real-time safe. */
+    /// @{
+    /** Audio thread. Call before anything reads the input: puts the input channels in the track's order. @param buffer  The block. */
+    void inputsToTrackOrder (juce::AudioBuffer<float>& buffer) const noexcept;
+    /** Audio thread. Call when the outputs are done: puts them back in JUCE's order. @param buffer  The block. */
+    void outputsToHostOrder (juce::AudioBuffer<float>& buffer) const noexcept;
+    /// @}
+
+    /** Audio thread. Call first after inputsToTrackOrder(): fades the inputs and adds the noise of a source test. @param buffer  The block. @param numInputs  Input channels. */
     void beginTestSignal (juce::AudioBuffer<float>& buffer, int numInputs) noexcept;
 
     /** Audio thread. Call when the outputs are done: fades them and adds the noise of a speaker test (with its Trim). @param buffer  The block. @param numOutputs  Output channels. */
@@ -479,6 +492,15 @@ protected:
     std::atomic<float>* outsideRolloffParam = nullptr; ///< Raw value of "Outside Rolloff".
 
 private:
+    /** The swaps of channels that turn JUCE's order into the track's, when done first to last (and back, last to first). */
+    struct Reordering
+    {
+        std::array<std::pair<int, int>, kMaxChannels> swaps {};  ///< The pairs of channels.
+        int count = 0;                                           ///< How many of them are used.
+    };
+    Reordering inputOrder;   ///< For the input bus.
+    Reordering outputOrder;  ///< For the output bus.
+
     std::array<std::atomic<float>, kMaxChannels> inputPeaks {};   ///< Peak since the last takeInputPeak(), per source.
     std::array<std::atomic<float>, kMaxChannels> outputPeaks {};  ///< Peak since the last takeOutputPeak(), per speaker.
 

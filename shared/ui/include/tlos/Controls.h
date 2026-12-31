@@ -204,6 +204,21 @@ private:
     juce::Colour onColour;  ///< The colour while on.
 };
 
+/** The author's name, linking to the site. Every plug-in's window has it in its lower left corner. */
+class AuthorLink final : public juce::HyperlinkButton
+{
+public:
+    static constexpr int kWidth = 84;    ///< Width in pixels.
+    static constexpr int kHeight = 18;   ///< Height in pixels.
+
+    /** Creates the link. */
+    AuthorLink() : juce::HyperlinkButton ("Trond Lossius", juce::URL ("https://trondlossius.no"))
+    {
+        setFont (uiFont (11.0f), false, juce::Justification::centredLeft);
+        setColour (juce::HyperlinkButton::textColourId, colours::muted);
+    }
+};
+
 /** A header button that opens a menu: its text and a small drawn chevron. */
 class MenuButton final : public juce::TextButton
 {

@@ -120,6 +120,7 @@ void TriPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         return;
     }
 
+    inputsToTrackOrder (buffer);
     beginTestSignal (buffer, n);
     recordInputLevels (buffer, n);
 
@@ -260,6 +261,7 @@ void TriPanAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce:
         prevGains[(size_t) s] = target[(size_t) s];
     endTestSignal (buffer, m);
     recordOutputLevels (buffer, m);
+    outputsToHostOrder (buffer);
 }
 
 juce::AudioProcessorEditor* TriPanAudioProcessor::createEditor()

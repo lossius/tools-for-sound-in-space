@@ -23,6 +23,8 @@ triangle's three speakers using barycentric weights, power-normalised so overall
 - `DistPan/` — the second plugin (DBAP, see below): `core/` (`DistPanCore`, namespace `distpan`, JUCE-free), `Source/`, `tests/`.
 - `VecPan/` — the third plugin (2D VBAP, see below): `core/` (`VecPanCore`, namespace `vecpan`, JUCE-free), `Source/`, `tests/`.
 - `ChannelCheck/` — a utility plugin that tests channel routing (see below): `core/`, `Source/`, `tests/`.
+- `ChannelOrder/` — a utility plugin that reorders channels (see below): `core/`, `Source/`, `tests/`.
+- `ChannelMeter/` — a utility plugin that shows every channel's level (see below): `Source/`, `tests/`.
 - `ViMiC/` — the fourth plugin (virtual microphone control, see below and `ViMiC/DESIGN.md`): `core/` (`ViMiCCore`, namespace `vimic`, JUCE-free), `Source/`, `tests/`.
 - `cmake/TlosPlugin.cmake` — what every plugin's CMake needs: `TLOS_PLUGIN_FORMATS`, `tlos_finish_plugin(<target>)` (libraries, JUCE groups, install after build).
 - `JUCE/` — git submodule, pinned to a release tag. Do not edit.
@@ -40,6 +42,9 @@ of its overlay in the Show menu to `SpatialEditor`; the pad's three hooks are `u
 switched in the Show menu) and `getLinkGains` (which speakers a source feeds, drawn as links and share arcs for what is in focus; `showsLinksAtRest()` says whether the links of the sources out of focus are drawn faintly). Position files are named after the plugin
 (`<Name>Sources` / `<Name>Speakers`) and any plugin of the family imports the other's files. Parameter IDs (`src1x`, ...) and the
 state tags are part of saved sessions: do not change them. Do not put anything plugin-specific in `shared/`.
+
+## Every plug-in window
+- **The author's name "Trond Lossius", linking to https://trondlossius.no, is in the lower left corner of every plug-in's window.** Use `tlos::AuthorLink` (`shared/ui` `Controls.h`); `SpatialEditor` has it already. A plug-in with its own editor adds it below the Hints row, and its editor test checks it with `tlos::test::findAuthorLink` (`shared/tests/HelpChecks.h`).
 
 ## Build and test
 ```
@@ -143,8 +148,27 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 ## ChannelCheck (routing test utility; spec `docs/superpowers/specs/2026-12-30-channelcheck-design.md`)
 - Not a spatial plugin: its processor is an ordinary `juce::AudioProcessor` (not `SpatialProcessor`), its editor its own; from `shared/` it uses `TestSignal` (with `setGap`, 1 s here, and `burstCount`), the look, `LetterButton`, `CountMenu`, `SegmentedSwitch` and `HelpBar`. Plugin code `ChCk`, state tag `ChannelCheck`, parameters `numChannels`, `mute<N>`, `solo<N>`; role (Alone/Send/Return), sender followed, identity and hints are session state.
 - Core (`ChannelCheck/core`, `channelcheck`, JUCE-free): `LinkRegistry` (the Sends of this process in 32 fixed slots; `publish/read` of `Announcement{channel, burst, pass, all}` and pass requests are lock-free) and `Detector` (a Return's map: for each sent channel, the outputs within 30 dB of the loudest and above -60 dBFS, gathered from a burst's start until the next, or 1.2 s after the test stops).
+- Window: a `ChannelStrip` per channel (number, meter, source in a Return, M, S, gap, T), groups of 8, 32 to a row, fixed size that follows count and role. The meter gradient is fixed to the scale (`ChannelStrip::colourAt`), ticks at -12 and -3 dB. The list of a channel's sources is a `HelpOverlay` card shown on hover whether Hints is on or not (it is a reading).
 - Identity is a random 63-bit number saved with the state; a duplicate (duplicated track) gets a new one when it claims a slot. Senders are named by track (`updateTrackProperties`), numbered if equal. A test does not stop when the window closes (Reaper destroys it when another effect is selected); one channel stops after 30 s, bypass ends it.
-- Not yet: step 3, the reroute matrix with named channel orders.
+- Under the title the editor shows the speaker layout the host gave the plug-in (`getHostLayoutText/Explanation`). **JUCE remaps channels for a named VST3 arrangement** (`ChannelMapping` in `juce_VST3Common.h`): `processBlock` gets them in `AudioChannelSet` order (7.1.4: L R C Lfe, sides, tops, rears), not in the track's (VST3: rears before sides), so a plug-in channel index need not be the track channel. ChannelOrder, ChannelMeter and the four panners undo it (`tlos::trackChannels`, below); ChannelCheck itself does not. Seen in Reaper (VST3): an N-channel track gets the first N speakers of VST3's list (4: unnamed, 6: 5.1, 8: 7.1 SDDS, 10 and up: unnamed), for which the order stays the track's (tested at 12).
+- Step 3 (rerouting) became its own plug-in, ChannelOrder.
+
+## ChannelOrder (channel reordering utility; spec `docs/superpowers/specs/2026-12-31-channelorder-design.md`)
+- An ordinary `juce::AudioProcessor`; plugin code `ChOr`, state tag `ChannelOrder`; parameters `format` (the named formats, then Custom), `from`, `to` (index of an order), `map<N>` (custom input of output N); role (Alone/Before/After), followed Before, identity, the copy of what was followed and hints are session state. In = out channels, 1..64. The output is always a permutation.
+- Core (`ChannelOrder/core`, `channelorder`, JUCE-free): `Orders` (speaker labels, the tables of named orders, `between/inverse/assign`; a `Mapping` element is the input an output takes) and `Link` (`Befores`: 32 slots, a seqlock per slot). Orders are matched by label; add a row only with a source (the spec's table).
+- The After applies the inverse of what the Before announces; a bypassed Before (`processBlockBypassed`) makes it pass through; a chosen or once joined Before that is missing is not replaced by another; a duplicated pair follows its own copy (`Befores::afters`, `findCopyOf`). An order that names channels the track lacks passes through (`isTooNarrow`).
+- Mappings speak of **track** channels. `tlos::trackChannels` (`shared/ui` `TrackChannels.h`) undoes JUCE's reordering under named layouts (VST3: the table and speaker list of JUCE 9.0.7, compared with JUCE's own mapping by the processor tests; AU: read from JUCE's CoreAudio layout table). No AAX build (its `CMakeLists.txt` removes the format).
+- A change is cross-faded over 20 ms; a change during a fade waits for its end.
+- Window: a row per **input** (the mapping itself is per output; the editor shows its inverse), blocks of 8, up to 3 across, fixed size that follows the channel count. Moved channels have an amber output number.
+
+## ChannelMeter (level meter; spec `docs/superpowers/specs/2026-12-31-channelmeter-design.md`)
+- An ordinary `juce::AudioProcessor`, plugin code `ChMt`; no parameters and no saved state. In = out, 1..64; the audio is never written. Peaks and held peaks are atomics in the processor (so a held peak survives the window), indexed by **track** channel (`tlos::trackChannels`). No AAX.
+- The meter itself is shared with ChannelCheck: `tlos::paintMeter/meterColour/meterLevel` (`shared/ui` `Meter.h`). It has no Hints switch (no controls), so its editor has a `juce::TooltipWindow` for the one tooltip.
+
+## Channel N is channel N of the track
+In TriPan, DistPan, VecPan and ViMiC, source N and speaker N are **track** channel N, also where JUCE reorders a named layout (VST3 7.1, 7.1.4, ...; AU 7.1.4): `SpatialProcessor::processorLayoutsChanged()` turns `tlos::trackChannels`
+into a list of channel swaps for each bus, and `processBlock` calls `inputsToTrackOrder()` before anything reads the input and `outputsToHostOrder()` last, so panning, gains, meters and the test signal all count track channels. A new panner
+must do the same (`shared/tests/TrackOrderChecks.h` checks it). AAX is not handled (`trackChannels` returns the order unchanged). Sessions saved before this change play on other channels under these layouts; there is deliberately no migration.
 
 ## Real-time rules (processBlock)
 - No allocation, locks, file/network I/O, or logging.

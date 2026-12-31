@@ -4,8 +4,10 @@ A collection of free, open-source (AGPLv3) plugins for spatial audio, all with t
 import/export, so that they look and work alike. So far: **TriPan** (triangulation panning), **DistPan** (distance-based
 amplitude panning, DBAP) and **VecPan** (2D vector base amplitude panning, VBAP) and **ViMiC** (virtual microphone control, in development).
 
-Status: pre-release, version 0.1.0. TriPan, DistPan and VecPan work and are covered by automated tests and pluginval (strictness 10; the CI workflow runs
-them on macOS and Windows, but has not run yet); they have not yet been tested in every host. AAX is optional and unverified in Pro Tools.
+Three small utilities help with testing and routing: **ChannelCheck**, **ChannelOrder** and **ChannelMeter**.
+
+Status: pre-release, version 0.3.0. The plugins are covered by automated tests and pluginval (strictness 10), run on macOS and Windows by the CI
+workflow; they have not been tested in every host. AAX is optional and unverified in Pro Tools.
 
 ## TriPan
 
@@ -125,18 +127,52 @@ direction (**yaw**, degrees counter-clockwise from the front) and a **pattern**;
 ## ChannelCheck
 
 A small utility for finding out how another plug-in maps its channels. It passes the audio through untouched until
-you mute, solo or test something, adds no latency, and has for every channel (up to 64) a meter and **T** (test
-signal), **M** and **S**. **Test all** sends one burst of pink noise to each channel in turn.
+you mute, solo or test something, adds no latency, and has for every channel (up to 64) a strip with a meter and
+**M**, **S** and **T** (test signal). The strips stand side by side in groups of eight, up to 32 in a row. **Test all** sends one burst of pink noise to each channel in turn.
 
 To map a plug-in, put one instance before it and one after it, set the first to **Send** and the second to
-**Return**, and press **Test all** in either of them. The Return shows, for each channel, which sent channel it
-**came from**, and lists those that came back nowhere. A Return joins the only Send by itself; with several, choose
-one by its track's name.
+**Return**, and press **Test all** in either of them. The Return shows under each meter which sent channel it
+came **from** (amber if not its own number; **+** if more than one, the loudest shown), and lists those that came back nowhere. A Return joins the only Send by itself; with several, choose
+one by its track's name. Rest the mouse on a meter to see every source and its level.
 
 - Both instances must be the same format (VST3 with VST3) and run in one process: not with Reaper's "run as separate process".
 - Other sound on the track during a test spoils the map; the Return says so if it hears any before the test.
 - A test keeps running when the window is closed. A single **T** stops by itself after 30 seconds.
 - An ambisonic decoder cannot be mapped with noise on one channel.
+- The window follows the channel count: one row up to 32 channels, two rows above that.
+- Meters show -60 to 0 dBFS, green through yellow and orange to red, with marks at -12 and -3 dB.
+- **Host layout** (under the title) is the speaker layout the host told ChannelCheck the track is. If it names one,
+  such as 7.1.4, the plug-in gets its channels in another order than the track has them, so the numbers shown may not
+  be the track's: rest the mouse on the line to see the order.
+
+## ChannelOrder
+
+Puts a track's channels into the order a plug-in wants, and back again. It only moves channels: every input goes to
+exactly one output, with no gain change and no latency, and a new instance changes nothing.
+
+Choose the **Format** (5.1 to 9.1.6), the order the channels arrive in (**From**) and the order they should leave in
+(**To**). Orders are named by their channel sequence, because makers use different orders for the same format and
+format names do not tell them apart. **Swap** exchanges the two. **Custom** lets you pick the output of every input,
+on up to 64 channels.
+
+The window lists the channels by input, in blocks of eight: input, speaker, output. A channel that moves has its
+output number in amber.
+
+To reorder round a plug-in, put one instance before it set to **Before** and one after it set to **After**. The After
+does the opposite of the Before and follows its changes; its own controls are locked. It keeps a copy of what it last
+did, so a saved project plays the same if the Before is missing. With several Befores, choose one by its track's name.
+
+- A track with fewer channels than the format needs passes through unchanged, and the window says so.
+- Both instances must be the same format (VST3 with VST3) and run in one process.
+- Channel numbers are the track's. This has been tested offline for VST3 and AU, not yet in a host.
+
+## ChannelMeter
+
+A small level meter for every channel of a track, up to 64. It passes the audio through untouched, adds no latency and
+has no parameters. It follows the track's channel count: groups of eight, up to 32 in a row.
+
+The meters are sample peaks from -60 to 0 dBFS, numbered as the track's channels. A thin line holds each channel's
+highest peak until you click the meters.
 
 ## Coordinates: Cartesian or polar
 
@@ -503,6 +539,8 @@ cmake --build build --config Release --target TriPan_VST3 TriPan_Standalone
 ```
 
 ## AAX (Pro Tools), optional
+ChannelOrder is not built as AAX: Pro Tools tracks have named formats with a fixed channel order.
+
 JUCE (since 9.0.6) bundles the Avid AAX SDK 2.10, and the build uses it automatically: nothing to download.
 ```
 cmake -B build -G Xcode -DTLOS_ENABLE_AAX=ON
