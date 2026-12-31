@@ -68,6 +68,7 @@ front, middle, rear (Ltf Rtf Ltm Rtm Ltr Rtr) unless the name says otherwise.
 | | `L R C LFE · sides · rears · wides · tops` | Fiedler Composer and preset |
 | | `L R C LFE · sides · front tops · rear tops · rears · wides · middle tops` | Spacelab, the decoder |
 | | `L R C LFE · rears · sides · wides · front tops · rear tops · middle tops` | dearVR in Nuendo |
+| | `L R C LFE · rears · sides · front tops · rear tops · middle tops · wides` | Blackhole Immersive on a 16-channel track in Reaper |
 
 9.1.4 has no order here because none has been read from a source; use Custom until one is.
 

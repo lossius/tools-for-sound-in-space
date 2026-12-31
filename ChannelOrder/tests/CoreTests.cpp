@@ -63,6 +63,18 @@ static void testTables()
     CHECK (std::string (labelOf (Speaker::Ltf)) == "Ltf" && std::string (labelOf (Speaker::LFE)) == "LFE");
     CHECK (std::string (order ("7.1.4", 0).name) == "L R C LFE \xc2\xb7 sides \xc2\xb7 rears \xc2\xb7 tops");
     CHECK (order ("9.1.6", 0).speakers.size() == 16 && order ("7.1.6", 0).speakers.size() == 14);
+
+    // Eventide Blackhole Immersive's default on a 16-channel track.
+    bool blackhole = false;
+    for (const auto& f : formats())
+        for (const auto& o : f.orders)
+        {
+            std::string names;
+            for (const auto speaker : o.speakers)
+                names += std::string (labelOf (speaker)) + " ";
+            blackhole = blackhole || names == "L R C LFE Lrs Rrs Lss Rss Ltf Rtf Ltr Rtr Ltm Rtm Lw Rw ";
+        }
+    CHECK (blackhole);
 }
 
 /** Outputs take the input with the same label; assigning swaps. */

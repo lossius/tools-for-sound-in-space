@@ -58,11 +58,13 @@ constexpr Speaker f916_0[] { L, R, C, LFE, Lw, Rw, Lss, Rss, Lrs, Rrs, Ltf, Rtf,
 constexpr Speaker f916_1[] { L, R, C, LFE, Lss, Rss, Lrs, Rrs, Lw, Rw, Ltf, Rtf, Ltm, Rtm, Ltr, Rtr };
 constexpr Speaker f916_2[] { L, R, C, LFE, Lss, Rss, Ltf, Rtf, Ltr, Rtr, Lrs, Rrs, Lw, Rw, Ltm, Rtm };
 constexpr Speaker f916_3[] { L, R, C, LFE, Lrs, Rrs, Lss, Rss, Lw, Rw, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm };
+constexpr Speaker f916_4[] { L, R, C, LFE, Lrs, Rrs, Lss, Rss, Ltf, Rtf, Ltr, Rtr, Ltm, Rtm, Lw, Rw };
 constexpr Order f916[] {
     { "L R C LFE \xc2\xb7 wides \xc2\xb7 sides \xc2\xb7 rears \xc2\xb7 tops", f916_0 },
     { "L R C LFE \xc2\xb7 sides \xc2\xb7 rears \xc2\xb7 wides \xc2\xb7 tops", f916_1 },
     { "L R C LFE \xc2\xb7 sides \xc2\xb7 front tops \xc2\xb7 rear tops \xc2\xb7 rears \xc2\xb7 wides \xc2\xb7 middle tops", f916_2 },
-    { "L R C LFE \xc2\xb7 rears \xc2\xb7 sides \xc2\xb7 wides \xc2\xb7 front tops \xc2\xb7 rear tops \xc2\xb7 middle tops", f916_3 } };
+    { "L R C LFE \xc2\xb7 rears \xc2\xb7 sides \xc2\xb7 wides \xc2\xb7 front tops \xc2\xb7 rear tops \xc2\xb7 middle tops", f916_3 },
+    { "L R C LFE \xc2\xb7 rears \xc2\xb7 sides \xc2\xb7 front tops \xc2\xb7 rear tops \xc2\xb7 middle tops \xc2\xb7 wides", f916_4 } };
 
 constexpr Format kFormats[] {
     { "5.1", f51 },
