@@ -10,6 +10,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
+# Link-time optimisation of the Release build. CI turns it off for pull requests, where linking would take most of the time.
+option(TLOS_LTO "Link-time optimisation in Release builds" ON)
+
 option(TLOS_ENABLE_AAX "Build the AAX format (uses the AAX SDK bundled with JUCE)" OFF)
 
 # Debug builds are not copied: they are too slow to play audio through.
@@ -43,6 +46,12 @@ set(CMAKE_FOLDER "")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 include(TlosPlugin)
+
+# Linked by everything that wants the optimisation: the flags, or nothing.
+add_library(tlos_lto_flags INTERFACE)
+if(TLOS_LTO)
+    target_link_libraries(tlos_lto_flags INTERFACE juce::juce_recommended_lto_flags)
+endif()
 
 add_subdirectory(shared)
 add_subdirectory(TriPan)

@@ -66,7 +66,7 @@ function(tlos_finish_plugin target)
             TlosUI
         PUBLIC
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
+            tlos_lto_flags
             juce::juce_recommended_warning_flags)
 
     # IDE: group the JUCE module files. Later groups win over earlier ones; groups with FILES win over regexes.

@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # AAX is not built here: Pro Tools only loads AAX plugins signed through Avid's PACE process. See README.md.
-# Both plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, VecPan3D, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
+# All plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, VecPan3D, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
 
 env:
   PLUGINVAL_VERSION: v1.0.4
@@ -27,6 +27,8 @@ jobs:
       HAS_SIGNING: ${{ secrets.MACOS_CERT_P12 != '' }}
       ARCHS: ${{ github.event_name == 'pull_request' && 'arm64' || 'arm64;x86_64' }}
       ARCH_NAME: ${{ github.event_name == 'pull_request' && 'arm64' || 'universal' }}
+      # Link-time optimisation takes most of the time and changes no behaviour that the tests are about.
+      LTO: ${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }}
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
     steps:
@@ -51,7 +53,7 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$ARCHS"
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
-          -DTLOS_INSTALL_VST3=OFF -DTLOS_INSTALL_AU=OFF
+          -DTLOS_INSTALL_VST3=OFF -DTLOS_INSTALL_AU=OFF -DTLOS_LTO="$LTO"
 
       - name: Build
         run: >
@@ -63,24 +65,9 @@ jobs:
           DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests VecPan3DCoreTests VecPan3DProcessorTests VecPan3DEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
           ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
 
-      - name: Compiler cache statistics and where the time went
+      - name: Compiler cache statistics
         if: always()
-        run: |
-          ccache --show-stats
-          python3 - <<'PY'
-          import collections
-          last = {}
-          for line in open('build/.ninja_log'):
-              if not line.startswith('#'):
-                  start, end, _, output, _ = line.split('\t')
-                  last[output] = (int(end) - int(start)) / 1000
-          total = collections.Counter()
-          for output, seconds in last.items():
-              kind = 'compile' if output.endswith('.o') else 'link Standalone' if 'Standalone' in output \
-                  else 'link tests' if 'Tests' in output else 'link plug-ins' if ('.vst3' in output or '.component' in output) else 'other'
-              total[kind] += seconds
-          print('CPU seconds by kind of build step:', {k: round(v) for k, v in total.most_common()})
-          PY
+        run: ccache --show-stats
 
       - name: Save the compiler cache
         if: always()
@@ -161,21 +148,51 @@ jobs:
 
   windows:
     runs-on: windows-2022
+    env:
+      LTO: ${{ github.event_name == 'pull_request' && 'OFF' || 'ON' }}
+      CCACHE_DIR: ${{ github.workspace }}\.ccache
+      CCACHE_MAXSIZE: 2G
+      # The Windows files of a release are built without the cache.
+      LAUNCHER: ${{ !startsWith(github.ref, 'refs/tags/') && 'ccache' || '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: recursive
 
+      # Ninja compiles the files of a target in parallel (the Visual Studio generator only compiles targets in parallel) and
+      # can use a compiler cache. It needs the compiler's environment, which vcvars64.bat sets up.
+      - name: Install ccache
+        run: choco install ccache --no-progress -y
+
+      - name: Restore the compiler cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-windows-${{ env.LTO }}-${{ github.run_id }}
+          restore-keys: ccache-windows-${{ env.LTO }}-
+
       - name: Configure
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DCMAKE_C_COMPILER_LAUNCHER=%LAUNCHER% -DCMAKE_CXX_COMPILER_LAUNCHER=%LAUNCHER% -DTLOS_LTO=%LTO%
 
       - name: Build
-        run: >
-          cmake --build build --config Release --parallel
-          --target TriPan_VST3 TriPan_Standalone DistPan_VST3 DistPan_Standalone VecPan_VST3 VecPan_Standalone VecPan3D_VST3 VecPan3D_Standalone ViMiC_VST3 ViMiC_Standalone ChannelCheck_VST3 ChannelCheck_Standalone ChannelOrder_VST3 ChannelOrder_Standalone ChannelMeter_VST3 ChannelMeter_Standalone
-          TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests
-          DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests VecPan3DCoreTests VecPan3DProcessorTests VecPan3DEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests
-          ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          cmake --build build --target TriPan_VST3 TriPan_Standalone DistPan_VST3 DistPan_Standalone VecPan_VST3 VecPan_Standalone VecPan3D_VST3 VecPan3D_Standalone ViMiC_VST3 ViMiC_Standalone ChannelCheck_VST3 ChannelCheck_Standalone ChannelOrder_VST3 ChannelOrder_Standalone ChannelMeter_VST3 ChannelMeter_Standalone TlosCoreTests TlosExchangeTests TriPanCoreTests TriPanExchangeTests TriPanProcessorTests TriPanEditorTests DistPanCoreTests DistPanProcessorTests DistPanEditorTests VecPanCoreTests VecPanProcessorTests VecPanEditorTests VecPan3DCoreTests VecPan3DProcessorTests VecPan3DEditorTests ViMiCCoreTests ViMiCProcessorTests ViMiCEditorTests ChannelCheckCoreTests ChannelCheckProcessorTests ChannelCheckEditorTests ChannelOrderCoreTests ChannelOrderProcessorTests ChannelOrderEditorTests ChannelMeterProcessorTests ChannelMeterEditorTests
+
+      - name: Compiler cache statistics
+        if: always()
+        run: ccache --show-stats
+
+      - name: Save the compiler cache
+        if: always()
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: ccache-windows-${{ env.LTO }}-${{ github.run_id }}
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
