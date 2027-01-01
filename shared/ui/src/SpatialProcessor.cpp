@@ -533,7 +533,7 @@ void SpatialProcessor::beginTestSignal (juce::AudioBuffer<float>& buffer, int nu
         if ((request & (1u << 10)) != 0)
             testSignal.playAll (target.kind, target.kind == TestTarget::Kind::Source ? getActiveSources() : getActiveSpeakers());
         else
-            testSignal.play (target);
+            testSignal.play (target, TestSignal::kSingleBursts);
         testPlaying.store (packTest (testSignal.current(), testSignal.isSequence()));
         testSeen.store (request);
     }

@@ -43,6 +43,10 @@ int main (int argc, char** argv)
     auto& meters = editor.getMeters();
     CHECK (! meters.getTooltip().isEmpty());
 
+    juce::StringArray takers;
+    tlos::test::findFocusTakers (editor, takers);
+    CHECK (takers.isEmpty());
+
     auto* link = tlos::test::findAuthorLink (editor);
     CHECK (link != nullptr && link->getX() == E::kMargin && link->getBottom() > editor.getHeight() - 16);
 

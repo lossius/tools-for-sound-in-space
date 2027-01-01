@@ -173,6 +173,7 @@ ChannelOrderAudioProcessorEditor::ChannelOrderAudioProcessorEditor (ChannelOrder
     setResizable (false, false);
     refresh();
     startTimerHz (15);
+    tlos::keepKeyboardFocusOff (*this);
 }
 
 ChannelOrderAudioProcessorEditor::~ChannelOrderAudioProcessorEditor()

@@ -11,10 +11,45 @@
 
 namespace tlos::test
 {
-/** Walks the visible controls under `component` and names those without an explanation.
+/** Names what could let the Return key press a button or open a menu that the user did not choose: a button or menu that
+    takes keyboard focus when clicked, and a component from which JUCE would hand the focus on to one (as it does when a
+    typing box in it closes).
+    @param component  Where to start. @param found  Receives the names. */
+inline void findFocusTakers (juce::Component& component, juce::StringArray& found)
+{
+    const auto isControl = [] (const juce::Component* c)
+    {
+        return dynamic_cast<const juce::Button*> (c) != nullptr || dynamic_cast<const juce::ComboBox*> (c) != nullptr;
+    };
+    const auto name = [] (const juce::Component& c)
+    {
+        auto* button = dynamic_cast<const juce::Button*> (&c);
+        return (button != nullptr ? button->getButtonText() : c.getTitle()) + " (" + typeid (c).name() + ")";
+    };
+
+    if (isControl (&component))
+    {
+        if (component.getMouseClickGrabsKeyboardFocus())
+            found.addIfNotAlreadyThere ("a click focuses " + name (component));
+    }
+    else if (! component.getWantsKeyboardFocus())
+    {
+        if (auto traverser = component.createKeyboardFocusTraverser())
+            if (auto* next = traverser->getDefaultComponent (&component); isControl (next))
+                found.addIfNotAlreadyThere ("focus falls from " + juce::String (typeid (component).name()) + " to " + name (*next));
+    }
+
+    for (auto* child : component.getChildren())
+        findFocusTakers (*child, found);
+}
+
+/** Walks the visible controls under `component` and names those without an explanation, and whatever findFocusTakers() finds.
     @param component  Where to start. @param root  The window's content. @param skip  A component not to look into (the pad). @param missing  Receives the names. */
 inline void findUnexplained (juce::Component& component, const juce::Component* root, const juce::Component* skip, juce::StringArray& missing)
 {
+    if (&component == root)
+        findFocusTakers (component, missing);
+
     for (auto* child : component.getChildren())
     {
         if (child == skip || ! child->isVisible() || child->getWidth() == 0)

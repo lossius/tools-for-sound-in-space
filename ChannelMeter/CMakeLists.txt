@@ -3,17 +3,13 @@
 
 # ChannelMeter: a utility that shows the level of every channel of a track. It passes the audio through untouched.
 
-# No AAX: Pro Tools has its own meters, and tlos::trackChannels does not undo JUCE's AAX channel order.
-set(formats ${TLOS_PLUGIN_FORMATS})
-list(REMOVE_ITEM formats AAX)
-
 juce_add_plugin(ChannelMeter
     PRODUCT_NAME "ChannelMeter"
     COMPANY_NAME "Trond Lossius"
     BUNDLE_ID no.trondlossius.channelmeter
     PLUGIN_MANUFACTURER_CODE Tlos
     PLUGIN_CODE ChMt
-    FORMATS ${formats}
+    FORMATS ${TLOS_PLUGIN_FORMATS}
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
@@ -22,7 +18,8 @@ juce_add_plugin(ChannelMeter
     MICROPHONE_PERMISSION_TEXT "The ChannelMeter standalone app needs audio input to measure it."
     COPY_PLUGIN_AFTER_BUILD FALSE
     VST3_CATEGORIES Fx Analyzer
-    AU_MAIN_TYPE kAudioUnitType_Effect)
+    AU_MAIN_TYPE kAudioUnitType_Effect
+    AAX_CATEGORY AAX_ePlugInCategory_Effect)
 
 # Headers are listed too, so that they show up in the IDE's project navigator.
 target_sources(ChannelMeter PRIVATE

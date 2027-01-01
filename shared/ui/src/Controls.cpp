@@ -8,6 +8,51 @@
 
 namespace tlos
 {
+namespace
+{
+/** @return Whether the component is something the Return key would act on. @param c  The component, or nullptr. */
+bool isPressable (const juce::Component* c) noexcept
+{
+    return dynamic_cast<const juce::Button*> (c) != nullptr || dynamic_cast<const juce::ComboBox*> (c) != nullptr;
+}
+
+/** @return Whether there is a button or menu anywhere under the component. @param c  The component. */
+bool holdsPressable (const juce::Component& c) noexcept
+{
+    for (auto* child : c.getChildren())
+        if (isPressable (child) || holdsPressable (*child))
+            return true;
+    return false;
+}
+
+/** Stops clicks on a component and everything in it from moving the keyboard focus. @param c  The component. */
+void ignoreClickFocus (juce::Component& c)
+{
+    c.setMouseClickGrabsKeyboardFocus (false);
+    for (auto* child : c.getChildren())
+        ignoreClickFocus (*child);
+}
+}
+
+void keepKeyboardFocusOff (juce::Component& root)
+{
+    if (isPressable (&root))
+    {
+        ignoreClickFocus (root);
+        return;
+    }
+
+    for (auto* child : root.getChildren())
+        keepKeyboardFocusOff (*child);
+
+    // Hidden controls count too: they may be shown later.
+    if (! root.getWantsKeyboardFocus() && holdsPressable (root))
+    {
+        root.setWantsKeyboardFocus (true);
+        root.setMouseClickGrabsKeyboardFocus (false);
+    }
+}
+
 SegmentedSwitch::SegmentedSwitch (const juce::String& title)
 {
     setTitle (title);

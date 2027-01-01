@@ -61,6 +61,9 @@ public:
     /** @return The type of buttons. */
     juce::Font getTextButtonFont (juce::TextButton& button, int height) override;
 
+    /** The header of a table, with lines only before the columns whose property "groupLine<id>" is set. */
+    void drawTableHeaderBackground (juce::Graphics& g, juce::TableHeaderComponent& header) override;
+
     /** A column title in a table header: aligned to the right like the numbers under it (8 px in, as the cells), or centred over a column whose
         ID is in the header's property "centredColumns" (the check boxes). */
     void drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderComponent& header, const juce::String& columnName, int columnId,

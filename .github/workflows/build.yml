@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # AAX is not built here: Pro Tools only loads AAX plugins signed through Avid's PACE process. See README.md.
-# All plugins are built, tested, validated and packaged here (zips for TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder and ChannelMeter).
+# All plugins are built, tested and validated here, and packaged: an installer for Windows, zips (build artifacts only) for macOS.
 
 env:
   PLUGINVAL_VERSION: v1.0.4
@@ -206,35 +206,34 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Package
+      # One installer for all plug-ins (installer/windows.iss); the version is the project's.
+      - name: Make the installer
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          foreach ($plugin in "TriPan", "DistPan", "VecPan", "ViMiC", "ChannelCheck", "ChannelOrder", "ChannelMeter") {
-            $art = "build/$plugin/${plugin}_artefacts/Release"
-            Compress-Archive -Path "$art/VST3/$plugin.vst3" -DestinationPath "dist/$plugin-Windows-VST3.zip"
-            Compress-Archive -Path "$art/Standalone/$plugin.exe" -DestinationPath "dist/$plugin-Windows-Standalone.zip"
-          }
+          choco install innosetup --no-progress -y
+          $version = (Select-String -Path CMakeLists.txt -Pattern '^project\(ToolsForSoundInSpace VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DVersion=$version" "/DBuildDir=$pwd\build" installer\windows.iss | Out-Host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v7
         with:
           name: Windows
-          path: dist/*.zip
+          path: dist/*.exe
 
   release:
-    # Publishes a GitHub release with the zips when a version tag (v*) is pushed.
+    # Publishes a GitHub release with the Windows installer when a version tag (v*) is pushed.
     if: startsWith(github.ref, 'refs/tags/v')
     needs: [macos, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      # Only the Windows files: the signed and notarized macOS zips are made on the maintainer's Mac by scripts/release.sh, which creates the
-      # release (with those zips) before this job adds the Windows ones to it. The unsigned macOS zips stay available as build artifacts.
+      # Only the Windows installer: the signed and notarized macOS installer is made on the maintainer's Mac by scripts/release.sh, which creates the
+      # release (with it) before this job adds the Windows one to it. The unsigned macOS zips stay available as build artifacts.
       - uses: actions/download-artifact@v8
         with:
           name: Windows
           path: dist
       - uses: softprops/action-gh-release@v3
         with:
-          files: dist/*.zip
+          files: dist/*.exe

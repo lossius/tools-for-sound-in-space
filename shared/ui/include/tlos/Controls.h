@@ -268,4 +268,10 @@ public:
 private:
     juce::RangedAudioParameter& target;  ///< The count parameter.
 };
+/** Keeps the Return key from pressing a button, or opening a menu, that was used earlier or never: a click on a button or
+    menu under `root` does not give it the keyboard, and a component from which JUCE would hand the focus on to one (as it
+    does when a typing box in it closes) takes the focus itself, though not on a click. Call it once the controls are there.
+    @param root  The component to go through, itself included. */
+void keepKeyboardFocusOff (juce::Component& root);
+
 }

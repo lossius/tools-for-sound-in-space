@@ -264,7 +264,12 @@ class SwitchCell final : public juce::ToggleButton
 {
 public:
     /** Makes a small toggle that shows a letter. */
-    SwitchCell() { setClickingTogglesState (true); }
+    SwitchCell()
+    {
+        setClickingTogglesState (true);
+        setMouseClickGrabsKeyboardFocus (false);   // Return must not flip it again later
+        setWantsKeyboardFocus (false);             // nor may JUCE hand it the focus: the table's rows are not ours to change
+    }
 
     /** Draws the letter of the column on a small surface: raised and light while on, quiet while off. */
     void paintButton (juce::Graphics& g, bool isMouseOver, bool) override
@@ -372,8 +377,32 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
     table.getHeader().addColumn ("#", indexColumn, kIndexColumnWidth, kIndexColumnWidth, kIndexColumnWidth, flags);
     if (content != Content::VirtualSpeakers)
         table.getHeader().addColumn ("Label", labelColumn, kLabelColumnWidth, kLabelColumnWidth, kLabelColumnWidth, flags);
-    const auto add = [this, flags] (const juce::String& title, int id)
+    // Columns that belong together stand side by side, with a faint line before each group: position, direction and pattern
+    // (in a plugin with patterns), level with mute, solo and exclude, the group, and last the test, which is no setting.
+    const auto extras = extraColumns();
+    const bool hasPattern = std::any_of (extras.begin(), extras.end(), [] (const auto& c) { return c.attribute == "pattern"; });
+    int firstOther = -1;   // the first of the plugin's columns that is not part of the position
+    for (int k = (int) extras.size(); --k >= 0;)
+        if (extras[(size_t) k].attribute != "z")
+            firstOther = extraColumn + k;
+    const int levelStart = hasPattern || firstOther < 0 ? (int) trimColumn : firstOther;
+    const auto isGroupStart = [=] (int id)
     {
+        return id == xColumn || id == levelStart || (hasPattern && id == firstOther) || id == groupColumn || id == testColumn;
+    };
+    const auto markGroup = [this, isGroupStart] (int id)
+    {
+        table.getHeader().getProperties().set ("groupLine" + juce::String (id), isGroupStart (id));
+    };
+    const auto addSwitch = [this, flags, markGroup] (const juce::String& title, int id)
+    {
+        markGroup (id);
+        const int w = kSwitchColumnWidth;
+        table.getHeader().addColumn (title, id, w, w, w, flags);
+    };
+    const auto add = [this, flags, markGroup] (const juce::String& title, int id)
+    {
+        markGroup (id);
         const int w = widthOf (id);
         table.getHeader().addColumn (title, id, w, w, w, flags);
         const auto presets = getPresets (id);
@@ -383,21 +412,20 @@ PositionTable::PositionTable (SpatialProcessor& p, Content c)
     add ("Y (m)", yColumn);
     if (content == Content::Sources && processor.usesSpread())
         add ("Spread (m)", spreadColumn);
-    // After the position: the plugin's own columns (height, yaw, pitch, pattern ...), then trim, exclude, mute, solo and the group.
-    for (int k = 0; k < (int) extraColumns().size(); ++k)
-        add (extraColumns()[(size_t) k].title, extraColumn + k);
-    if (content != Content::VirtualSpeakers)
-        add ("Trim (dB)", trimColumn);
-    if (content == Content::Speakers)
-        table.getHeader().addColumn ("Excl.", excludeColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
+    // After the position: the plugin's own columns (height, yaw, pitch, pattern ...), then the level, the group and the test.
+    for (int k = 0; k < (int) extras.size(); ++k)
+        add (extras[(size_t) k].title, extraColumn + k);
     if (content != Content::VirtualSpeakers)
     {
-        table.getHeader().addColumn ("Test", testColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
-        table.getHeader().addColumn ("Mute", muteColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
-        table.getHeader().addColumn ("Solo", soloColumn, kSwitchColumnWidth, kSwitchColumnWidth, kSwitchColumnWidth, flags);
-    }
-    if (content != Content::VirtualSpeakers)
+        add ("Trim (dB)", trimColumn);
+        addSwitch ("Mute", muteColumn);
+        addSwitch ("Solo", soloColumn);
+        if (content == Content::Speakers)
+            addSwitch ("Excl.", excludeColumn);
+        markGroup (groupColumn);
         table.getHeader().addColumn ("Group", groupColumn, kGroupColumnWidth, kGroupColumnWidth, kGroupColumnWidth, flags);
+        addSwitch ("Test", testColumn);
+    }
 
     addAndMakeVisible (table);
 
@@ -950,6 +978,13 @@ void PositionTable::paintRowBackground (juce::Graphics& g, int row, int width, i
         g.setColour (colours::testOn.withAlpha (0.28f));
         g.fillRect (0, 0, width, height);
     }
+
+    // A faint line before each group of columns, where the header has it too.
+    const auto& header = table.getHeader();
+    g.setColour (colours::line);
+    for (int i = 0; i < header.getNumColumns (true); ++i)
+        if (header.getProperties()["groupLine" + juce::String (header.getColumnIdOfIndex (i, true))])
+            g.fillRect (header.getColumnPosition (i).getX() - 1, 0, 1, height);
 }
 
 void PositionTable::paintCell (juce::Graphics& g, int row, int column, int width, int height, bool)
@@ -1184,6 +1219,7 @@ PositionTableContent::PositionTableContent (SpatialProcessor& p, io::Kind k)
 
     refresh();
     startTimerHz (10);
+    keepKeyboardFocusOff (*this);
 }
 
 PositionTableContent::~PositionTableContent()

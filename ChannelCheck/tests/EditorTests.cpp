@@ -59,6 +59,15 @@ int main (int argc, char** argv)
     CHECK (editor.getHostLayoutLabel().getText() == back.getHostLayoutText());
     CHECK (editor.getHostLayoutLabel().getTooltip() == back.getHostLayoutExplanation());
 
+    // No button or menu keeps the keyboard, so Return can't press one again.
+    {
+        juce::StringArray takers;
+        tlos::test::findFocusTakers (editor, takers);
+        if (! takers.isEmpty())
+            std::printf ("%s\n", takers.joinIntoString ("\n").toRawUTF8());
+        CHECK (takers.isEmpty());
+    }
+
     // The author's name, in the lower left corner.
     auto* link = tlos::test::findAuthorLink (editor);
     CHECK (link != nullptr && link->getButtonText() == "Trond Lossius" && link->getX() == ChannelCheckAudioProcessorEditor::kMargin

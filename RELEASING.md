@@ -1,7 +1,7 @@
 # Releasing
 
 A release is: the plugins (TriPan, DistPan, VecPan, ViMiC, ChannelCheck, ChannelOrder, ChannelMeter) built for macOS (signed and notarized, so that macOS does not block them) and Windows,
-published as downloads on GitHub. Almost everything is one command: `scripts/release.sh`.
+published on GitHub as two downloads: one installer for macOS and one for Windows, each with all plugins. Almost everything is one command: `scripts/release.sh`.
 
 ## Where you are
 
@@ -13,7 +13,10 @@ scripts/release.sh check
 
 ## One-time setup
 
-1. **Signing certificate** (done on this Mac): a "Developer ID Application" certificate in the keychain. The script finds it by itself.
+1. **Signing certificates**: a "Developer ID Application" certificate (done on this Mac) signs the plugins, and a "Developer ID Installer"
+   certificate signs the installer (done on this Mac). On another Mac, make a new request file in Keychain Access (**Certificate Assistant → Request a Certificate
+   From a Certificate Authority…**, saved to disk; Apple accepts each file only once) and upload it at developer.apple.com under Certificates (only the Account Holder can).
+   The script finds both by itself.
 2. **Notarization login** (done on this Mac): Apple scans the plugins and approves them. The script uses a login stored in the keychain under the name
    `tripan-notary`. On another Mac, make it once with
    `xcrun notarytool store-credentials tripan-notary --apple-id <your Apple ID> --team-id <TEAM ID>` (it asks for an *app-specific password*, made at
@@ -40,20 +43,24 @@ scripts/release.sh check
 2. `scripts/release.sh publish 0.1.0` (use the version number you want). It
    - runs the checks,
    - builds all the plugins as universal macOS binaries (Apple silicon and Intel) and runs all tests,
-   - signs them, sends them to Apple for notarization (about 12 submissions, a few minutes each; the script waits), staples the approval and zips them into `dist/`,
+   - signs them, makes the installer (`scripts/make_macos_installer.py`), sends it to Apple for notarization (a few minutes; the script
+     waits) and staples the approval,
    - sets the version, commits it, tags `v0.1.0` and pushes,
-   - creates the GitHub release with the macOS zips and a checksum file.
-3. The push starts the build of the Windows files on GitHub (Actions tab, about 50 minutes; a release is built without the compiler cache); they are added to the same release when it is done.
+   - creates the GitHub release with the macOS installer and a checksum file.
+3. The push starts the Windows build on GitHub (Actions tab, about 50 minutes; a release is built without the compiler cache); its installer
+   (`installer/windows.iss`) is added to the same release when it is done.
 4. Open the release page, read the generated notes, and edit them if you want to (what is new, install instructions).
 
 To try everything except publishing: `scripts/release.sh build`.
 
 ## What users do
 
-- **macOS**: unzip and copy the plugin into `~/Library/Audio/Plug-Ins/VST3` or `.../Components` (AU); the standalone app goes in Applications.
-- **Windows**: copy the `.vst3` folder into `C:\Program Files\Common Files\VST3`. The Windows files are not signed, so Windows SmartScreen may warn on first use
-  ("More info", "Run anyway").
-- AAX (Pro Tools) is not part of this: it needs Avid's signing (see README).
+Download the installer for their system and run it. They can untick formats (VST3, AU, Standalone) and plugins. It installs for all users and asks
+for an administrator password. The README says where the files go and how to remove them.
+
+The Windows installer is not signed, so Windows SmartScreen may warn ("More info", "Run anyway").
+
+AAX (Pro Tools) is not part of this: it needs Avid's signing (see README).
 
 ## If something goes wrong
 

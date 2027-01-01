@@ -2002,6 +2002,20 @@ static void testTestSignalOutput()
     const double total = energy[0] + energy[1] + energy[2] + energy[3];
     CHECK (total > 0.1 && total < 100.0);
 
+    // One channel: three bursts of one second each, then it stops and the track is back.
+    for (const auto kind : { Kind::Speaker, Kind::Source })
+    {
+        p.stopTestSignal();
+        run (10);
+        p.setTestSignal ({ kind, 1 });
+        run (250);   // 2.7 s in blocks of 512
+        CHECK (p.getTestSignal() == (tlos::TestTarget { kind, 1 }));
+        run (50);    // past 3 s
+        CHECK (p.getTestSignal().kind == Kind::None);
+        run (10);
+        CHECK (energy[0] + energy[1] + energy[2] + energy[3] > 100.0);
+    }
+
     // All speakers, one after the other, then off.
     p.testAll (Kind::Speaker);
     CHECK (p.isTestingAll());

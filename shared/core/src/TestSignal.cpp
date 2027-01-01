@@ -24,10 +24,11 @@ void TestSignal::setSampleRate (double newRate) noexcept
         rate = newRate;
 }
 
-void TestSignal::play (TestTarget target) noexcept
+void TestSignal::play (TestTarget target, int burstLimit) noexcept
 {
     wanted = target;
     sequenceCount = 0;
+    burstsLeft = std::max (burstLimit, 0);
 }
 
 void TestSignal::playAll (TestTarget::Kind kind, int count) noexcept
@@ -91,6 +92,10 @@ TestSignal::Sample TestSignal::next() noexcept
         {
             wanted = {};
             sequenceCount = 0;
+        }
+        else if (burstsLeft > 0 && --burstsLeft == 0)
+        {
+            wanted = {};
         }
     }
 

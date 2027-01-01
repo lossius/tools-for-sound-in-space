@@ -15,6 +15,9 @@ namespace tlos
 {
 namespace
 {
+/** Space before the Test button, wider than the 4 px between Mute and Solo. */
+constexpr int kTestButtonGap = 12;
+
 constexpr int kPadding = 12;     ///< Space inside the card.
 constexpr int kFieldGap = 6;     ///< Space between fields.
 constexpr int kTitleHeight = 20; ///< Height of the title row.
@@ -382,8 +385,8 @@ void SelectionPanel::refresh()
     testButton.setEnabled (one);
     testButton.setToggleState (one && processor.getTestSignal() == target, juce::dontSendNotification);
     testButton.setTooltip (! one ? "Test signal: select one source or speaker to test it."
-                                 : forSpeakers ? "Test signal: noise bursts to this output only, even if it is muted or excluded. Click again to stop."
-                                               : "Test signal: noise bursts in place of this source's input, panned as usual. Click again to stop.");
+                                 : forSpeakers ? "Test signal: three noise bursts to this output only, even if it is muted or excluded. Click again to stop sooner."
+                                               : "Test signal: three noise bursts in place of this source's input, panned as usual. Click again to stop sooner.");
 
     const bool editable = ! isReadOnly();
     for (auto& f : fields)
@@ -446,7 +449,7 @@ void SelectionPanel::paint (juce::Graphics& g)
 
     auto right = area;
     if (! fields.empty())
-        right.removeFromRight (3 * LetterButton::kWidth + 2 * 4 + 8);   // Test, Mute and Solo
+        right.removeFromRight (3 * LetterButton::kWidth + 4 + kTestButtonGap + 8);   // Mute, Solo and Test
     g.setFont (uiFont (12.0f));
     const int width = juce::roundToInt (juce::GlyphArrangement::getStringWidth (uiFont (12.0f), subject)) + 2;
     g.setColour (fields.empty() ? colours::muted : colours::text);
@@ -512,11 +515,12 @@ void SelectionPanel::resized()
 {
     auto area = getLocalBounds().reduced (kPadding);
     auto title = area.removeFromTop (kTitleHeight);
+    // Mute and Solo are a pair; Test, which is no setting, stands apart.
+    testButton.setBounds (title.removeFromRight (LetterButton::kWidth));
+    title.removeFromRight (kTestButtonGap);
     soloButton.setBounds (title.removeFromRight (LetterButton::kWidth));
     title.removeFromRight (4);
     muteButton.setBounds (title.removeFromRight (LetterButton::kWidth));
-    title.removeFromRight (4);
-    testButton.setBounds (title.removeFromRight (LetterButton::kWidth));
     area.removeFromTop (8);
 
     areas.clear();

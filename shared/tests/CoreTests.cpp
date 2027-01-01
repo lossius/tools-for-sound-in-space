@@ -318,6 +318,20 @@ static void testTestSignal()
     slow.next();
     CHECK (slow.burstCount() == 2);
 
+    // A limited test: that many bursts, then it stops by itself; asking again starts over.
+    for (int round = 0; round < 2; ++round)
+    {
+        const auto before = signal.burstCount();
+        signal.play ({ tlos::TestTarget::Kind::Speaker, 1 }, tlos::TestSignal::kSingleBursts);
+        for (int i = 0; i < 3 * period - 1; ++i)
+            signal.next();
+        CHECK (signal.current().kind == tlos::TestTarget::Kind::Speaker);
+        for (int i = 0; i < rate; ++i)
+            signal.next();
+        CHECK (signal.burstCount() - before == 3);
+        CHECK (signal.current().kind == tlos::TestTarget::Kind::None && ! signal.isActive());
+    }
+
     // All channels: one burst each, in order, then silence.
     signal.playAll (tlos::TestTarget::Kind::Source, 3);
     CHECK (signal.isSequence());

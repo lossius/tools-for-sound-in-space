@@ -176,7 +176,7 @@ public:
 
     /// @name Test signal (noise bursts that check an output channel or the panning of a source; never saved)
     /// @{
-    /** Message thread. Tests one source or speaker until told otherwise; a target of kind None stops. @param target  The channel. */
+    /** Message thread. Tests one source or speaker with TestSignal::kSingleBursts bursts, then stops; a target of kind None stops at once. @param target  The channel. */
     void setTestSignal (TestTarget target) noexcept;
     /** Message thread. Tests every source or speaker in use, one burst each, then stops. @param kind  Sources or speakers. */
     void testAll (TestTarget::Kind kind) noexcept;

@@ -179,6 +179,7 @@ ChannelCheckAudioProcessorEditor::ChannelCheckAudioProcessorEditor (ChannelCheck
     setResizable (false, false);
     refresh();
     startTimerHz (30);
+    tlos::keepKeyboardFocusOff (*this);
 }
 
 ChannelCheckAudioProcessorEditor::~ChannelCheckAudioProcessorEditor()
