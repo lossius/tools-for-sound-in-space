@@ -6,10 +6,25 @@ amplitude panning, DBAP) and **VecPan** (2D vector base amplitude panning, VBAP)
 
 Three small utilities help with testing and routing: **ChannelCheck**, **ChannelOrder** and **ChannelMeter**.
 
-**Download:** ready-built plugins for macOS and Windows are on the [releases page](https://github.com/lossius/tools-for-sound-in-space/releases).
+**Download:** one installer for macOS and one for Windows, each with all plugins, on the [releases page](https://github.com/lossius/tools-for-sound-in-space/releases)
+(see *Installing*; releases up to 0.3.0 have a zip per plugin).
 
 Status: pre-release, version 0.3.0. The plugins are covered by automated tests and pluginval (strictness 10), run on macOS and Windows by the CI
 workflow; they have not been tested in every host. AAX is optional and unverified in Pro Tools.
+
+## Installing
+
+Run the installer for your system. You can untick formats (VST3, AU, Standalone) and plugins. AAX (Pro Tools) is
+not included yet (see *AAX*). The installer asks for an administrator password and installs for all users:
+
+| Format | macOS | Windows |
+|---|---|---|
+| VST3 | `/Library/Audio/Plug-Ins/VST3` | `C:\Program Files\Common Files\VST3` |
+| AU | `/Library/Audio/Plug-Ins/Components` | |
+| Standalone | `/Applications/Tools for Sound in Space` | `C:\Program Files\Tools for Sound in Space` |
+
+To remove the plugins, use Windows' list of installed apps; on macOS delete them from the folders above. If you copied older
+versions into your own `~/Library/Audio/Plug-Ins` by hand, delete those, or your host may load them instead.
 
 ## TriPan
 
@@ -590,7 +605,7 @@ hardened runtime). Windows builds are unsigned; Windows may show a SmartScreen w
 ## Continuous integration
 `.github/workflows/build.yml` builds, tests and validates (pluginval, strictness 10) on macOS
 (universal arm64 + x86_64) and Windows, and uploads zips of both plugins. Pushing a tag such as `v0.1.0`
-also publishes a GitHub release with the zips. AAX is not built in CI.
+also publishes a GitHub release with the Windows installer. AAX is not built in CI.
 
 ## Licence
 AGPLv3 (see [LICENSE](LICENSE)); built with JUCE, which is used under its AGPLv3 option. Source files carry SPDX headers. If you distribute TriPan, you must make the corresponding source available under the same licence.

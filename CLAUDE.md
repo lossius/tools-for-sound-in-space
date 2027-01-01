@@ -70,6 +70,8 @@ pluginval at strictness 10 on every VST3. Pull requests build the runner's own a
 optimisation (`-DTLOS_LTO=OFF`); `main` and version tags build universal with it. The Windows files of a tag are built without the cache.
 JUCE is by far most of what is compiled: link JUCE modules PRIVATE, or every format and test compiles them again.
 
+**Installers** (spec `docs/superpowers/specs/2027-01-01-installers-design.md`): `scripts/make_macos_installer.py` (called by `release.sh`) and `installer/windows.iss` (called by CI); both list the plug-ins, so a new plug-in goes into both. Releases carry only the two installers.
+
 AAX (optional): `-DTLOS_ENABLE_AAX=ON` (JUCE bundles the AAX SDK since 9.0.6 and it is used automatically); every AAX target then copies the bundle to Avid's system plug-in folder (`-DTLOS_INSTALL_AAX=OFF`, `-DTLOS_AAX_INSTALL_DIR=...`). The bundled SDK (2.10) is
 offered under Avid's licence or GPLv3 (its LICENSE.txt); Pro Tools still only loads AAX plugins signed through Avid's PACE.
 
@@ -167,7 +169,7 @@ The model, the parameter list and the milestones are in `ViMiC/DESIGN.md` (the C
 - Window: a row per **input** (the mapping itself is per output; the editor shows its inverse), blocks of 8, up to 3 across, fixed size that follows the channel count. Moved channels have an amber output number.
 
 ## ChannelMeter (level meter; spec `docs/superpowers/specs/2026-12-31-channelmeter-design.md`)
-- An ordinary `juce::AudioProcessor`, plugin code `ChMt`; no parameters and no saved state. In = out, 1..64; the audio is never written. Peaks and held peaks are atomics in the processor (so a held peak survives the window), indexed by **track** channel (`tlos::trackChannels`). No AAX.
+- An ordinary `juce::AudioProcessor`, plugin code `ChMt`; no parameters and no saved state. In = out, 1..64; the audio is never written. Peaks and held peaks are atomics in the processor (so a held peak survives the window), indexed by **track** channel (`tlos::trackChannels`, which does not undo JUCE's AAX channel order).
 - The meter itself is shared with ChannelCheck: `tlos::paintMeter/meterColour/meterLevel` (`shared/ui` `Meter.h`). It has no Hints switch (no controls), so its editor has a `juce::TooltipWindow` for the one tooltip.
 
 ## Channel N is channel N of the track
