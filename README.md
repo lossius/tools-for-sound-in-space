@@ -6,6 +6,8 @@ amplitude panning, DBAP) and **VecPan** (2D vector base amplitude panning, VBAP)
 
 Three small utilities help with testing and routing: **ChannelCheck**, **ChannelOrder** and **ChannelMeter**.
 
+**Download:** ready-built plugins for macOS and Windows are on the [releases page](https://github.com/lossius/tools-for-sound-in-space/releases).
+
 Status: pre-release, version 0.3.0. The plugins are covered by automated tests and pluginval (strictness 10), run on macOS and Windows by the CI
 workflow; they have not been tested in every host. AAX is optional and unverified in Pro Tools.
 
