@@ -78,6 +78,7 @@ ChannelMeterAudioProcessorEditor::ChannelMeterAudioProcessorEditor (ChannelMeter
     setResizable (false, false);
     refresh();
     startTimerHz (30);
+    tlos::keepKeyboardFocusOff (*this);
 }
 
 ChannelMeterAudioProcessorEditor::~ChannelMeterAudioProcessorEditor()

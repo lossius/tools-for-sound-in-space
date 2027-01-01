@@ -12,7 +12,7 @@ it helps to hear a position before there is audio on the track.
 ## Design
 - **Speaker (microphone) test:** noise to that one output channel. Ignores mute, solo and exclude; follows Trim.
 - **Source test:** noise replaces that source's input and is panned like any audio (mute, solo, trim apply).
-- **Signal:** pink noise, -24 dBFS RMS, bursts of 0.7 s with 0.3 s between, 10 ms ramps, repeating until stopped.
+- **Signal:** pink noise, -24 dBFS RMS, bursts of 0.7 s with 0.3 s between, 10 ms ramps. One channel gets three bursts, then the test stops (changed 2027-01-01; it repeated until stopped before).
 - The track's other audio is faded out while testing (10 ms, no clicks).
 - **Test all** (a table window): one burst per channel in use, in number order, then stops. The button reads Stop meanwhile.
 - The sounding source or speaker is ringed on the pad and tinted in its table.

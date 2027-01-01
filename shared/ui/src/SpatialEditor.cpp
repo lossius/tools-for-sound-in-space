@@ -247,6 +247,7 @@ SpatialEditor::SpatialEditor (SpatialProcessor& p, std::unique_ptr<FieldComponen
 
     syncControls();
     startTimerHz (10);
+    keepKeyboardFocusOff (*this);
 }
 
 SpatialEditor::~SpatialEditor()
@@ -292,6 +293,7 @@ void SpatialEditor::addPanningDial (const juce::String& caption, juce::Slider& s
     setHelpTitle (*dials.back(), caption);
     content.addAndMakeVisible (*dials.back());
     layoutContent();
+    keepKeyboardFocusOff (*this);
 }
 
 void SpatialEditor::addPanningButton (juce::Button& button)
@@ -299,6 +301,7 @@ void SpatialEditor::addPanningButton (juce::Button& button)
     panningButton = &button;
     content.addAndMakeVisible (button);
     layoutContent();
+    keepKeyboardFocusOff (*this);
 }
 
 void SpatialEditor::addPanningControl (juce::Component& control)
@@ -306,6 +309,7 @@ void SpatialEditor::addPanningControl (juce::Component& control)
     panningButton = &control;
     content.addAndMakeVisible (control);
     layoutContent();
+    keepKeyboardFocusOff (*this);
 }
 
 juce::PopupMenu SpatialEditor::createShowMenu() const

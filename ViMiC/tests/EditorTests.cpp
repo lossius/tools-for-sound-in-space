@@ -268,6 +268,13 @@ int main (int argc, char** argv)
         auto& sourceHeader = sources.getContent().getMainTable().getTable().getHeader();
         auto& micHeader = speakers.getContent().getMainTable().getTable().getHeader();
         CHECK (sourceHeader.getNumColumns (true) == 14 && micHeader.getNumColumns (true) == 16);      // sources: no Spread, but Height, Yaw, Pitch, Pattern and Exponent; microphones: Polarity too
+        // A line where the direction and pattern begin, and where the level begins; height belongs to the position.
+        for (const auto* header : { &sourceHeader, &micHeader })
+        {
+            const auto line = [header] (int id) { return (bool) header->getProperties()["groupLine" + juce::String (id)]; };
+            CHECK (! line (tlos::PositionTable::extraColumn) && line (tlos::PositionTable::extraColumn + 1)
+                   && ! line (tlos::PositionTable::extraColumn + 2) && line (tlos::PositionTable::trimColumn));
+        }
         CHECK (sourceHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")
            && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 2).startsWith ("Pitch") && sourceHeader.getColumnName (tlos::PositionTable::extraColumn + 3) == "Pattern");
         CHECK (micHeader.getColumnName (tlos::PositionTable::extraColumn).startsWith ("Height") && micHeader.getColumnName (tlos::PositionTable::extraColumn + 1).startsWith ("Yaw")

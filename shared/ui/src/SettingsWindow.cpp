@@ -56,6 +56,7 @@ SettingsContent::SettingsContent (SpatialProcessor& p) : processor (p), oscPanel
     refresh();
     updateLayoutData();
     startTimerHz (10);
+    keepKeyboardFocusOff (*this);
 }
 
 SettingsContent::~SettingsContent()
@@ -83,6 +84,7 @@ void SettingsContent::addRow (const juce::String& caption, juce::Component& cont
     addAndMakeVisible (control);
     pluginRows.push_back ({ labelPointer, &control, height > 0 ? height : kRowHeight });
     updateLayoutData();
+    keepKeyboardFocusOff (*this);
 }
 
 void SettingsContent::addSection (const juce::String& title)
@@ -93,6 +95,7 @@ void SettingsContent::addSection (const juce::String& title)
     pluginRows.push_back ({ label.get(), nullptr, kRowHeight });
     pluginCaptions.push_back (std::move (label));
     updateLayoutData();
+    keepKeyboardFocusOff (*this);
 }
 
 void SettingsContent::addGroup (const juce::String& title)

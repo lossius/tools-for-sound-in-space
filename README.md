@@ -233,7 +233,7 @@ The window is landscape: a large square pad at the left and a column of cards at
 - **Hints**, the switch in the lower left corner of the pad (off by default). On, it grows into a list of the mouse and key gestures for what is under the mouse,
   and resting on any control outside the pad shows a card that explains it.
   The Settings window and the Table windows each have their own **Hints** switch at the bottom left, which explains the control or column under the mouse.
-- **Test signal**: quiet bursts of pink noise to check the channels. Select one source or speaker and press **T** (also in the pad's right-click menu).
+- **Test signal**: quiet bursts of pink noise to check the channels. Select one source or speaker and press **T** (also in the pad's right-click menu). It plays three bursts and stops; press **T** again to stop sooner.
   On a speaker (or microphone) the noise goes to that output only, even if it is muted or excluded, so you can check which loudspeaker it reaches. On a source it
   takes the place of the input and is panned as usual. In the Table windows every row has a **T** as well, and **Test all** steps through every channel once, in number order. The track's own
   sound is silent meanwhile, nothing is saved, and closing the plug-in window stops it. The host has to be processing the plug-in.

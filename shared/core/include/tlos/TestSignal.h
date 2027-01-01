@@ -41,6 +41,8 @@ public:
     static constexpr double kGapSeconds = 0.3;      ///< Silence between bursts.
     static constexpr double kRampSeconds = 0.01;    ///< Fade at the ends of a burst and when the test starts or stops.
 
+    static constexpr int kSingleBursts = 3;         ///< Bursts of a plug-in's test of one channel.
+
     /** One sample of the test. */
     struct Sample
     {
@@ -52,8 +54,10 @@ public:
     /** Sets the sample rate. @param newRate  In Hz. */
     void setSampleRate (double newRate) noexcept;
 
-    /** Tests one channel until told otherwise; a target of kind None stops. @param target  The channel. */
-    void play (TestTarget target) noexcept;
+    /** Tests one channel; a target of kind None stops.
+        @param target      The channel.
+        @param burstLimit  The test stops by itself after this many bursts (0 = it goes on until told otherwise). */
+    void play (TestTarget target, int burstLimit = 0) noexcept;
 
     /** Tests the channels 0 .. `count` - 1 of a kind with one burst each, then stops. @param kind  Sources or speakers. @param count  How many. */
     void playAll (TestTarget::Kind kind, int count) noexcept;
@@ -86,6 +90,7 @@ private:
     TestTarget wanted;              ///< The channel asked for.
     TestTarget sounding;            ///< The channel the noise is on.
     int sequenceCount = 0;          ///< Channels of the pass through all (0 = a single channel).
+    int burstsLeft = 0;             ///< Bursts still to finish of a limited test (0 = no limit).
     std::int64_t position = 0;      ///< Samples since the burst period began.
     float level = 0.0f;             ///< Fade of the noise, 0..1.
     float programme = 1.0f;         ///< Fade of the other audio, 1 = untouched.

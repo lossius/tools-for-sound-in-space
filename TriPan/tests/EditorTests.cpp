@@ -681,6 +681,30 @@ static void testSelectionPanel (const char* snapshotPath)
             CHECK (p.getTestSignal().kind == Kind::None);
         }
 
+        // M and S are a pair; T stands apart after them, as in ChannelCheck.
+        field.setSelection ({ 0 });
+        editor->syncControls();
+        auto& m = panel.getMuteButton();
+        auto& s = panel.getSoloButton();
+        auto& t = panel.getTestButton();
+        CHECK (m.getRight() < s.getX() && s.getRight() < t.getX() && t.getX() - s.getRight() > s.getX() - m.getRight());
+
+        // The tables have their columns in groups with a line before each; Test is last, on its own.
+        for (const auto kind : { tlos::io::Kind::Sources, tlos::io::Kind::Speakers })
+        {
+            using Col = tlos::PositionTable;
+            auto& header = editor->showTableWindow (kind).getContent().getMainTable().getTable().getHeader();
+            const auto at = [&header] (int id) { return header.getIndexOfColumnId (id, true); };
+            const auto line = [&header] (int id) { return (bool) header.getProperties()["groupLine" + juce::String (id)]; };
+            CHECK (at (Col::trimColumn) < at (Col::muteColumn) && at (Col::muteColumn) < at (Col::soloColumn)
+                   && at (Col::soloColumn) < at (Col::groupColumn) && at (Col::groupColumn) < at (Col::testColumn)
+                   && at (Col::testColumn) == header.getNumColumns (true) - 1);
+            if (kind == tlos::io::Kind::Speakers)
+                CHECK (at (Col::soloColumn) < at (Col::excludeColumn) && at (Col::excludeColumn) < at (Col::groupColumn));
+            CHECK (line (Col::xColumn) && line (Col::trimColumn) && line (Col::groupColumn) && line (Col::testColumn));
+            CHECK (! line (Col::yColumn) && ! line (Col::muteColumn) && ! line (Col::soloColumn));
+        }
+
         CHECK (content.getTestAllButton().getButtonText() == "Test all");
         content.getTestAllButton().onClick();
         CHECK (p.isTestingAll() && p.getTestSignal().kind == Kind::Source && content.getTestAllButton().getButtonText() == "Stop");

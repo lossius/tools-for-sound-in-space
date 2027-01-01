@@ -143,6 +143,21 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
     g.fillRoundedRectangle (area, 8.0f);
 }
 
+void LookAndFeel::drawTableHeaderBackground (juce::Graphics& g, juce::TableHeaderComponent& header)
+{
+    auto area = header.getLocalBounds();
+    g.setColour (header.findColour (juce::TableHeaderComponent::outlineColourId));
+    g.fillRect (area.removeFromBottom (1));
+    g.setColour (header.findColour (juce::TableHeaderComponent::backgroundColourId));
+    g.fillRect (area);
+
+    // Lines only between the groups of columns, not between all columns.
+    g.setColour (header.findColour (juce::TableHeaderComponent::outlineColourId));
+    for (int i = 0; i < header.getNumColumns (true); ++i)
+        if (header.getProperties()["groupLine" + juce::String (header.getColumnIdOfIndex (i, true))])
+            g.fillRect (header.getColumnPosition (i).getX() - 1, 0, 1, area.getHeight());
+}
+
 void LookAndFeel::drawTableHeaderColumn (juce::Graphics& g, juce::TableHeaderComponent& header, const juce::String& columnName, int columnId,
                                          int width, int height, bool, bool, int)
 {
